@@ -450,8 +450,11 @@ input:where([type="button"], [type="reset"], [type="submit"]),
   :root {
     --v2-material-blur-thick: none;
     --v2-material-blur-regular: none;
+    --v2-material-blur-sheet: none;
+    --v2-overlay-dialog-scrim-blur: none;
     --v2-material-surface: var(--v2-material-surface-opaque);
     --v2-material-surface-strong: var(--v2-material-surface-strong-opaque);
+    --v2-material-surface-sheet: var(--v2-material-surface-sheet-opaque);
   }
 }
 

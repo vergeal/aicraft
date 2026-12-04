@@ -376,7 +376,6 @@ export const SettingsProviders: Component<{
           }
           // Switching an account changes which key a read borrows, so the credential list has to be reloaded.
           onAccountChanged={() => void credentials.refetch()}
-          onRequestDelete={provider ? () => deleteFromSheet(provider) : undefined}
         />
       ),
       () => void config.refetch(),
@@ -387,20 +386,6 @@ export const SettingsProviders: Component<{
   // The confirmation stacks above the sheet, so cancelling returns to the form the user was editing. A completed delete
   // removes the provider, so the sheet closes with it — by id, because the confirmation's own exit still holds the
   // close lock.
-  const deleteFromSheet = (provider: CustomProvider) => {
-    void dialog.push(() => (
-      <DialogDeleteCustomProvider
-        directory={props.directory}
-        providerID={provider.id}
-        name={provider.name}
-        models={provider.models.length}
-        accounts={providerAccountList(provider)?.items.length ?? 0}
-        // Closing the sheet by id fires its onClose, which refetches the document the list rendered from.
-        onDeleted={() => dialog.close(CUSTOM_PROVIDER_DIALOG_ID)}
-      />
-    ))
-  }
-
   const deleteCustom = (provider: CustomProvider) => {
     setState("held", available())
     void dialog.show(

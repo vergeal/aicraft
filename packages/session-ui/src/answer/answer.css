@@ -729,8 +729,8 @@
 }
 
 .answer-scope :is([data-slot="answer-retry-dialog"], [data-slot="answer-inspect-dialog"])::backdrop {
-  background: var(--v2-overlay-simple-overlay-scrim);
-  backdrop-filter: blur(6px);
+  background: var(--v2-overlay-dialog-scrim);
+  backdrop-filter: var(--v2-overlay-dialog-scrim-blur);
 }
 
 /* While the reader scrolls, the spinners stop. `animation: none` rather than `animation-play-state: paused`:

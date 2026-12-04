@@ -68,6 +68,19 @@ export function ProviderModelPicker(props: {
     )
   })
 
+  const visibleIds = createMemo(() => rows().map((row) => row.id))
+  const visibleSelected = createMemo(() => visibleIds().filter((id) => props.models.includes(id)).length)
+  const allSelected = createMemo(() => visibleIds().length > 0 && visibleSelected() === visibleIds().length)
+  const partialSelected = createMemo(() => visibleSelected() > 0 && !allSelected())
+
+  // Select all follows what the list is showing: a search narrows it to the matches, and under the selected filter it
+  // clears the selection instead of pretending to add anything.
+  const toggleVisible = (checked: boolean) => {
+    for (const id of visibleIds()) {
+      if (props.models.includes(id) !== checked) props.onToggle(id, checked)
+    }
+  }
+
   const moveActive = (step: 1 | -1) => {
     const ids = rows().map((row) => row.id)
 
@@ -147,6 +160,18 @@ export function ProviderModelPicker(props: {
             {language.t("settings.providers.custom.models.keyPending")}
           </span>
         </Show>
+        <Checkbox
+          appearance="compact"
+          class="settings-provider-dialog-models-selectall"
+          checked={allSelected()}
+          indeterminate={partialSelected()}
+          disabled={props.disabled || visibleIds().length === 0}
+          onChange={(checked) => toggleVisible(checked)}
+        >
+          <span class="settings-provider-dialog-models-selectall-label">
+            {language.t("settings.providers.custom.models.selectAll")}
+          </span>
+        </Checkbox>
       </div>
 
       <Show when={props.discovery.type === "failed" ? props.discovery : undefined}>
@@ -166,97 +191,99 @@ export function ProviderModelPicker(props: {
         )}
       </Show>
 
-      <Switch>
-        <Match when={props.discovery.type === "loading"}>
-          <div class="settings-provider-dialog-models-skeleton" aria-hidden="true">
-            <For each={Array.from({ length: SKELETON_ROWS })}>{() => <span />}</For>
-          </div>
-        </Match>
-        <Match when={rows().length > 0}>
-          <MenuScroll
-            class="settings-provider-dialog-models-list"
-            viewportClass="settings-provider-dialog-models-viewport"
-            viewportRef={(element) => {
-              viewport = element
-              // MenuScroll owns the viewport's focusin for scroll-into-view; this observes the same bubbling
-              // event to track which row holds focus, so the selection indicator follows keyboard and clicks.
-              element.addEventListener("focusin", (event) => {
-                // SAFETY: focusin targets are always elements; closest ignores anything that is not a model row.
-                const row = (event.target as HTMLElement).closest<HTMLElement>("[data-model-id]")
+      <div class="settings-provider-dialog-models-surface">
+        <Switch>
+          <Match when={props.discovery.type === "loading"}>
+            <div class="settings-provider-dialog-models-skeleton" aria-hidden="true">
+              <For each={Array.from({ length: SKELETON_ROWS })}>{() => <span />}</For>
+            </div>
+          </Match>
+          <Match when={rows().length > 0}>
+            <MenuScroll
+              class="settings-provider-dialog-models-list"
+              viewportClass="settings-provider-dialog-models-viewport"
+              viewportRef={(element) => {
+                viewport = element
+                // MenuScroll owns the viewport's focusin for scroll-into-view; this observes the same bubbling
+                // event to track which row holds focus, so the selection indicator follows keyboard and clicks.
+                element.addEventListener("focusin", (event) => {
+                  // SAFETY: focusin targets are always elements; closest ignores anything that is not a model row.
+                  const row = (event.target as HTMLElement).closest<HTMLElement>("[data-model-id]")
 
-                if (row?.dataset.modelId) setStore("active", row.dataset.modelId)
-              })
-            }}
-            onKeyDown={(event: KeyboardEvent) => {
-              if (event.key !== "ArrowDown" && event.key !== "ArrowUp") return
-              event.preventDefault()
-              moveActive(event.key === "ArrowDown" ? 1 : -1)
-            }}
+                  if (row?.dataset.modelId) setStore("active", row.dataset.modelId)
+                })
+              }}
+              onKeyDown={(event: KeyboardEvent) => {
+                if (event.key !== "ArrowDown" && event.key !== "ArrowUp") return
+                event.preventDefault()
+                moveActive(event.key === "ArrowDown" ? 1 : -1)
+              }}
+            >
+              <SelectionIndicator
+                container={content}
+                selector={'[data-model-id][data-active]'}
+                attribute="data-active"
+                class="settings-provider-dialog-models-marker"
+              />
+              <For each={rows()}>
+                {(row) => (
+                  <Checkbox
+                    appearance="compact"
+                    class="settings-provider-dialog-model"
+                    data-model-id={row.id}
+                    data-active={store.active === row.id || undefined}
+                    checked={props.models.includes(row.id)}
+                    disabled={props.disabled}
+                    onChange={(checked) => props.onToggle(row.id, checked)}
+                  >
+                    <span class="settings-provider-dialog-model-id">{row.name}</span>
+                    <Show when={row.manual}>
+                      <span class="settings-provider-dialog-model-tag">
+                        {language.t("settings.providers.custom.models.manual.tag")}
+                      </span>
+                    </Show>
+                    <Show when={row.name !== row.id}>
+                      <span class="settings-provider-dialog-model-code">{row.id}</span>
+                    </Show>
+                  </Checkbox>
+                )}
+              </For>
+            </MenuScroll>
+          </Match>
+          <Match when={discovered().length > 0}>
+            <p class="settings-provider-dialog-models-empty">
+              {store.scope === "selected"
+                ? language.t("settings.providers.custom.models.noneSelected")
+                : language.t("settings.providers.custom.models.noMatch")}
+            </p>
+          </Match>
+          <Match when={true}>
+            <p class="settings-provider-dialog-models-empty">
+              {language.t("settings.providers.custom.models.none")}
+            </p>
+          </Match>
+        </Switch>
+
+        <form class="settings-provider-dialog-models-add" onSubmit={addManual}>
+          <TextInput
+            appearance="large"
+            class="settings-provider-dialog-mono"
+            value={store.manual}
+            placeholder={language.t("settings.providers.custom.models.manual")}
+            aria-label={language.t("settings.providers.custom.models.manual")}
+            disabled={props.disabled}
+            onInput={(event) => setStore("manual", event.currentTarget.value)}
+          />
+          <Button
+            variant="neutral"
+            size="large"
+            type="submit"
+            disabled={props.disabled || store.manual.trim() === ""}
           >
-            <SelectionIndicator
-              container={content}
-              selector={'[data-model-id][data-active]'}
-              attribute="data-active"
-              class="settings-provider-dialog-models-marker"
-            />
-            <For each={rows()}>
-              {(row) => (
-                <Checkbox
-                  appearance="compact"
-                  class="settings-provider-dialog-model"
-                  data-model-id={row.id}
-                  data-active={store.active === row.id || undefined}
-                  checked={props.models.includes(row.id)}
-                  disabled={props.disabled}
-                  onChange={(checked) => props.onToggle(row.id, checked)}
-                >
-                  <span class="settings-provider-dialog-model-id">{row.name}</span>
-                  <Show when={row.manual}>
-                    <span class="settings-provider-dialog-model-tag">
-                      {language.t("settings.providers.custom.models.manual.tag")}
-                    </span>
-                  </Show>
-                  <Show when={row.name !== row.id}>
-                    <span class="settings-provider-dialog-model-code">{row.id}</span>
-                  </Show>
-                </Checkbox>
-              )}
-            </For>
-          </MenuScroll>
-        </Match>
-        <Match when={discovered().length > 0}>
-          <p class="settings-provider-dialog-models-empty">
-            {store.scope === "selected"
-              ? language.t("settings.providers.custom.models.noneSelected")
-              : language.t("settings.providers.custom.models.noMatch")}
-          </p>
-        </Match>
-        <Match when={true}>
-          <p class="settings-provider-dialog-models-empty">
-            {language.t("settings.providers.custom.models.none")}
-          </p>
-        </Match>
-      </Switch>
-
-      <form class="settings-provider-dialog-models-add" onSubmit={addManual}>
-        <TextInput
-          appearance="large"
-          class="settings-provider-dialog-mono"
-          value={store.manual}
-          placeholder={language.t("settings.providers.custom.models.manual")}
-          aria-label={language.t("settings.providers.custom.models.manual")}
-          disabled={props.disabled}
-          onInput={(event) => setStore("manual", event.currentTarget.value)}
-        />
-        <Button
-          variant="neutral"
-          size="large"
-          type="submit"
-          disabled={props.disabled || store.manual.trim() === ""}
-        >
-          {language.t("settings.providers.custom.models.manual.add")}
-        </Button>
-      </form>
+            {language.t("settings.providers.custom.models.manual.add")}
+          </Button>
+        </form>
+      </div>
     </div>
   )
 }

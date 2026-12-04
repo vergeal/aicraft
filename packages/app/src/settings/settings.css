@@ -22,7 +22,6 @@
   --settings-control-sm: 24px;
   --settings-control-md: 28px;
   --settings-control-lg: 32px;
-  --settings-control-xl: 36px;
 
   --settings-hairline: 0.5px;
 
@@ -70,15 +69,7 @@ html:not([data-color-scheme="dark"]) :is(.settings-surface, .settings-screen) {
   --settings-sidebar-bg: var(--v2-grey-200);
 }
 
-/* The glass sheets are a separate family: the notices and delete dialogs live outside .settings-screen, so their
-   material is defined once here instead of being copied per dialog. */
-:root {
-  --settings-sheet-radius: var(--radius-popover);
-  --settings-sheet-bg: var(--v2-material-surface-strong);
-  --settings-sheet-border: var(--v2-border-border-base);
-  --settings-sheet-shadow: var(--v2-elevation-floating);
-  --settings-sheet-blur: var(--v2-material-blur-thick);
-}
+/* Settings sheets use the shared dialog shell; the old glass-token block lived here untested and unused. */
 
 /* Settings copy reads at regular weight; shared components keep their own emphasis outside settings. */
 :is(.settings-screen, [data-component="dialog-v2"][data-variant="settings"]) {
@@ -168,10 +159,10 @@ html [data-settings] > [data-slot="replica-titlebar"] > [data-slot="replica-titl
 
 [data-settings] [data-slot="replica-titlebar-main"] {
   padding-inline: var(--settings-space-5);
-  /* The bar is transparent by default, so it showed the workspace's own fill (`--color-main`) beneath it: the home
-     page's white or #141414, not the settings canvas it heads. It takes the canvas's top tone instead, which is the
-     exact colour the page starts from, so the seam under the bar stays invisible in both schemes. */
-  background: var(--v2-background-bg-base);
+  /* The surface under the bar carries the page canvas, so the caption leaves its segment transparent and shows that
+     exact fill: it used to paint a flat bg-base, which sat one step above or below the gradient the card started
+     from and left a line under the bar in both schemes. */
+  background: transparent;
 }
 
 .settings-titlebar-title {
@@ -197,10 +188,19 @@ html [data-settings] > [data-slot="replica-titlebar"] > [data-slot="replica-titl
   box-shadow: none;
 }
 
-/* The heading sits on the lit end of the page, so it takes the canvas fall itself instead of one flat tone: a flat
-   base colour matched only the top edge and left the band a step lighter than the page just under it. Anchored to the
-   window, both boxes read one field, so no window height or scroll offset can reopen the seam. The shell titlebar
-   already joins its bar to the page the same way. The fill stays opaque so sticky content cannot show through. */
+/* One canvas for the whole settings panel: the surface carries it, so the window bar, the card and its sticky
+   heading all paint the same gradient from the same origin. Giving each of them its own background is what left the
+   heading and the window bar as separate blocks of colour. The heading still needs an opaque fill to hide the rows
+   scrolling under it, so it repeats the same window-anchored canvas instead of going transparent. */
+[data-replica] .settings-surface {
+  background: var(--settings-canvas);
+  background-attachment: fixed;
+}
+
+[data-replica] .settings-screen {
+  background: transparent;
+}
+
 [data-replica] .settings-screen .settings-tab-header {
   background: var(--settings-canvas);
   background-attachment: fixed;
@@ -226,7 +226,7 @@ html [data-settings] > [data-slot="replica-titlebar"] > [data-slot="replica-titl
 /* Dark's deep step is the window bottom rather than a lit canvas, so the page keeps its own fill and eases into the
    first raised step at the bottom. This overrides the canvas token, not the property, so the heading above takes the
    same fall and never draws a seam across the top of the page. */
-[data-color-scheme="dark"] .settings-screen {
+[data-color-scheme="dark"] :is(.settings-surface, .settings-screen) {
   --settings-canvas: linear-gradient(180deg, var(--v2-background-bg-base) 0%, var(--v2-background-bg-layer-01) 100%);
 }
 
@@ -855,9 +855,9 @@ html [data-settings] > [data-slot="replica-titlebar"] > [data-slot="replica-titl
   align-items: center;
   justify-content: space-between;
   gap: 12px;
-  color: var(--v2-text-text-base);
+  color: var(--v2-text-text-muted);
   font-size: 13px;
-  font-weight: 500;
+  font-weight: 400;
   line-height: var(--line-height-compact);
 }
 
@@ -1030,9 +1030,7 @@ html [data-settings] > [data-slot="replica-titlebar"] > [data-slot="replica-titl
   transform: scaleX(-1);
 }
 
-[data-component="dialog-v2"][data-variant="settings"] [data-slot="dialog-container"] {
-  background: var(--v2-material-surface-strong);
-}
+/* The shared container already paints the opaque material; a variant must not paint the translucent one back. */
 
 [data-component="dialog-v2"][data-variant="settings"] [data-slot="dialog-body"] {
   padding: 0;
@@ -1753,336 +1751,6 @@ html[data-os="windows"] [data-settings] .settings-content {
   }
 }
 
-/* The list insets its children by 16px, so the row pulls the same amount back and returns it as padding: the hover
-   fill and the divider reach the card edge while the content keeps its place. */
-.settings-provider-row {
-  display: flex;
-  align-items: center;
-  gap: 12px;
-  min-width: 0;
-  min-height: 48px;
-  margin-inline: -16px;
-  padding-inline: 16px;
-  padding-block: 10px;
-  border-bottom: var(--settings-hairline) solid var(--v2-border-border-muted);
-}
-
-/* Live in the popular list, which has no add row after its last provider. */
-.settings-provider-row:last-child {
-  border-bottom: none;
-}
-
-/* The add row draws its own top border, so the preceding block must not draw a second one. */
-.settings-provider-row:has(+ [data-slot="settings-provider-add-row"]),
-.settings-provider-console:has(+ [data-slot="settings-provider-add-row"]) {
-  border-bottom: none;
-}
-
-@media (hover: hover) {
-  .settings-provider-row:hover {
-    background: var(--v2-overlay-simple-overlay-hover);
-  }
-}
-
-.settings-provider-row [disabled] {
-  opacity: 0.38;
-  cursor: not-allowed;
-}
-
-/* Same inset as the row: the console's divider and hover band reach the card edge while its content keeps its place. */
-.settings-provider-console {
-  margin-inline: -16px;
-  padding-inline: 16px;
-  border-bottom: var(--settings-hairline) solid var(--v2-border-border-muted);
-}
-
-.settings-provider-console-header {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 12px;
-  min-height: 48px;
-  padding-block: 10px;
-}
-
-.settings-provider-console-summary {
-  display: flex;
-  min-width: 0;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 4px;
-  color: var(--v2-text-text-muted);
-  font-size: 13px;
-  line-height: 18px;
-}
-
-.settings-provider-console-toggle {
-  display: flex;
-  height: 28px;
-  flex: none;
-  align-items: center;
-  gap: 2px;
-  padding-inline: 4px;
-  border: 0;
-  border-radius: var(--settings-radius-sm);
-  background: transparent;
-  color: var(--v2-text-text-muted);
-  font-size: 13px;
-  font-weight: 400;
-  line-height: 18px;
-  white-space: nowrap;
-  cursor: pointer;
-}
-
-@media (hover: hover) {
-  .settings-provider-console-toggle:hover {
-    background: var(--v2-overlay-simple-overlay-pressed);
-    color: var(--v2-text-text-base);
-  }
-}
-
-.settings-provider-console-chevron {
-  color: var(--v2-icon-icon-muted);
-  transition: transform 150ms ease-out;
-}
-
-.settings-provider-console-chevron.open {
-  transform: rotate(90deg);
-}
-
-.settings-provider-console-list {
-  display: flex;
-  flex-direction: column;
-  gap: 2px;
-  padding-top: 6px;
-  padding-bottom: 10px;
-}
-
-.settings-provider-console-separator {
-  height: 1px;
-  margin-block: 8px;
-  margin-inline: -16px;
-  background: var(--v2-border-border-muted);
-}
-
-.settings-provider-console-item {
-  display: flex;
-  width: 100%;
-  min-height: 36px;
-  align-items: center;
-  justify-content: space-between;
-  gap: 2px;
-  padding-inline: 8px;
-  border: 0;
-  border-radius: var(--settings-radius-sm);
-  background: transparent;
-  color: var(--v2-text-text-muted);
-  font-size: 13px;
-  font-weight: 400;
-  line-height: 18px;
-  text-align: start;
-  cursor: pointer;
-}
-
-.settings-provider-console-item-chevron {
-  color: inherit;
-}
-
-@media (hover: hover) {
-  .settings-provider-console-item:hover {
-    background: var(--v2-overlay-simple-overlay-hover);
-  }
-}
-
-.settings-provider-console-item:focus-visible {
-  outline: var(--settings-focus-outline);
-  outline-offset: -2px;
-}
-
-:root[data-motion="reduce"] {
-  .settings-provider-console-chevron {
-    transition: none;
-  }
-}
-
-@container settings-panel (max-width: 520px) {
-  .settings-provider-console-header {
-    flex-wrap: wrap;
-  }
-}
-
-@media (min-width: 640px) {
-  .settings-provider-row {
-    flex-wrap: nowrap;
-  }
-}
-
-@container settings-panel (max-width: 520px) {
-  .settings-provider-row {
-    flex-wrap: wrap;
-  }
-
-  /* The action strip now leads with the custom menu, so up to three controls can exceed the row. They wrap inside the
-     strip instead of pushing it past the panel edge; `flex: none` still keeps the strip from being squeezed. */
-  .settings-provider-actions {
-    max-width: 100%;
-    flex-wrap: wrap;
-  }
-}
-
-/* The provider sprite is monochrome, so every brand mark draws in one ink; per-brand tinted tiles are a design item we
-   are not inventing here. What this file can guarantee is legibility on the neutral surface, so the ink and its tile
-   follow the scheme's tokens instead of a white alpha and a hard-coded fill. */
-.settings-providers [data-component="provider-icon"],
-.settings-provider-icon {
-  color: var(--v2-icon-icon-base);
-  font-size: 13px;
-  line-height: 18px;
-}
-
-.settings-provider-lead {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  width: 28px;
-  height: 28px;
-  flex: 0 0 28px;
-  min-width: 0;
-  overflow: hidden;
-  border-radius: var(--settings-radius-sm);
-  background: var(--v2-background-bg-layer-02);
-}
-
-/* The Console header keeps a full-width lead so its label sits beside the icon. */
-.settings-provider-console-header .settings-provider-lead {
-  width: auto;
-  height: auto;
-  flex: 1 1 auto;
-  justify-content: flex-start;
-  gap: 10px;
-  overflow: visible;
-  border-radius: 0;
-  background: transparent;
-}
-
-/* The icon keeps the 28px slot every other row gives its lead, so the console header lines up with the rows below. */
-.settings-provider-console-header .settings-provider-lead-icon {
-  display: grid;
-  width: 28px;
-  height: 28px;
-  flex: 0 0 28px;
-  place-items: center;
-  overflow: hidden;
-  border-radius: var(--settings-radius-sm);
-  background: var(--v2-background-bg-layer-02);
-}
-
-.settings-provider-copy {
-  display: flex;
-  flex: 1;
-  min-width: 0;
-  flex-direction: column;
-  justify-content: center;
-  gap: 2px;
-}
-
-.settings-provider-main {
-  display: flex;
-  align-items: center;
-  min-width: 0;
-  flex-wrap: wrap;
-  gap: 8px;
-}
-
-.settings-provider-name {
-  min-width: 0;
-  overflow: hidden;
-  color: var(--v2-text-text-base);
-  font-size: 13px;
-  font-weight: 500;
-  line-height: 18px;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.settings-provider-description {
-  margin: 0;
-  min-width: 0;
-  overflow: hidden;
-  color: var(--v2-text-text-muted);
-  font-size: 12px;
-  font-weight: 400;
-  line-height: 18px;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-/* Design reads the provider type as a 20px chip, not the 16px compact tag: taller, a softer radius, a wider face and a
-   hairline that survives the card background. Scoped to this page; the global badge keeps its own metrics. */
-.settings-providers [data-component="tag"]:not([data-variant="accent"]) {
-  height: 20px;
-  padding: 0 6px;
-  border: var(--settings-hairline) solid var(--v2-border-border-base);
-  border-radius: var(--settings-radius-sm);
-  background: var(--v2-overlay-simple-overlay-hover);
-  font-size: 11px;
-  font-weight: 500;
-  line-height: 16px;
-}
-
-/* The accent chip reads as a tinted outline, not the global solid fill: v3 wants a 20% accent stroke over a 9% accent
-   wash with light-blue ink, at the same 20px face as the other chips. This selector (0,3,0) has to clear the shared
-   accent rule in badge.css (0,2,0), which paints the tag solid and zeroes its border. The ink is the accent lifted
-   toward white for the dark card; it resolves from the accent and white, so no bare colour is written here. */
-.settings-providers [data-component="tag"][data-variant="accent"] {
-  height: 20px;
-  padding: 0 6px;
-  border: var(--settings-hairline) solid color-mix(in srgb, var(--v2-system-accent) 20%, transparent);
-  border-radius: var(--settings-radius-xs);
-  background: color-mix(in srgb, var(--v2-system-accent) 9%, transparent);
-  color: color-mix(in srgb, var(--v2-system-accent) 56%, var(--v2-grey-50));
-  font-size: 11px;
-  font-weight: 500;
-  line-height: 16px;
-}
-
-/* The lifted ink is drawn for the dark card; the light card keeps the accent but darkens it, because full-strength
-   accent ink on the 9% accent wash only reaches ~3.4:1. 80% accent mixed with the darkest palette step lands near
-   4.9:1. */
-[data-color-scheme="light"] .settings-providers [data-component="tag"][data-variant="accent"] {
-  color: color-mix(in srgb, var(--v2-system-accent) 80%, var(--v2-grey-1100));
-}
-
-/* The popular list keeps one line per provider: name, tag and note share the line, and a long note ends in an ellipsis
-   instead of pushing the row to two lines. */
-.settings-provider-row--popular {
-  min-height: 56px;
-}
-
-.settings-provider-row--popular .settings-provider-copy {
-  flex-direction: row;
-  align-items: center;
-  gap: 8px;
-}
-
-.settings-provider-row--popular .settings-provider-main {
-  flex: 0 1 auto;
-  flex-wrap: nowrap;
-  min-width: 0;
-}
-
-.settings-provider-row--popular .settings-provider-name {
-  flex: 0 0 auto;
-}
-
-.settings-provider-row--popular .settings-provider-description {
-  flex: 1 1 auto;
-  min-width: 0;
-  color: var(--v2-text-text-muted);
-  font-size: 12px;
-  line-height: 18px;
-}
-
 /* A section header names the group and counts it: the number is secondary to the label, so it takes the muted palette
    and a compact pill instead of the title's weight. */
 .settings-section-title:has(.settings-section-count) {
@@ -2108,95 +1776,6 @@ html[data-os="windows"] [data-settings] .settings-content {
 
 [data-color-scheme="light"] .settings-section-count {
   background: var(--v2-overlay-simple-overlay-hover);
-}
-
-/* Deleting a credential is the one irreversible action on this page, so the row turns its action area into a question.
-   The sentence truncates, which keeps the two buttons inside the row at every width. */
-.settings-provider-confirm {
-  display: flex;
-  min-width: 0;
-  flex: 0 1 auto;
-  max-width: 100%;
-  align-items: center;
-  gap: 8px;
-}
-
-.settings-provider-confirm-text {
-  min-width: 0;
-  overflow: hidden;
-  padding-inline-end: 4px;
-  color: var(--v2-state-fg-danger);
-  font-size: 12px;
-  line-height: 18px;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-/* The three connected-list states share one height, so the card no longer jumps 20-30px between empty, loading and
-   failed. The failed state is the tallest (it also holds a retry button), and that natural height becomes the floor
-   every state centres inside. Scoped to the providers page: `.settings-models-status` is shared with the models page. */
-.settings-providers .settings-models-status,
-.settings-provider-empty {
-  min-height: 144px;
-  padding-block: 0;
-}
-
-.settings-provider-empty {
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  justify-content: center;
-  gap: 8px;
-  padding-inline: 24px;
-  text-align: center;
-  color: var(--v2-text-text-muted);
-}
-
-.settings-provider-empty > span {
-  font-size: 14px;
-  line-height: 22px;
-}
-
-/* Secondary text, always visible: the hint explains where the credential came from and a hover-only reveal hid it from
-   touch and keyboard users. The space was already reserved, so showing it moves nothing. */
-.settings-provider-env-hint {
-  padding-inline-end: 12px;
-  font-size: 12px;
-  font-weight: 400;
-  line-height: 18px;
-  color: var(--v2-text-text-faint);
-  cursor: default;
-  white-space: nowrap;
-}
-
-/* The row menu holds three actions at most, so it only needs a floor: a bare dropdown that hugs its longest label
-   reads as a tooltip, and two rows side by side stop lining up. */
-.settings-provider-row-menu[data-component="menu-v2-content"] {
-  min-width: 184px;
-}
-
-.settings-providers-view-all {
-  display: inline-flex;
-  min-height: 32px;
-  align-items: center;
-  margin-top: 20px;
-  padding-inline: 10px;
-  border: 0;
-  border-radius: var(--settings-radius-sm);
-  background: transparent;
-  font-size: 12px;
-  font-weight: 400;
-  line-height: 18px;
-  color: var(--v2-text-text-accent);
-  cursor: pointer;
-  text-align: start;
-}
-
-@media (hover: hover) {
-  .settings-providers-view-all:hover {
-    background: var(--v2-overlay-simple-overlay-hover);
-    color: var(--v2-text-text-accent-hover);
-  }
 }
 
 .settings-tab-header.settings-tab-header--stacked {
@@ -3524,107 +3103,6 @@ html[data-os="windows"] [data-settings] .settings-content {
   padding-inline: 8px;
 }
 
-/* Custom providers
-   The editor row closes the connected list; the dialog styles below keep the two-step form on the settings spine. */
-
-/* The add row is a control, not a line of text. It follows the existing add-slot language (`.knowledge-card-add`): a
-   dashed muted outline that strengthens on hover, at the field radius so it matches the dialog's inputs. It shares the
-   row band with the providers above it, and its inset mirrors `.settings-provider-row`, so the plus lines up with the
-   provider leads and the hover fill reaches the card edge. */
-[data-slot="settings-provider-add-row"] {
-  display: flex;
-  align-items: center;
-  justify-content: flex-start;
-  gap: 8px;
-  width: 100%;
-  /* The idle band is 64px: a 36px button plus its 8px block margins. A failed config leaves one 18px line, so the
-     row holds the same height in both states instead of collapsing and shifting the list below it. */
-  min-height: 64px;
-  padding-block: 6px;
-  border: 0;
-  border-top: 0.5px solid var(--v2-border-border-muted);
-  border-radius: 0;
-  background: transparent;
-
-  /* The button insets inside the card instead of pulling past it: the list's 10px corner used to clip 7px of its own
-     corners, which is why the control read as cut off. */
-  > button {
-    display: flex;
-    height: 36px;
-    width: calc(100% - 24px);
-    align-items: center;
-    justify-content: center;
-    gap: 8px;
-    margin-inline: 12px;
-    margin-block: 8px;
-    border: var(--settings-hairline) solid var(--v2-border-border-base);
-    border-radius: var(--settings-radius-sm);
-    background: var(--v2-overlay-simple-overlay-hover);
-    padding-inline: 16px;
-    /* v3 draws this control at 36px with a 7px radius and a lifted label: 34% base ink over the muted ink resolves to
-       it from the palette, so the rule also stays readable on the light card instead of the white alpha it replaced.
-       The 8px block margins keep the add row at its 64px band. */
-    color: color-mix(in srgb, var(--v2-text-text-base) 34%, var(--v2-text-text-muted));
-    font-size: 12px;
-    font-weight: 500;
-    line-height: 18px;
-    cursor: pointer;
-  }
-
-  @media (hover: hover) {
-    > button:hover {
-      background: var(--v2-overlay-simple-overlay-hover);
-    }
-  }
-}
-
-/* The add slot's failure is one line inside the row, not the list's 48px status block: reusing that block turned the
-   64px slot into ~150px and pushed the row it explains off the card edge. */
-.settings-provider-add-error {
-  display: flex;
-  flex: 1;
-  min-width: 0;
-  align-items: center;
-  justify-content: space-between;
-  gap: 12px;
-  padding-inline: 12px;
-  color: var(--v2-state-fg-danger);
-  font-size: 12px;
-  line-height: 18px;
-}
-
-/* The provider actions are pills in the design, not the shared neutral button: 28px tall, 6px radius, a 5.5% white wash
-   under a 10% stroke. Scoped to the provider page, so button.css keeps its neutral face everywhere else (the account
-   menus live in a portal outside this subtree and keep the shared one). */
-.settings-providers [data-component="button-v2"][data-variant="neutral"] {
-  height: 28px;
-  min-height: 28px;
-  border: var(--settings-hairline) solid var(--v2-border-border-base);
-  border-radius: var(--settings-radius-sm);
-  background: var(--v2-overlay-simple-overlay-hover);
-  box-shadow: none;
-}
-
-[data-color-scheme="light"] .settings-providers [data-component="button-v2"][data-variant="neutral"] {
-  border-color: var(--v2-border-border-base);
-  background: var(--v2-overlay-simple-overlay-hover);
-}
-
-/* One primary control plus its overflow menu: the group never shrinks under the provider name, and the 8px gap
-   separates the group from the 12px gap that holds the name. */
-.settings-provider-actions {
-  display: flex;
-  flex: none;
-  align-items: center;
-  justify-content: flex-end;
-  gap: 8px;
-}
-
-/* A 28px icon button still loses to flex shrink, which squeezed the row's dots down to a 16px hit target. */
-.settings-provider-actions [data-component="icon-button-v2"] {
-  flex: none;
-}
-
 /* Scheme parity
    Every surface, ink and hairline above resolves from the shared theme layer (--v2-*), which already carries a light
    table and a dark table. There is no second colour block to keep in sync: a scheme change is a token change, so a
@@ -3640,91 +3118,6 @@ html[data-os="windows"] [data-settings] .settings-content {
 /* A 0.5px line at 8% ink lands near 4% once the device halves it, so the header's hairline takes one step up in light. */
 [data-color-scheme="light"] .settings-tab-header {
   border-bottom-color: var(--v2-border-border-base);
-}
-
-/* Provider list and console. */
-[data-color-scheme="light"] .settings-provider-row,
-[data-color-scheme="light"] .settings-provider-console {
-  border-bottom-color: var(--v2-border-border-muted);
-}
-
-/* The add row's dark ink is white at 92% on a white-alpha fill, so in light it was white on white. */
-[data-color-scheme="light"] [data-slot="settings-provider-add-row"] > button {
-  color: var(--v2-text-text-muted);
-  border-color: var(--v2-border-border-base);
-  background: transparent;
-}
-
-@media (hover: hover) {
-  [data-color-scheme="light"] [data-slot="settings-provider-add-row"] > button:hover {
-    background: var(--v2-overlay-simple-overlay-hover);
-  }
-}
-
-/* Tags carry a white-alpha stroke and fill in dark; both vanish on the light card. The accent chip is excluded: it is
-   an accent-ink outline over an accent wash (rule above the light block), and this selector outranks it. */
-[data-color-scheme="light"] .settings-providers [data-component="tag"]:not([data-variant="accent"]) {
-  border-color: var(--v2-border-border-base);
-  background: var(--v2-overlay-simple-overlay-hover);
-}
-
-[data-color-scheme="light"] .settings-provider-console-summary {
-  color: var(--v2-text-text-muted);
-}
-
-[data-color-scheme="light"] .settings-provider-console-separator {
-  background: var(--v2-border-border-muted);
-}
-
-[data-color-scheme="light"] .settings-provider-console-item {
-  color: var(--v2-text-text-base);
-}
-
-[data-color-scheme="light"] .settings-provider-icon {
-  color: var(--v2-text-text-base);
-}
-
-[data-color-scheme="light"] .settings-provider-lead {
-  background: var(--v2-background-bg-layer-02);
-}
-
-/* The console header's lead is a transparent strip holding its own 28px icon tile, so the row lead's light fill must
-   not reach it; without this the header sat on a grey band while its rows stayed on the card. The tile itself swaps to
-   the same light layer the row leads use. */
-[data-color-scheme="light"] .settings-provider-console-header .settings-provider-lead {
-  background: transparent;
-}
-
-[data-color-scheme="light"] .settings-provider-console-header .settings-provider-lead-icon {
-  background: var(--v2-background-bg-layer-02);
-}
-
-[data-color-scheme="light"] .settings-provider-name {
-  color: var(--v2-text-text-base);
-}
-
-[data-color-scheme="light"] .settings-provider-empty,
-[data-color-scheme="light"] .settings-provider-env-hint {
-  color: var(--v2-text-text-muted);
-}
-
-/* Hover bands are white ink in dark, so light needs dark ink at the same strengths. */
-@media (hover: hover) {
-  [data-color-scheme="light"] .settings-provider-row:hover {
-    background: var(--v2-overlay-simple-overlay-hover);
-  }
-
-  [data-color-scheme="light"] .settings-provider-console-item:hover {
-    background: var(--v2-overlay-simple-overlay-hover);
-  }
-
-  [data-color-scheme="light"] .settings-provider-console-toggle:hover {
-    background: var(--v2-overlay-simple-overlay-pressed);
-  }
-
-  [data-color-scheme="light"] .settings-providers-view-all:hover {
-    background: var(--v2-overlay-simple-overlay-hover);
-  }
 }
 
 /* Server dialog: the shared sheet variables already carry both schemes, so only the ink overrides remain. */

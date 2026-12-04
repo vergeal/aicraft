@@ -1586,8 +1586,6 @@ export const dict = {
   "settings.providers.custom.description":
     "Connect any OpenAI-compatible endpoint by its base URL and models. The key is stored in your credential store, never in your configuration.",
   "settings.providers.custom.section.details": "Basic information",
-  "settings.providers.custom.section.endpoint": "Connection",
-  "settings.providers.custom.section.identity": "Identity",
   "settings.providers.custom.name": "Name",
   "settings.providers.custom.name.placeholder": "My gateway",
   "settings.providers.custom.id": "Provider ID",

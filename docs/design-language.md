@@ -36,7 +36,7 @@
 
 ## 3. 材质：浮层只有一种配方
 
-任何浮在内容之上的表面——弹窗、菜单、下拉、Popover、Popover 内的列表、Tooltip、Toast、浮动工具条、悬浮卡片——统一使用：
+小面积浮层——菜单、下拉、Popover、Popover 内的列表、Tooltip、Toast、浮动工具条、悬浮卡片——统一使用：
 
 ```css
 background: var(--v2-material-surface-strong);
@@ -49,7 +49,58 @@ box-shadow: var(--v2-elevation-overlay);      /* 菜单/下拉用 --v2-elevation
 - `surface-strong` = 底色 64% 不透明，为的是压在彩色/高对比内容上仍可读。
 - `surface`（72%）= 只给**非浮层**的大面积半透明容器用，浮层不用。
 - `blur-thick` = `blur(30px) saturate(180%)`；`blur-regular` 只给大面积背景层用。
-- 遮罩层用 `--v2-overlay-simple-overlay-scrim` + `blur(6px)`，不要自定义模糊强度。
+- 遮罩层只用 `--v2-overlay-simple-overlay-scrim` 压暗，**不要加 `backdrop-filter`**：遮罩一旦模糊，弹窗外圈会出现第二层磨砂环，看起来像一圈光晕。
+
+**模态弹窗是厚磨砂，不是薄玻璃**：
+
+玻璃画在**外扩 4px 的伪元素**上，容器自身保持 `background: transparent` 并由圆角 `overflow: hidden` 裁掉外扩部分：
+
+```css
+[data-slot="dialog-container"] {
+  position: relative;
+  isolation: isolate;
+  background: transparent;
+  border-radius: var(--radius-popover);
+  overflow: hidden;
+  box-shadow: var(--v2-elevation-sheet);   /* 只有一圈 6% 亮边，没有顶部亮线 */
+}
+[data-slot="dialog-container"]::before {
+  content: "";
+  position: absolute;
+  inset: -4px;
+  z-index: -1;
+  border-radius: calc(var(--radius-popover) + 4px);
+  background: var(--v2-material-surface-sheet);   /* 深色 44% / 浅色 58% */
+  backdrop-filter: var(--v2-material-blur-sheet); /* 见下方"云斑" */
+}
+```
+
+**必须外扩**：Chromium 在 `backdrop-filter` 元素自身的边界处，取的是未模糊的原始页面像素，只要背后压着一行字，边框上就会透出一条 1–2px 的亮线——这就是「边缘光晕」的真正来源，靠调阴影永远去不掉。外扩 4px 再让容器裁掉，脏边落在裁剪区外。同理，弹窗上**不要**再写 `inset` 描边。
+
+**云斑是背景内容，不是模糊伪影**。在纯色背景上扫过 12–220px 的全部半径，弹窗内部的亮度极差恒为 `0.00` —— Chromium 的 `backdrop-filter` 本身不产生任何斑块。云斑 100% 来自背后内容的低频明暗（文字密度、卡片、以及半透明窗口透上来的壁纸），这些信息在模糊后依然存在。因此：**加大模糊只能把云摊软，摊不掉**；`contrast` 才是唯一能压掉它的旋钮。
+
+```css
+/* 深色：contrast 压到 0.18，靠 saturate 把色相单独拉回来 */
+--v2-material-blur-sheet: blur(72px) saturate(200%) contrast(0.18) brightness(0.4);
+/* 浅色 */
+--v2-material-blur-sheet: blur(72px) saturate(150%) contrast(0.45) brightness(1.06);
+```
+
+`contrast` 把背景压向中灰、`brightness` 再归位到弹窗该有的明度，透出的只剩色相和极缓的明暗——macOS vibrancy 就是这个做法。**两个模式必须各自定义**：深色缺省会继承浅色那条链，弹窗会发灰。
+
+**`saturate` 是免费的那一半**：它只放大色相差异，完全不改变亮度分布，所以提高它对云斑零副作用，是"透明可感知"唯一不付代价的来源。需要更透时先加 `saturate`，不要放开 `contrast`——实测 `contrast` 每从 0.18 升到 0.35，极端背景下的极差就从 4 涨到 10 级。
+
+这就决定了透明感的物理上限：**明暗被压掉之后，透明只能表现为色相**。深色主题下壁纸本身被系统调暗，色差本就很小，所以玻璃看起来会接近"哑光"，这是零云斑的代价，不是 bug。
+
+判据：弹窗内部纯背景区域的亮度极差（p95 − p5）应 ≤ 10 级；超过 20 级肉眼就是云斑。
+
+弹窗后面是一整页文字，不是壁纸。菜单的 30px 在弹窗尺寸上会把每一段文字透成一团云，看久了像水渍；72px 才把整页融成一片均匀的雾。**不要靠加厚底色去压云斑**，那只会让弹窗变成实心板。
+
+**遮罩单独一套，也只有一处**：`--v2-overlay-dialog-scrim`（颜色，深色与浅色都 20%）加 `--v2-overlay-dialog-scrim-blur`（`blur(6px)`）。遮罩的颜色和模糊都由这两个 token 给出，`dialog-overlay`、WSL/SSH 覆写、`answer` 的原生 `::backdrop` 全部引用它们，不允许任何浮层自己再写一份 `rgba()` 或 `blur()`。菜单用的 40–60% 遮罩会把玻璃前的内容先压掉一半，弹窗再透就什么也看不出来。
+
+**边缘只留一圈**：`--v2-elevation-sheet` 只带 `0 0 0 0.5px` 的 6% 亮边，没有顶部亮线；不要让弹窗再叠 `inset` 描边，两层叠起来就是一圈光晕。
+
+所有模态弹窗共用这一套：设置、模型选择、未配置提供商的引导框、确认框、提供商连接表单、WSL/SSH 弹窗。不允许任何弹窗自己再写一层 `surface-strong` 或自绘边框阴影。
 
 **卡片不适用这一节。** 静态卡片、列表容器、代码块是实色表面，用 `--v2-background-bg-layer-0x` 或 `var(--v2-material-surface)`，不加模糊、不加浮层阴影。
 
@@ -133,7 +184,7 @@ box-shadow: inset 0 0 0 0.5px var(--v2-border-border-muted);
 
 本次已归并：`5px → 4px`、`14px → 12px`、`28px → 24px`。新增间距必须落在上表，不允许为了"看起来刚好"写中间值。
 
-控件高度：32 / 30 / 26 / 22 / 20。按钮用 26（small）、30（normal）、32（large）。
+控件高度：32 / 30 / 28 / 26 / 24 / 22 / 20。按钮用 26（small）、30（normal）、32（large）；设置页的紧凑控件、侧栏搜索框与小回退按钮用 28；独立输入框可用 24 或 32。36 不是阶梯值，不要用。
 
 图标尺寸：12 / 14 / 16 / 20。图标按钮容器不小于 20×20。
 
@@ -173,8 +224,8 @@ box-shadow: inset 0 0 0 0.5px var(--v2-border-border-muted);
 | 14px | 强调正文、标题 |
 | 15px | 长文本输入（composer）与说明段落 |
 | 16px | 小节标题 |
-| 18px | 页面标题 |
-| 20px | 大标题 |
+| 18px | 小节标题、卡片内大标题 |
+| 20px | 页面标题（设置页、模块页的 h1/h2） |
 | 24px | 展示级数字/图标 |
 | 30px | 空状态或品牌级大字号，全客户端仅一处 |
 
@@ -268,11 +319,15 @@ box-shadow: inset 0 0 0 0.5px var(--v2-border-border-muted);
 6. 分类名只出现一次：标题写页面名、分类写在按钮上。标题和按钮都写「插件」，用户会以为有两个入口。
 
 
+**设置行与设置列表**：一律 `SettingsRow` + `SettingsList`，不要手写行。行标题 `14px/400`（`--v2-text-text-base`），行描述 `13px/400`（muted），行最小高度 56，控件列右对齐。分组标题只有一种：`13px/400` + muted + `--line-height-compact`（`.settings-section-title`），禁止再写 12px/500 之类的变体。
+
+**对话框表单字段**：竖向堆叠，标签 `13px/500` + 控件，字段内间距 6、字段之间 16。它比设置行紧凑一档是因为没有「标题 + 描述」两级结构，不是风格偏差；两者共用同一套圆角、描边与控件高度。
+
 **卡片**：实色背景 + `--radius-lg` + `--v2-elevation-raised` 或内描边。不加模糊。
 
 **菜单/下拉**：容器 `surface-strong` + `radius-popover` + `elevation-floating`；行 `--radius-md`，高度 30 或 26，悬停用 `--v2-overlay-simple-overlay-hover`。
 
-**弹窗**：遮罩 `scrim` + `blur(6px)`；容器 `surface-strong` + `radius-popover` + `elevation-overlay`；内部区块圆角不得大于外壳。
+**弹窗**：遮罩 `--v2-overlay-dialog-scrim` + `--v2-overlay-dialog-scrim-blur`；容器 `surface-sheet`（深 44% / 浅 58%）+ `blur-sheet`（见第 3 节的完整链）+ `radius-popover` + `elevation-sheet`（不再叠 inset 描边）；内部区块圆角不得大于外壳。
 
 **Toast**：与弹窗同配方，`radius-popover`。
 

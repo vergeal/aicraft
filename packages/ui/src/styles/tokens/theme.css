@@ -14,10 +14,18 @@
        popover, menu, sheet or sidebar does. The opaque twin is the fallback for reduced transparency. */
     --v2-material-blur-thick: blur(30px) saturate(180%);
     --v2-material-blur-regular: blur(20px) saturate(180%);
+    /* A sheet needs more blur than a menu: the background behind it is a page of text, not a wallpaper. At 52px the
+       glyphs dissolve into colour, and the 78% fill keeps that colour from turning into legible grey noise. */
+    /* A sheet needs far more blur than a menu: the background behind it is a page of text, not a wallpaper. A page
+       of text does not dissolve at menu depths — paragraph density leaves clouds — so the sheet blurs until only a
+       smooth wash is left, and gets its contrast back with a slightly wider drop shadow instead of a thicker fill. */
+    --v2-material-blur-sheet: blur(72px) saturate(150%) contrast(0.45) brightness(1.06);
     --v2-material-surface: color-mix(in srgb, var(--v2-grey-50) 72%, transparent);
     --v2-material-surface-opaque: var(--v2-grey-50);
     --v2-material-surface-strong: color-mix(in srgb, var(--v2-grey-50) 64%, transparent);
     --v2-material-surface-strong-opaque: var(--v2-grey-50);
+    --v2-material-surface-sheet: color-mix(in srgb, var(--v2-grey-50) 58%, transparent);
+    --v2-material-surface-sheet-opaque: var(--v2-grey-50);
 
     /* ── Background ── */
     --v2-background-bg-base: var(--v2-grey-50);
@@ -65,6 +73,10 @@
     --v2-overlay-simple-overlay-contrast-hover: var(--v2-alpha-light-12);
     --v2-overlay-simple-overlay-contrast-pressed: var(--v2-alpha-light-24);
     --v2-overlay-simple-overlay-scrim: var(--v2-alpha-dark-40);
+    /* A dialog dims the page, it does not black it out: at the shared 40-60% scrim the frosted sheet has almost
+       nothing left to read through and looks solid. */
+    --v2-overlay-dialog-scrim: var(--v2-alpha-dark-20);
+    --v2-overlay-dialog-scrim-blur: blur(6px);
     --v2-overlay-gradient-depth-overlay-depth-top: var(--v2-alpha-light-100);
     --v2-overlay-gradient-depth-overlay-depth-bot: var(--v2-alpha-light-0);
     --v2-overlay-simple-tab-active-scrim: #fafafa00;
@@ -128,6 +140,9 @@
     --v2-elevation-overlay:
       0px 16px 32px 0px var(--v2-alpha-dark-4), 0px 8px 16px 0px var(--v2-alpha-dark-8),
       0px 0px 0px 0.5px var(--v2-alpha-dark-12), 0px 0px 0px 0px var(--v2-alpha-dark-0);
+    /* A sheet sits on a dimmed page, so it needs a wider drop than a menu. The hairline stays almost invisible: a
+       bright rim on glass reads as a halo, not as an edge. */
+    --v2-elevation-sheet: var(--v2-elevation-overlay);
     --v2-elevation-input:
       0px 1px 1.5px 0px var(--v2-alpha-dark-10), 0px 0px 0px 0.5px var(--v2-alpha-dark-14),
       0px 0px 0px 0px var(--v2-alpha-dark-0);
@@ -354,6 +369,9 @@
     --v2-elevation-overlay:
       0px 16px 32px 0px var(--v2-alpha-dark-4), 0px 8px 16px 0px var(--v2-alpha-dark-8),
       0px 0px 0px 0.5px var(--v2-alpha-dark-12), 0px 0px 0px 0px var(--v2-alpha-dark-0);
+    /* A sheet sits on a dimmed page, so it needs a wider drop than a menu. The hairline stays almost invisible: a
+       bright rim on glass reads as a halo, not as an edge. */
+    --v2-elevation-sheet: var(--v2-elevation-overlay);
     --v2-elevation-input:
       0px 1px 1.5px 0px var(--v2-alpha-dark-10), 0px 0px 0px 0.5px var(--v2-alpha-dark-14),
       0px 0px 0px 0px var(--v2-alpha-dark-0);
@@ -404,6 +422,11 @@
     --v2-material-surface-opaque: var(--v2-grey-1000);
     --v2-material-surface-strong: color-mix(in srgb, var(--v2-grey-1000) 70%, transparent);
     --v2-material-surface-strong-opaque: var(--v2-grey-1000);
+    --v2-material-surface-sheet: color-mix(in srgb, var(--v2-grey-1000) 44%, transparent);
+    --v2-material-surface-sheet-opaque: var(--v2-grey-1000);
+    /* Dark mode inherits the light blur chain unless it defines its own; the compressed-then-darkened chain is
+       what keeps a page of text from showing as clouds under the rows. */
+    --v2-material-blur-sheet: blur(72px) saturate(200%) contrast(0.18) brightness(0.4);
 
     --v2-background-bg-base: var(--v2-grey-1100);
     --v2-background-bg-deep: var(--v2-grey-1200);
@@ -446,6 +469,8 @@
     --v2-overlay-simple-overlay-contrast-hover: var(--v2-alpha-dark-24);
     --v2-overlay-simple-overlay-contrast-pressed: var(--v2-alpha-dark-40);
     --v2-overlay-simple-overlay-scrim: var(--v2-alpha-dark-60);
+    --v2-overlay-dialog-scrim: var(--v2-alpha-dark-20);
+    --v2-overlay-dialog-scrim-blur: blur(6px);
     --v2-overlay-gradient-depth-overlay-depth-top: var(--v2-alpha-light-100);
     --v2-overlay-gradient-depth-overlay-depth-bot: var(--v2-alpha-light-0);
     --v2-overlay-simple-tab-active-scrim: #24242400;
@@ -506,6 +531,11 @@
     --v2-elevation-overlay:
       0px 16px 32px 0px var(--v2-alpha-dark-30), 0px 8px 16px 0px var(--v2-alpha-dark-30),
       0px 0px 0px 0.5px var(--v2-alpha-light-16), 0px -0.5px 0px 0px var(--v2-alpha-light-6);
+    /* A sheet needs a wider drop and a quieter rim: at 16% plus a top highlight the edge of dark glass reads as a
+       glow rather than a boundary. */
+    --v2-elevation-sheet:
+      0px 24px 48px 0px var(--v2-alpha-dark-40), 0px 8px 16px 0px var(--v2-alpha-dark-30),
+      0px 0px 0px 0.5px var(--v2-alpha-light-6), 0px 0px 0px 0px var(--v2-alpha-light-0);
     --v2-elevation-input:
       0px 1px 2px 0px var(--v2-alpha-dark-0), 0px 0px 0px 0.5px var(--v2-alpha-light-16),
       0px -0.5px 0px 0px var(--v2-alpha-light-6);

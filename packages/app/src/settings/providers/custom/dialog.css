@@ -1,15 +1,16 @@
 /*
- * Settings > Providers > one custom provider, as a single sheet. The left column is the connection record — endpoint,
- * key, identity, accounts — and the right column is the model list the endpoint offers. One hairline separates the two
- * columns, one border closes the action bar, and nothing else is boxed: the form is a continuous surface, and the model
- * list is the sheet's one bordered block because it is the only part that scrolls on its own.
+ * Settings > Providers > one custom provider, as a single sheet.
+ *
+ * Two columns: the connection record on the left (endpoint, identity, accounts) and the model list on the right.
+ * The sheet's size is fixed, so opening it never moves the window and filtering the model list cannot resize it.
+ * One hairline separates the columns; the model list is the only bordered block, and the manual-add row is its last
+ * row rather than a second control under it.
  */
 
-/* The shared `x-large` width is the 760 the two columns need. Height follows the content (`fit`), so an empty form
-   opens at its natural height instead of leaving a dead band under the fields; a long model list stops growing at the
-   window's max height and the body scrolls from there. */
+/* --- The sheet --------------------------------------------------------------------------------------------- */
+
 [data-component="dialog-v2"][data-size="x-large"]:has(.settings-provider-dialog) > [data-slot="dialog-container"] {
-  height: auto;
+  height: min(calc(100vh - 92px), 660px);
 }
 
 /* The container query measures the sheet, not the window. */
@@ -28,47 +29,61 @@
   flex: none;
 }
 
-/* The settings variant strips the body inset so a caller can own its layout; this sheet keeps it, minus the side
-   padding, which the grid and the danger row carry themselves. */
-[data-component="dialog-v2"] .settings-provider-dialog [data-slot="dialog-body"] {
+/* The sheet never scrolls as a whole: the frame is fixed and only the two lists inside it scroll. A body scroll hid
+   the field labels and the footer behind a moving surface. */
+[data-component="dialog-v2"]
+  [data-slot="dialog-container"]
+  .settings-provider-dialog
+  [data-slot="dialog-body"] {
   padding: 0;
-  overflow-y: auto;
+  overflow: hidden;
   overscroll-behavior: contain;
 }
 
 .settings-provider-dialog-wrap {
   display: flex;
+  width: 100%;
   min-width: 0;
+  height: 100%;
+  min-height: 0;
   flex-direction: column;
-  gap: var(--settings-space-5);
-  padding: var(--settings-space-1) var(--settings-space-6) var(--settings-space-5);
+  padding: var(--settings-space-3) var(--settings-space-6) var(--settings-space-5);
 }
 
-/* --- Two columns ------------------------------------------------------------------------------------------ */
+/* --- The record and its models ------------------------------------------------------------------------------ */
 
-/* The left column is fixed to the width a pasted endpoint reads at; the right column takes the rest. The divider is
-   the right column's own hairline, so it spans exactly as far as the content does. */
+/* Two columns that both end at the sheet's edge. Left is the provider's record: endpoint, identity, then the accounts
+   under them. Right is what the record produces: the model list over the full column. Each column takes its own share
+   of the height and scrolls inside itself, so the sheet never shows a dead band under the shorter one. */
 .settings-provider-dialog-grid {
   display: grid;
   min-width: 0;
-  grid-template-columns: 300px minmax(0, 1fr);
-  align-items: start;
+  min-height: 0;
+  flex: 1 1 0;
+  grid-template-columns: 340px minmax(0, 1fr);
+  gap: var(--settings-space-6);
 }
 
 .settings-provider-dialog-pane {
   display: flex;
   min-width: 0;
+  min-height: 0;
   flex-direction: column;
-  gap: var(--settings-space-5);
+  gap: var(--settings-space-4);
+  overflow: hidden;
 }
 
-.settings-provider-dialog-pane--connection {
-  padding-inline-end: var(--settings-space-6);
+/* The account block is the only block in the record column that gives way: it shrinks when the rows outgrow the
+   column and its list scrolls, never stretching the rows to fill the space. */
+.settings-provider-dialog-pane--record > .settings-provider-dialog-group:last-child {
+  min-height: 0;
+  flex: 0 1 auto;
+  flex: 0 1 auto;
 }
 
-.settings-provider-dialog-pane--models {
-  padding-inline-start: var(--settings-space-6);
-  border-inline-start: var(--settings-hairline) solid var(--v2-border-border-muted);
+.settings-provider-dialog-pane--models > .settings-provider-dialog-group {
+  min-height: 0;
+  flex: 1 1 0;
 }
 
 .settings-provider-dialog-group {
@@ -76,13 +91,6 @@
   min-width: 0;
   flex-direction: column;
   gap: var(--settings-space-3);
-}
-
-.settings-provider-dialog-fields {
-  display: flex;
-  min-width: 0;
-  flex-direction: column;
-  gap: var(--settings-space-4);
 }
 
 .settings-provider-dialog-group-head {
@@ -93,13 +101,14 @@
   gap: var(--settings-space-2);
 }
 
-/* A group title names the boundary, so it sits under the fields in weight: 12/500 muted, never a second heading. */
+/* A group title names a boundary. It is a label, not a heading: base ink at label weight, so the fields under it
+   stay the loudest thing in the column. */
 .settings-provider-dialog-group-title {
   margin: 0;
-  color: var(--v2-text-text-muted);
-  font-size: 12px;
+  color: var(--v2-text-text-base);
+  font-size: 13px;
   font-weight: 500;
-  line-height: 18px;
+  line-height: var(--line-height-compact);
 }
 
 .settings-provider-dialog-group-aside {
@@ -114,7 +123,48 @@
   color: var(--v2-text-text-muted);
 }
 
+/* The account block is only as tall as its rows. It shrinks only when the rows outgrow the column, and then the list
+   scrolls; the add slot and the add form stay on screen under it. */
+.settings-provider-dialog-group > [data-component="provider-accounts"] {
+  min-height: 0;
+  max-height: 100%;
+  flex: 0 1 auto;
+  overflow: hidden;
+}
+
+.settings-provider-dialog-group
+  > [data-component="provider-accounts"]
+  > .provider-accounts-list {
+  min-height: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+
+.settings-provider-dialog-pane--models .settings-provider-dialog-models {
+  min-height: 0;
+  flex: 1 1 0;
+}
+
+/* The list is narrower here than on the list page, so the masked key gives way before the account name does. */
+.settings-provider-dialog-pane--record .provider-account-key {
+  width: 88px;
+}
+
 /* --- Fields ------------------------------------------------------------------------------------------------ */
+
+.settings-provider-dialog-fields {
+  display: flex;
+  min-width: 0;
+  flex-direction: column;
+  gap: var(--settings-space-4);
+}
+
+/* Name and provider id are one short pair; the endpoint keeps a line of its own because its value is long. */
+.settings-provider-dialog-fields--pair {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  gap: var(--settings-space-4);
+}
 
 .settings-provider-dialog-field {
   display: flex;
@@ -122,6 +172,13 @@
   min-width: 0;
   flex-direction: column;
   gap: 6px;
+}
+
+/* The input primitive is a fixed 280px box; in a column it has to follow the column instead, or it overflows a
+   narrower pane and the right column drifts out of the sheet's margins. */
+.settings-provider-dialog-field > [data-component="text-input-v2"] {
+  width: 100%;
+  min-width: 0;
 }
 
 .settings-provider-dialog-label {
@@ -170,7 +227,7 @@
   letter-spacing: 0;
 }
 
-/* The failure of the request, not of a field: wash, ink and icon, the three parts the colour alone cannot carry. */
+/* The failure of the request, not of a field: wash, ink and icon, the three parts colour alone cannot carry. */
 .settings-provider-dialog-alert {
   display: flex;
   align-items: flex-start;
@@ -217,7 +274,7 @@
   gap: var(--settings-space-2);
 }
 
-/* A field that fills its row: the control itself is 280 wide and fixed by the input primitive. */
+/* A field that fills its row: the input primitive is 280 wide and the column is not. */
 .settings-provider-dialog-models-search,
 .settings-provider-dialog-models-add [data-component="text-input-v2"] {
   width: 100%;
@@ -234,8 +291,20 @@
   display: flex;
   min-width: 0;
   align-items: center;
-  justify-content: space-between;
   gap: var(--settings-space-3);
+}
+
+/* Select all sits at the far end of the filter row, the same line as the scope, so it never costs a row of height. */
+.settings-provider-dialog-models-selectall {
+  flex: none;
+  margin-inline-start: auto;
+  color: var(--v2-text-text-muted);
+  font-size: 12px;
+  line-height: 20px;
+}
+
+.settings-provider-dialog-models-selectall-label {
+  white-space: nowrap;
 }
 
 .settings-provider-dialog-models-filter {
@@ -250,6 +319,7 @@
 
 .settings-provider-dialog-models-note {
   min-width: 0;
+  flex: 1 1 auto;
   overflow: hidden;
   color: var(--v2-text-text-muted);
   font-size: 12px;
@@ -258,19 +328,31 @@
   white-space: nowrap;
 }
 
-/* The list is the sheet's one bordered block: rows sit on the raised fill, only the hover and the selection wash
-   move. Height is bounded so the action bar never leaves the window. */
-.settings-provider-dialog-models-list {
-  flex: none;
+/* The model list is the sheet's one bordered block, and the manual-add row is its last row. Both are fixed to
+   172px of list plus a 48px add row, so switching filter, search or a failed read never resizes the sheet. */
+.settings-provider-dialog-models-surface {
+  display: flex;
+  min-height: 0;
+  flex: 1 1 0;
+  min-width: 0;
+  flex-direction: column;
+  overflow: hidden;
   border-radius: var(--settings-radius-md);
   background: var(--v2-background-bg-layer-01);
   box-shadow: inset 0 0 0 var(--settings-hairline) var(--v2-border-border-base);
 }
 
+.settings-provider-dialog-models-list {
+  height: auto;
+  min-height: 0;
+  flex: 1 1 0;
+  background: transparent;
+  box-shadow: none;
+}
+
 /* The padding lives on the viewport so rows scroll to the edge under the thumb. */
 .settings-provider-dialog-models-viewport {
-  max-height: 320px;
-  min-height: 180px;
+  height: 100%;
   padding: var(--settings-space-1);
 }
 
@@ -354,18 +436,21 @@
   white-space: nowrap;
 }
 
-/* The empty and skeleton states keep the list's box, so a read never collapses the column. */
+.settings-provider-dialog-models-add {
+  padding: var(--settings-space-2);
+  border-block-start: var(--settings-hairline) solid var(--v2-border-border-muted);
+}
+
+/* The empty and skeleton states hold the list's height, so a read never collapses the column. */
 .settings-provider-dialog-models-empty,
 .settings-provider-dialog-models-skeleton {
   display: flex;
-  border-radius: var(--settings-radius-md);
-  background: var(--v2-background-bg-layer-01);
-  box-shadow: inset 0 0 0 var(--settings-hairline) var(--v2-border-border-base);
+  min-height: 172px;
+  flex: 1 1 0;
 }
 
 .settings-provider-dialog-models-empty {
   margin: 0;
-  min-height: 180px;
   align-items: center;
   justify-content: center;
   padding: var(--settings-space-6) var(--settings-space-4);
@@ -394,58 +479,36 @@
   }
 }
 
-/* --- Danger and the action bar ---------------------------------------------------------------------------- */
-
-/* The only full-width row below the two columns: a hairline above it, a sentence on the left, the danger button on
-   the right. The button never sits next to the form's primary. */
-.settings-provider-dialog-danger {
-  display: flex;
-  align-items: flex-start;
-  justify-content: space-between;
-  gap: var(--settings-space-6);
-  padding-block-start: var(--settings-space-4);
-  border-top: var(--settings-hairline) solid var(--v2-border-border-muted);
-}
-
-.settings-provider-dialog-danger-copy {
-  display: flex;
-  min-width: 0;
-  max-width: 480px;
-  flex-direction: column;
-  gap: 6px;
-}
+/* --- Footer ------------------------------------------------------------------------------------------------ */
 
 [data-component="dialog-v2"] .settings-provider-dialog [data-slot="dialog-footer"] {
   border-top: var(--settings-hairline) solid var(--v2-border-border-muted);
 }
 
-/* Controls use the design system's 6–8px corner, not the shared pill: a button is a control, not a tag. */
+/* Controls use the system's 8px corner, not the shared pill: a button is a control, not a tag. */
 .settings-provider-dialog [data-component="button-v2"] {
   border-radius: var(--settings-radius-sm);
   font-size: 12px;
   font-weight: 500;
 }
 
-/* --- Narrow sheets ---------------------------------------------------------------------------------------- */
+/* --- Narrow sheets ----------------------------------------------------------------------------------------- */
 
-/* The sheet is capped at 760, so a viewport query would collapse the columns while the sheet still has room. A
-   container query measures the sheet itself: below this the two columns stop being a pair, the model list moves
-   under the fields, and the divider becomes the boundary above it. */
-@container (max-width: 700px) {
+/* On a narrow sheet the two lists stop being a pair: the models go under the accounts, and the sheet scrolls as a
+   whole because there is no room left for two independent viewports. */
+@container (max-width: 620px) {
   .settings-provider-dialog-grid {
-    grid-template-columns: 1fr;
+    overflow-y: auto;
+    grid-template-columns: minmax(0, 1fr);
   }
 
-  .settings-provider-dialog-pane--connection {
-    padding-inline-end: 0;
+  .settings-provider-dialog-pane--record > .settings-provider-dialog-group:last-child,
+  .settings-provider-dialog-pane--models > .settings-provider-dialog-group {
+    flex: none;
   }
 
-  .settings-provider-dialog-pane--models {
-    margin-block-start: var(--settings-space-5);
-    padding-block-start: var(--settings-space-5);
-    padding-inline-start: 0;
-    border-inline-start: 0;
-    border-block-start: var(--settings-hairline) solid var(--v2-border-border-muted);
+  .settings-provider-dialog-fields--pair {
+    grid-template-columns: minmax(0, 1fr);
   }
 }
 
@@ -459,7 +522,9 @@
   animation: none;
 }
 
-/* The delete confirmation is the shared sheet shape; only its title takes the dialog's 18/600 step. */
+/* --- Delete confirmation ----------------------------------------------------------------------------------- */
+
+/* The delete sheet is the shared shape; only its title takes the dialog's 18/600 step. */
 .settings-provider-delete-dialog [data-slot="dialog-title"] {
   font-size: 18px;
   font-weight: 600;
@@ -490,4 +555,3 @@
   margin-block-start: 2px;
   color: var(--v2-icon-icon-muted);
 }
-

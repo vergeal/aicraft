@@ -76,7 +76,6 @@ export function DialogCustomProvider(props: {
   /** A credential change makes the list that supplies the stored key stale, so the caller reloads it. */
   onAccountChanged?: () => void
   /** Opens the delete confirmation above this sheet. */
-  onRequestDelete?: () => void
 }) {
   const language = useLanguage()
   const dialog = useDialog()
@@ -352,7 +351,6 @@ export function DialogCustomProvider(props: {
       class="settings-provider-dialog"
       variant="settings"
       size="x-large"
-      fit
       preventBackdropDismiss={busy(state()) || dirty(state())}
     >
       <DialogHeader hideClose>
@@ -412,11 +410,8 @@ export function DialogCustomProvider(props: {
                 </Show>
 
                 <div class="settings-provider-dialog-grid">
-                  <section class="settings-provider-dialog-pane settings-provider-dialog-pane--connection">
+                  <section class="settings-provider-dialog-pane settings-provider-dialog-pane--record">
                     <div class="settings-provider-dialog-group">
-                      <h3 class="settings-provider-dialog-group-title">
-                        {language.t("settings.providers.custom.section.endpoint")}
-                      </h3>
                       <div class="settings-provider-dialog-fields">
                         <DialogField
                           id="settings-provider-dialog-base-url"
@@ -445,40 +440,34 @@ export function DialogCustomProvider(props: {
                             onInput={(apiKey) => dispatch({ type: "draft.changed", patch: { apiKey } })}
                           />
                         </Show>
-                      </div>
-                    </div>
-
-                    <div class="settings-provider-dialog-group">
-                      <h3 class="settings-provider-dialog-group-title">
-                        {language.t("settings.providers.custom.section.identity")}
-                      </h3>
-                      <div class="settings-provider-dialog-fields">
-                        <DialogField
-                          id="settings-provider-dialog-name"
-                          label={language.t("settings.providers.custom.name")}
-                          value={value().name}
-                          placeholder={language.t("settings.providers.custom.name.placeholder")}
-                          disabled={busy(state())}
-                          onInput={changeName}
-                        />
-                        <DialogField
-                          id="settings-provider-dialog-id"
-                          label={language.t("settings.providers.custom.id")}
-                          required
-                          mono
-                          hint={
-                            mode === "edit"
-                              ? language.t("settings.providers.custom.id.locked")
-                              : language.t("settings.providers.custom.id.hint")
-                          }
-                          error={touched.id ? fieldError(idError(value(), props.taken, mode)) : undefined}
-                          value={value().id}
-                          placeholder={language.t("settings.providers.custom.id.placeholder")}
-                          readOnly={mode === "edit"}
-                          disabled={busy(state())}
-                          onInput={changeID}
-                          onBlur={() => setTouched("id", true)}
-                        />
+                        <div class="settings-provider-dialog-fields--pair">
+                          <DialogField
+                            id="settings-provider-dialog-name"
+                            label={language.t("settings.providers.custom.name")}
+                            value={value().name}
+                            placeholder={language.t("settings.providers.custom.name.placeholder")}
+                            disabled={busy(state())}
+                            onInput={changeName}
+                          />
+                          <DialogField
+                            id="settings-provider-dialog-id"
+                            label={language.t("settings.providers.custom.id")}
+                            required
+                            mono
+                            hint={
+                              mode === "edit"
+                                ? language.t("settings.providers.custom.id.locked")
+                                : language.t("settings.providers.custom.id.hint")
+                            }
+                            error={touched.id ? fieldError(idError(value(), props.taken, mode)) : undefined}
+                            value={value().id}
+                            placeholder={language.t("settings.providers.custom.id.placeholder")}
+                            readOnly={mode === "edit"}
+                            disabled={busy(state())}
+                            onInput={changeID}
+                            onBlur={() => setTouched("id", true)}
+                          />
+                        </div>
                       </div>
                     </div>
 
@@ -524,52 +513,35 @@ export function DialogCustomProvider(props: {
                   </section>
 
                   <section class="settings-provider-dialog-pane settings-provider-dialog-pane--models">
-                    <div class="settings-provider-dialog-group">
-                      <div class="settings-provider-dialog-group-head">
-                        <h3 class="settings-provider-dialog-group-title">
-                          {language.t("settings.providers.custom.models")}
-                        </h3>
-                        <Show when={value().models.length > 0}>
-                          <span class="settings-provider-dialog-group-aside settings-provider-dialog-count">
-                            {language.plural("settings.providers.custom.models.selected", value().models.length)}
-                          </span>
-                        </Show>
+                      <div class="settings-provider-dialog-group">
+                        <div class="settings-provider-dialog-group-head">
+                          <h3 class="settings-provider-dialog-group-title">
+                            {language.t("settings.providers.custom.models")}
+                          </h3>
+                          <Show when={value().models.length > 0}>
+                            <span class="settings-provider-dialog-group-aside settings-provider-dialog-count">
+                              {language.plural("settings.providers.custom.models.selected", value().models.length)}
+                            </span>
+                          </Show>
+                        </div>
+                        <ProviderModelPicker
+                          models={value().models}
+                          discovery={discovery()}
+                          keyPending={keyPending()}
+                          disabled={busy(state())}
+                          onToggle={toggleModel}
+                          onDiscover={startDiscovery}
+                          onAddManual={addManual}
+                        />
+                        <p class="settings-provider-dialog-hint">
+                          {language.t(
+                            modelsError(value()) ?? "settings.providers.custom.models.hint",
+                          )}
+                        </p>
                       </div>
-                      <ProviderModelPicker
-                        models={value().models}
-                        discovery={discovery()}
-                        keyPending={keyPending()}
-                        disabled={busy(state())}
-                        onToggle={toggleModel}
-                        onDiscover={startDiscovery}
-                        onAddManual={addManual}
-                      />
-                      <p class="settings-provider-dialog-hint">
-                        {language.t(
-                          modelsError(value()) ?? "settings.providers.custom.models.hint",
-                        )}
-                      </p>
-                    </div>
                   </section>
                 </div>
 
-                <Show when={props.onRequestDelete}>
-                  {(requestDelete) => (
-                    <section class="settings-provider-dialog-danger">
-                      <div class="settings-provider-dialog-danger-copy">
-                        <h3 class="settings-provider-dialog-group-title">
-                          {language.t("settings.providers.custom.danger.title")}
-                        </h3>
-                        <p class="settings-provider-dialog-hint">
-                          {language.t("settings.providers.custom.danger.description")}
-                        </p>
-                      </div>
-                      <Button variant="danger" size="normal" disabled={busy(state())} onClick={() => requestDelete()()}>
-                        {language.t("settings.providers.custom.danger.delete")}
-                      </Button>
-                    </section>
-                  )}
-                </Show>
               </>
             )}
           </Show>

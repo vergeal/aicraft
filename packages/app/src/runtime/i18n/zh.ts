@@ -697,8 +697,6 @@ export const dict = {
   "settings.providers.custom.description":
     "通过基础 URL 和模型连接任何兼容 OpenAI 的服务端点。密钥保存在凭据存储中，不会写入配置。",
   "settings.providers.custom.section.details": "基础信息",
-  "settings.providers.custom.section.endpoint": "连接",
-  "settings.providers.custom.section.identity": "标识",
   "settings.providers.custom.name": "名称",
   "settings.providers.custom.name.placeholder": "我的网关",
   "settings.providers.custom.id": "提供商 ID",

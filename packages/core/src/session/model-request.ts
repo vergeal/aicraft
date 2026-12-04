@@ -203,16 +203,10 @@ const withNotices = (
   notices: ReadonlyArray<{ readonly key: string; readonly text: string; readonly seq?: number }>,
 ): Array<Message> => {
   if (notices.length === 0) return messages
-  const text = renderNotices(notices)
-  const index = messages.findLastIndex((message) => message.role === "user")
-  const target = index === -1 ? undefined : messages[index]
-  if (target === undefined || target.role !== "user")
-    return [...messages, new UserMessage({ role: "user", content: [Message.text(text)] })]
-  return [
-    ...messages.slice(0, index),
-    new UserMessage({ ...target, content: [Message.text(text), ...target.content] }),
-    ...messages.slice(index + 1),
-  ]
+  // Append only. A notice must never edit a message the provider may already have cached: rewriting one
+  // byte inside an earlier message invalidates every cached token behind it. The runner writes the same
+  // text durably at this same position, so the next Step reads an identical tail and its prefix still matches.
+  return [...messages, Message.make({ role: "user", content: renderNotices(notices) })]
 }
 
 /** The appended form of runtime instruction notices: one self-contained block per key. */

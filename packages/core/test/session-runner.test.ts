@@ -733,9 +733,9 @@ const userTexts = (request: LLMRequest) => messageTexts(request, "user")
 const systemTexts = (request: LLMRequest) => messageTexts(request, "system")
 const messageRoles = (request: LLMRequest | undefined) => request?.messages.map((message) => message.role)
 
-// Runtime notices ride the tail of the conversation: the assembler prepends one self-contained
-// `<system-reminder key seq>` block per changed source to the last user message. The system prefix stays
-// byte-identical, so a request's notices are read from its messages, never from `system`.
+// Runtime notices ride the tail of the conversation as an appended message: the assembler appends one
+// self-contained `<system-reminder key seq>` user message per changed source, never editing an earlier
+// one. The system prefix stays byte-identical, so a request's notices are read from its messages.
 const l4Sources = (request: LLMRequest | undefined) => {
   const text = [...(request?.messages ?? [])]
     .reverse()
@@ -2235,7 +2235,9 @@ describe("SessionRunnerLLM", () => {
       [defaultSystem, fakeIdentity, ledger("Initial context")],
       [defaultSystem, fakeIdentity, ledger("Initial context")],
     ])
-    expect(messageRoles(s.requests[1])).toEqual(["user", "user"])
+    expect(messageRoles(s.requests[1])).toEqual(["user", "user", "user"])
+    // The user's own messages stay byte-identical; the notice only appends to the tail.
+    expect(userTexts(s.requests[1]).slice(0, 2)).toEqual(["First", "Second"])
     expect(l4Sources(s.requests[1])).toEqual([
       expect.objectContaining({ key: "test/context", text: "Changed context" }),
     ])
@@ -2493,7 +2495,9 @@ describe("SessionRunnerLLM", () => {
     s.systemRemoved = true
     yield* s.runPrompt("Second")
 
-    expect(messageRoles(s.requests[1])).toEqual(["user", "user"])
+    expect(messageRoles(s.requests[1])).toEqual(["user", "user", "user"])
+    // The user's own messages stay byte-identical; the notice only appends to the tail.
+    expect(userTexts(s.requests[1]).slice(0, 2)).toEqual(["First", "Second"])
     expect(l4Sources(s.requests[1])).toEqual([
       expect.objectContaining({ key: "test/context", text: "System context source removed: test/context" }),
     ])
@@ -2528,7 +2532,7 @@ describe("SessionRunnerLLM", () => {
     yield* contextEntries.put({ sessionID, key: "deploy-target", value: { region: "us-east-1" } })
     yield* s.runPrompt("Second")
 
-    expect(messageRoles(s.requests[1])).toEqual(["user", "user"])
+    expect(messageRoles(s.requests[1])).toEqual(["user", "user", "user"])
     expect(l4Texts(s.requests[1])).toEqual([
       [
         'The context under "deploy-target" changed and supersedes the previous value:',
@@ -2607,7 +2611,7 @@ describe("SessionRunnerLLM", () => {
       [defaultSystem, fakeIdentity, ledger("Initial context")],
       [defaultSystem, replacementIdentity, ledger("Initial context")],
     ])
-    expect(messageRoles(s.requests[1])).toEqual(["user", "user"])
+    expect(messageRoles(s.requests[1])).toEqual(["user", "user", "user"])
     expect(s.requests[2]?.messages.filter((message) => message.role === "system")).toHaveLength(0)
     // Each notice is also a durable synthetic row, so the transcript keeps the statement after the step.
     expect((yield* s.context).map((message) => message.type)).toEqual([
@@ -2695,7 +2699,7 @@ describe("SessionRunnerLLM", () => {
       [defaultSystem, fakeIdentity, ledger("Initial context")],
       [defaultSystem, fakeIdentity, ledger("Initial context")],
     ])
-    expect(messageRoles(s.requests[2])).toEqual(["user", "user"])
+    expect(messageRoles(s.requests[2])).toEqual(["user", "user", "user"])
     expect(l4Texts(s.requests[2])).toEqual(["Replacement context"])
     yield* replaySessionProjection(sessionID)
     const latest = yield* s.runPrompt("Third")

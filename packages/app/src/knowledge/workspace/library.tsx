@@ -1,4 +1,5 @@
 import { Icon } from "@aicraft/ui/icon"
+import { SegmentedControl, SegmentedControlItem } from "@aicraft/ui/segmented-control"
 import { useLanguage } from "@/runtime/i18n/language"
 import { usePlatform } from "@/runtime/platform/platform"
 import { createEffect, createMemo, For, Show } from "solid-js"
@@ -428,30 +429,27 @@ export function LibraryView() {
                   </div>
 
                   <div class="kb-filters">
-                    <div
-                      class="kb-segments"
-                      role="group"
+                    <SegmentedControl
+                      size="compact"
+                      value={ws.ui.store.status}
+                      onChange={(value) =>
+                        value && ws.ui.setStore("status", value as "all" | "ready" | "busy" | "flag")
+                      }
                       aria-label={language.t("knowledge.workspace.library.statusFilter")}
                     >
                       <For each={["all", "ready", "busy", "flag"] as const}>
                         {(status) => (
                           <Show when={status === "all" || countOf(status) > 0}>
-                            <button
-                              type="button"
-                              aria-pressed={ws.ui.store.status === status}
-                              data-filter={status}
-                              data-tone={toneOf(status)}
-                              onClick={() => ws.ui.setStore("status", status)}
-                            >
+                            <SegmentedControlItem value={status} data-filter={status} data-tone={toneOf(status)}>
                               <Show when={toneOf(status)}>
                                 <span class="kb-dot" aria-hidden="true" />
                               </Show>
                               {statusLabel(status)} <span class="n">{countOf(status)}</span>
-                            </button>
+                            </SegmentedControlItem>
                           </Show>
                         )}
                       </For>
-                    </div>
+                    </SegmentedControl>
 
                     <Show when={folders().length > 0}>
                       <select

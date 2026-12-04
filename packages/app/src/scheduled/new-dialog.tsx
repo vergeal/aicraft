@@ -3,6 +3,7 @@ import { useDialog } from "@aicraft/ui/context/dialog"
 import { Dialog, DialogBody, DialogFooter, DialogHeader, DialogTitleGroup } from "@aicraft/ui/dialog"
 import { Icon } from "@aicraft/ui/icon"
 import { Loader } from "@aicraft/ui/loader"
+import { SegmentedControl, SegmentedControlItem } from "@aicraft/ui/segmented-control"
 import { TextInput } from "@aicraft/ui/text-input"
 import { Textarea } from "@aicraft/ui/textarea"
 import { For, Show, createEffect } from "solid-js"
@@ -189,25 +190,18 @@ export function NewScheduledTaskDialog(props: {
 
               <div class="scheduled-field">
                 <span class="scheduled-field-label">{language.t("scheduled.create.schedule.label")}</span>
-                <div
-                  class="scheduled-frequency"
-                  role="radiogroup"
+                <SegmentedControl
+                  class="segmented-control-v2--full-width"
+                  value={form.recurrence.kind}
+                  onChange={(value) => value && chooseKind(value as Recurrence["kind"])}
                   aria-label={language.t("scheduled.create.schedule.label")}
                 >
                   <For each={FREQUENCY_OPTIONS}>
                     {(option) => (
-                      <button
-                        type="button"
-                        class="scheduled-frequency-option"
-                        role="radio"
-                        aria-checked={form.recurrence.kind === option.kind}
-                        onClick={() => chooseKind(option.kind)}
-                      >
-                        {language.t(option.label)}
-                      </button>
+                      <SegmentedControlItem value={option.kind}>{language.t(option.label)}</SegmentedControlItem>
                     )}
                   </For>
-                </div>
+                </SegmentedControl>
 
                 <Show when={custom()}>
                   {(recurrence) => (

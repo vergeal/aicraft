@@ -1,6 +1,7 @@
 import { PluginGlyph } from "@/explore/plugin-icon"
 import { Icon } from "@aicraft/ui/icon"
 import { Loader } from "@aicraft/ui/loader"
+import { SegmentedControl, SegmentedControlItem } from "@aicraft/ui/segmented-control"
 import { For, Show, type JSX } from "solid-js"
 import "./explore.css"
 
@@ -91,21 +92,17 @@ export function ExploreMarket(props: {
 }) {
   return (
     <div class="explore-market">
-      <div class="explore-market-tabs" role="tablist" aria-label={props.tabsLabel}>
+      <SegmentedControl
+        size="compact"
+        class="explore-market-tabs"
+        value={props.tabs.find((tab) => tab.selected)?.id ?? null}
+        onChange={(value) => value && props.tabs.find((tab) => tab.id === value)?.onSelect()}
+        aria-label={props.tabsLabel}
+      >
         <For each={props.tabs}>
-          {(tab) => (
-            <button
-              type="button"
-              role="tab"
-              aria-selected={tab.selected}
-              data-selected={tab.selected ? "" : undefined}
-              onClick={() => tab.onSelect()}
-            >
-              {tab.label}
-            </button>
-          )}
+          {(tab) => <SegmentedControlItem value={tab.id}>{tab.label}</SegmentedControlItem>}
         </For>
-      </div>
+      </SegmentedControl>
 
       <header class="explore-market-head">
         <div>

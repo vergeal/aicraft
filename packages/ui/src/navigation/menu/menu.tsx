@@ -12,7 +12,7 @@ import {
   type JSX,
   type ParentProps,
 } from "solid-js"
-import { SelectionIndicator } from "../../components/selection-indicator"
+import { SelectionIndicator } from "../../components/selection-indicator/selection-indicator"
 import "./menu.css"
 
 const MENU_ITEM_SELECTOR = '[data-component="menu-v2-item"][data-highlighted]'

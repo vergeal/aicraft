@@ -20,7 +20,7 @@
   display: flex;
   flex-direction: column;
   gap: 2px;
-  padding-inline-start: 14px;
+  padding-inline-start: 12px;
 }
 
 .bulk-archive-row {

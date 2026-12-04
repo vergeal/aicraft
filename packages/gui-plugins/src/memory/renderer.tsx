@@ -1,6 +1,7 @@
 import { createMemo, createSignal, For, Show } from "solid-js"
 import type { JSX } from "solid-js"
 import { createKeyed, createLatest, SearchProvider, SettingsPage, Style, type Plugin } from "@aicraft/aix/gui"
+import { SegmentedControl, SegmentedControlItem } from "@aicraft/ui/segmented-control"
 import { Memory } from "@aicraft/schema/memory"
 import type definition from "./index"
 import styles from "./memory.css?inline"
@@ -497,20 +498,15 @@ const setup: Plugin.Setup<typeof definition> = (ctx) => {
           <Show when={!props.entry} fallback={<p class="memory-editor-scope">{scopeHint()}</p>}>
             <div class="flex items-center justify-between gap-3">
               <span class="text-13-regular text-v2-text-text-muted">{scopeHint()}</span>
-              <div class="memory-scope-switch">
+              <SegmentedControl size="compact" value={scope()} onChange={(value) => value && setScope(value as Scope)}>
                 <For each={["global", "project"] as const}>
                   {(value) => (
-                    <button
-                      type="button"
-                      aria-pressed={scope() === value}
-                      disabled={!canPick(value)}
-                      onClick={() => setScope(value)}
-                    >
+                    <SegmentedControlItem value={value} disabled={!canPick(value)}>
                       {ctx.t(value === "global" ? "scope.global" : "scope.project")}
-                    </button>
+                    </SegmentedControlItem>
                   )}
                 </For>
-              </div>
+              </SegmentedControl>
             </div>
           </Show>
 

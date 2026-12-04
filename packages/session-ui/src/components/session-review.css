@@ -252,13 +252,3 @@
   }
 }
 
-[data-slot="segmented-control-v2"].session-review-diff-style {
-  width: fit-content;
-  height: 24px;
-
-  [data-slot="segmented-control-v2-item"] {
-    height: 24px;
-    padding: 0 8px;
-    font-size: 13px;
-  }
-}

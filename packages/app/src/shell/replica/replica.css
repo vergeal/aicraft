@@ -456,7 +456,7 @@ html[data-replica-window="translucent"] [data-slot="replica-titlebar"][data-empt
   max-width: min(40%, 360px);
   height: 22px;
   align-items: center;
-  gap: 5px;
+  gap: 4px;
   padding-inline: 8px;
   border-radius: var(--radius-control);
   background: var(--color-hover);
@@ -1025,7 +1025,7 @@ html[data-os="macos"] [data-slot="replica-titlebar-side"][data-collapsed] + [dat
 }
 
 [data-slot="replica-main"] [data-component="session-composer-dock"] {
-  padding-bottom: 14px;
+  padding-bottom: 12px;
 }
 
 /* The composer face ends in the status line, which the design keeps 2px off the panel edge instead of the docks' 14px. */

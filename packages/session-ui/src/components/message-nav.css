@@ -110,7 +110,7 @@
 }
 
 [data-slot="message-nav-hovercard-content"] {
-  z-index: 1000;
+  z-index: var(--layer-top);
   display: flex;
   padding: 4px 4px 6px 4px;
   justify-content: center;

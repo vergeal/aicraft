@@ -1,3 +1,50 @@
+## Components
+
+This package is the client's only component library. `app`, `session-ui`, `gui-plugins` and `desktop` render these components; they never define their own buttons, inputs, dialogs, menus, popovers or segmented switches.
+
+### Layout
+
+One directory per component, named after it. The directory holds every file the component owns:
+
+```
+src/<group>/<name>/
+  <name>.tsx          the component
+  <name>.css          its own layout and states
+  <name>.stories.tsx  optional
+  <name>.test.ts      optional
+```
+
+`<group>` is one of `actions`, `forms`, `navigation`, `overlays`, `feedback`, `data-display`, `typography`, `layout`, `components`. Nothing sits at a group's top level except a stylesheet shared by several siblings in that group (`actions/submit.css`); a bare `*.tsx` in a group root is a structure bug.
+
+| Group | Owns |
+| --- | --- |
+| `actions` | button, icon-button, split-button |
+| `forms` | checkbox, field, inline-input, radio, search-list, select, switch, text-input, textarea, typeahead |
+| `navigation` | menu, segmented-control, tabs, tab-state-indicator |
+| `overlays` | dialog, tooltip |
+| `feedback` | activity-ring, glow-orb, loader, progress-circle, toast |
+| `data-display` | accordion, avatar, badge, diff-changes, keybind, line-comment, project-avatar, project-folder |
+| `typography` | slash, text-shimmer, wordmark |
+| `layout` | divider |
+| `components` | everything without a better group: card, list, logo, hover-card, popover, spinner, progress, scroll-view, typewriter, text-reveal, image-preview, … |
+
+`components/` is the fallback, not a junk drawer: a component moves to a real group as soon as one fits. `app-icons/`, `file-icons/` and `provider-icons/` are asset directories (sprite plus its type map), not components. `motion-spring`, `popover-card`, `menu-scroll`, `image-flight` and `image-zoom` are internal modules of a neighbour; they are exported for the inside of the library, not offered as UI.
+
+### Reuse
+
+- Import through the package entry, `@aicraft/ui/<name>`. Never import a deep path such as `@aicraft/ui/src/components/card/card` and never reach into another package's source.
+- Search this package before writing UI. An interface that needs a control that already exists here extends that control; it does not re-implement it with local CSS.
+- A new variant, size or state is a prop on the shared component (`size="compact"`, `data-tone`, `data-schema`), mapped to CSS inside the component. Callers do not override a component's radius, height, font size, colour or indicator.
+- Anything that reads as a mutually exclusive switch over one region uses `SegmentedControl`. A row of hand-written `<button aria-pressed>` with its own track and pill is the same control written wrong.
+- Icons are `Icon` from `@aicraft/ui/icon`. Do not ship inline `<svg>` for a glyph that exists in the catalog.
+
+### Styles
+
+- Colours, radii, font sizes, line heights, motion durations and stacking layers come from `src/styles/`. A component stylesheet uses those tokens and nothing else; literal colours stay in the token files.
+- Rules that span components live in `src/styles/patterns/` (semantic tones, error feedback, confirmation dialogs, z-index layers) and are imported once by `src/styles/index.css`. A component does not restyle them locally.
+- A component's stylesheet styles its own box, spacing and internal states. It does not set page margins, position itself into a shell layout, or reach across to a parent's internals.
+- The design language itself is `docs/design-language.md`. When a component needs a rule the spec does not cover, add it there first, then implement it.
+
 ## Localization
 
 - NEVER hardcode user-visible English strings in production code. ALWAYS use an i18n key for component defaults, visible copy, placeholders, accessible labels, tooltips, dialogs, toasts, empty states, and displayed errors.

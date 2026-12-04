@@ -11,8 +11,8 @@ import {
   Value,
 } from "@kobalte/core/select"
 import { Show, createMemo, onCleanup, splitProps, type ComponentProps, type JSX } from "solid-js"
-import { MenuScroll } from "../../components/menu-scroll"
-import { SelectionIndicator } from "../../components/selection-indicator"
+import { MenuScroll } from "../../components/menu-scroll/menu-scroll"
+import { SelectionIndicator } from "../../components/selection-indicator/selection-indicator"
 import "./select.css"
 
 function groupOptions<T>(options: T[], groupBy?: (x: T) => string): { category: string; options: T[] }[] {

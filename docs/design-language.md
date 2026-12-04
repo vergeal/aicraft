@@ -114,10 +114,52 @@ box-shadow: inset 0 0 0 0.5px var(--v2-border-border-muted);
 
 ## 7. 间距与尺寸
 
-- 基准单位 `--spacing` = 4px。所有 padding、margin、gap 取 4 的倍数；小于 4 的只允许 `1px`、`2px`、`0.5px` 这类描边/微调值。
-- 控件高度：32 / 30 / 26 / 22 / 20。按钮用 26（small）、30（normal）、32（large）。
-- 图标尺寸：12 / 14 / 16 / 20。图标按钮容器不小于 20×20。
-- 圆角与高度成对：24 以下高度用 `--radius-sm` 到 `--radius-md`，28 以上用 `--radius-md`。
+间距阶梯只有这些值，中间的 5/7/9/11/13/14/18/22/26/28 一律不用：
+
+| 值 | 用途 |
+| --- | --- |
+| 0 | 贴合 |
+| 1px | 只作分隔线：列表行之间的 hairline gap、内描边补偿。不作布局间距 |
+| 2px | 图标与文字紧贴、徽标内边距、状态点偏移 |
+| 4px | 最小布局间距：标签内、图标旁、行内元素之间 |
+| 6px | 小间距：按钮内、紧凑行 |
+| 8px | 默认间距：控件之间、卡片内边距 |
+| 10px | 紧凑控件的水平内边距：按钮、输入框、工具条 |
+| 12px | 卡片内边距、列表行内边距、区块内部 |
+| 16px | 区块间距、对话框内边距、页面横向边距 |
+| 20px | 大区块、页面级留白 |
+| 24px | 页面分区之间、标题上方留白 |
+| 32px | 页面级大分区 |
+
+本次已归并：`5px → 4px`、`14px → 12px`、`28px → 24px`。新增间距必须落在上表，不允许为了"看起来刚好"写中间值。
+
+控件高度：32 / 30 / 26 / 22 / 20。按钮用 26（small）、30（normal）、32（large）。
+
+图标尺寸：12 / 14 / 16 / 20。图标按钮容器不小于 20×20。
+
+圆角与高度成对：24 以下高度用 `--radius-sm` 到 `--radius-md`，28 以上用 `--radius-md`。
+
+### 层级（z-index）
+
+跨组件层叠只允许用这九档，定义在 `patterns/layers.css`：
+
+| token | 值 | 用途 |
+| --- | --- | --- |
+| `--layer-base` | 0 | 常规文档流 |
+| `--layer-raised` | 1 | 卡片内提升、贴图、装饰 |
+| `--layer-sticky` | 10 | 吸顶头、粘性工具条 |
+| `--layer-dropdown` | 20 | 菜单、下拉、选择器面板 |
+| `--layer-popover` | 30 | tooltip、悬浮卡、右键菜单 |
+| `--layer-overlay` | 40 | 抽屉、侧栏面板、遮罩 |
+| `--layer-dialog` | 50 | 对话框 |
+| `--layer-toast` | 60 | 通知 |
+| `--layer-top` | 1000 | 全局导航、调试层 |
+
+规则：
+
+1. 组件**内部**的相对层叠（`1`、`2`、`3`、`-1`）保持字面量，它只相对自己的 stacking context。
+2. 需要压过其它组件的层，一律用 token，不写字面量。
+3. 成对相邻值（`50/51`、`40/41`、`20/21`）是"容器 + 子元素"的关系，子元素在容器自己的上下文里，不要为了统一把它们合并成同值。
 
 ## 8. 字号与行高
 
@@ -209,6 +251,21 @@ box-shadow: inset 0 0 0 0.5px var(--v2-border-border-muted);
 
 **下拉选择** `[data-component="select-v2"]` 的触发器与输入框同档 `--radius-lg`，因为它外观上就是一个输入框；选项列表里的行仍是 `--radius-md`。
 
+**分段控件** `[data-component="segmented-control-v2"]`：互斥的分类切换只有这一个实现。轨道 `--radius-md`，选中段 `--radius-sm`，指示器滑动 `spring visualDuration 0.15`。只有两档尺寸：
+
+| `size` | 高度 | 段内边距 | 字号 | 场景 |
+| --- | --- | --- | --- | --- |
+| 默认 | 28 | 0 12 | 13 | 对话框、设置页、页面级分类 |
+| `compact` | 24 | 0 10 | 12 | 工具栏、列表页头、紧凑行 |
+
+规则：
+
+1. 只要满足“同一组选项、互斥、切换后同一区域内容变化”，就用 `SegmentedControl`，不要手写 `<div class="…">` + `<button aria-pressed>`。
+2. 宽度由内容决定（组件默认 `width: auto`）；需要铺满时加 `segmented-control-v2--full-width`，不要写死像素。
+3. 段内允许放图标与计数（如 `已选 12`），但段本身不接受局部圆角、高度、字号覆盖。缺一个尺寸就加 `size` 档，不要在调用点写 CSS。
+4. 页面级的分页签（带栏高、底边线、内容区）仍用 `Tabs`；`SegmentedControl` 只做轻量分类，不承载页面容器。
+
+
 **卡片**：实色背景 + `--radius-lg` + `--v2-elevation-raised` 或内描边。不加模糊。
 
 **菜单/下拉**：容器 `surface-strong` + `radius-popover` + `elevation-floating`；行 `--radius-md`，高度 30 或 26，悬停用 `--v2-overlay-simple-overlay-hover`。
@@ -226,6 +283,9 @@ box-shadow: inset 0 0 0 0.5px var(--v2-border-border-muted);
 - 禁用：`opacity: 0.4` 或 `--v2-text-text-faint`，不加额外边框。
 - 危险操作：`--v2-state-fg-danger` 文字 + `--v2-state-bg-danger` 底。
 - 产品决定：控件不画焦点环，只有文本输入保留；键盘焦点仍必须可见地移动。
+- 焦点环宽度只有 **2px**，颜色只有两种：控件用 `--v2-border-border-focus`（实色 accent），紧凑图标按钮用 `--v2-focus-ring-color`（45% 柔环）。`3px` 已全部消除。
+- 会被容器裁掉的控件（输入框内的小按钮、表格单元格）用 `outline: 1px solid var(--v2-border-border-focus)` + `outline-offset: -1px`，这是唯一允许 1px 的焦点场景。
+- 焦点环不改变布局：`outline` 不占空间，不要用 `box-shadow` 模拟或加 padding 让位。
 
 ## 12. 降级
 
@@ -319,14 +379,34 @@ box-shadow: inset 0 0 0 0.5px var(--v2-border-border-muted);
 | `patterns/semantic-tone.css` | `[data-tone]` 四组语义的 text/icon/surface/border 映射 |
 | `patterns/feedback.css` | 字段错误、区域错误块、对话框内联错误 |
 | `patterns/confirm-dialog.css` | 确认对话框 footer 的行结构与危险键约束 |
+| `patterns/layers.css` | 九档 `--layer-*` 层叠 token |
+
+### 组件放哪
+
+通用组件只有一份，在 `packages/ui/src`。一个组件一个目录，目录名即组件名：
+
+```
+packages/ui/src/<group>/<name>/
+  <name>.tsx
+  <name>.css
+  <name>.stories.tsx
+  <name>.test.ts
+```
+
+`<group>` ∈ `actions` / `forms` / `navigation` / `overlays` / `feedback` / `data-display` / `typography` / `layout` / `components`。分组职责与完整清单写在 `packages/ui/AGENTS.md`，那是组件落位的唯一来源。
 
 规则：
 
-1. 组件 CSS 只写自己的布局、尺寸、间距。语义色、错误样式、确认框结构一律引用 patterns 里的规则，不在组件里重写。
-2. `packages/app` 与 `packages/gui-plugins` 不允许为单个对话框再写一份 footer alert 或错误块样式。需要一个新变体时，先扩展 patterns，再在调用处加属性（如 `data-tone-surface`）。
-3. 新组件用 `data-tone="critical|warning|success|info"` 标语义；`danger` 是 `critical` 的别名，留给历史调用。
-4. 数值型 `data-tone`（`0..7` 分类色、`busy`/`flag` 状态点）不是语义 tone，patterns 的规则用 `:is()` 限定具名值，不会误伤它们。
-5. 通用规则加了新选择器后，必须在 Electron 里确认没有选中无关元素。
+1. 引用只走包入口 `@aicraft/ui/<name>`，不写深路径，不跨包引源码。
+2. 先找现有组件，再决定是否新建。同一种交互第二次出现时，它必须是共享组件，不能复制一份。
+3. 组件需要新尺寸或新状态时，给它加属性（`size`、`data-tone`、`data-schema`），在组件内部映射到 CSS。
+4. `app` 与 `gui-plugins` 只写页面布局与编排，不定义基础控件。
+5. 组件 CSS 只写自己的布局、尺寸、间距。语义色、错误样式、确认框结构一律引用 patterns 里的规则，不在组件里重写。
+6. `packages/app` 与 `packages/gui-plugins` 不允许为单个对话框再写一份 footer alert 或错误块样式。需要一个新变体时，先扩展 patterns，再在调用处加属性（如 `data-tone-surface`）。
+7. 新组件用 `data-tone="critical|warning|success|info"` 标语义；`danger` 是 `critical` 的别名，留给历史调用。
+8. 数值型 `data-tone`（`0..7` 分类色、`busy`/`flag` 状态点）不是语义 tone，patterns 的规则用 `:is()` 限定具名值，不会误伤它们。
+9. 通用规则加了新选择器后，必须在 Electron 里确认没有选中无关元素。
+10. 调用点需要不同的尺寸、间距或状态时，先给通用组件加属性，由组件内部映射到样式。**不许在调用点覆盖组件的圆角、高度、字号、指示器。**
 
 **`--v2-state-*` 是遗留别名。** 它和 `--surface-*` / `--text-on-*` / `--border-*` / `--icon-*` 是两套并行 token，目前仍被 43 处引用。新代码只用后者；两者不要混用在同一个组件里。
 
@@ -334,7 +414,8 @@ box-shadow: inset 0 0 0 0.5px var(--v2-border-border-muted);
 
 1. 组件内 165 处字面颜色（`replica.css` 51、`markdown.css` 22、`ssh.css` 12 为主）待逐处替换，需同时验证深色。
 2. `--v2-text-text-*` 这类双前缀命名尚未重命名，属于历史遗留，不影响本规范执行。
-3. 间距仍有大量非 4 倍数的微调值（`5px`、`7px`、`9px`），未逐处统一。
-4. 9 条组件内 `[data-tone="warning|danger"]` 规则仍各自定义语义色（`workspace.css` 3、`scheduled.css` 2、`settings.css` 1、`wsl/dialog.css` 1 等），待迁到 `patterns/semantic-tone.css` 并加 `data-tone-surface`。
+3. 9 条组件内 `[data-tone="warning|danger"]` 规则仍各自定义语义色（`workspace.css` 2、`scheduled.css` 2、`settings.css` 1、`wsl/dialog.css` 1 等），待迁到 `patterns/semantic-tone.css` 并加 `data-tone-surface`。
 
-已完成的收敛（本次）：全部 CSS 圆角与字号改为引用 token 或收敛到阶梯；浮层统一 `surface-strong` + `blur-thick` + `radius-popover`；`replica` / `settings` / `spotlight` / 命令面板 / 附件缩略图等私有圆角变量全部指向全局档位；动效时长收敛到 85/120/150/200/240/480ms；TSX 内的 `text-[…px]`、`leading-[…px]`、`rounded-full` 已按本规范校正。
+已完成的收敛：全部 CSS 圆角与字号改为引用 token 或收敛到阶梯；浮层统一 `surface-strong` + `blur-thick` + `radius-popover`；`replica` / `settings` / `spotlight` / 命令面板 / 附件缩略图等私有圆角变量全部指向全局档位；动效时长收敛到 85/120/150/200/240/480ms；TSX 内的 `text-[…px]`、`leading-[…px]`、`rounded-full` 已按本规范校正；间距离群值（5/14/28px）已归并，padding/margin/gap 只剩阶梯内的值；z-index 跨组件层叠收进 `patterns/layers.css` 的九档 token，`outline: 3px` 已清零。
+
+自写分类按钮已收编：定时任务频率、知识库任务与文件筛选、记忆作用域、探索分组全部改用 `SegmentedControl`；`kb-tabs` 死代码与 `session-review-diff-style` 的局部覆盖已删除。页面级分页签仍用 `Tabs`，不与分段控件混用。

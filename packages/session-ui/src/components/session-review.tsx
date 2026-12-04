@@ -364,7 +364,7 @@ export const SessionReview = (props: SessionReviewProps) => {
         <div data-slot="session-review-actions">
           <Show when={hasDiffs() && props.onDiffStyleChange}>
             <SegmentedControl
-              class="session-review-diff-style"
+              size="compact"
               value={diffStyle()}
               onChange={(style) => {
                 if (style !== "unified" && style !== "split") return

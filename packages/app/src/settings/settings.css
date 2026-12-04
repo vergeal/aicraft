@@ -2418,7 +2418,7 @@ html[data-os="windows"] [data-settings] .settings-content {
 }
 
 .settings-models-console-groups {
-  margin-inline-start: 14px;
+  margin-inline-start: 12px;
   padding-inline-start: 16px;
   border-inline-start: 0.5px solid var(--v2-border-border-base);
 }
@@ -3039,7 +3039,7 @@ html[data-os="windows"] [data-settings] .settings-content {
   min-height: 0;
   flex-direction: column;
   gap: 12px;
-  padding: 14px 16px;
+  padding: 12px 16px;
   overflow: hidden;
   border: 1px solid transparent;
   border-radius: var(--settings-card-radius);

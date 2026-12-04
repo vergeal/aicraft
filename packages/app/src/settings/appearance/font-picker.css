@@ -143,7 +143,7 @@ button[data-component="font-picker"][data-expanded] svg {
 [data-slot="font-picker-badge"] {
   flex: none;
   margin-inline-start: auto;
-  padding-inline: 5px;
+  padding-inline: 4px;
   border-radius: var(--radius-xs);
   background: var(--v2-background-bg-layer-01);
   color: var(--v2-text-text-muted);

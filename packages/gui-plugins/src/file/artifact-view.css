@@ -144,7 +144,7 @@ img[data-slot="artifact-media"] {
 [data-slot="artifact-table"] td {
   position: relative;
   height: 28px;
-  padding: 5px 12px;
+  padding: 4px 12px;
   padding-inline-end: 36px;
   border-bottom: 0.5px solid var(--v2-border-border-muted);
   border-inline-end: 0.5px solid var(--v2-border-border-muted);
@@ -245,7 +245,7 @@ img[data-slot="artifact-media"] {
 }
 
 [data-slot="artifact-properties"] {
-  margin-block-end: 28px;
+  margin-block-end: 24px;
   padding-block-end: 20px;
   border-block-end: 1px solid var(--v2-border-border-muted);
   font-size: 13px;

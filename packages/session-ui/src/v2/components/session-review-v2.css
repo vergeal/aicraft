@@ -472,10 +472,6 @@
   gap: 12px;
 }
 
-[data-component="session-review-v2"] .session-review-v2-toolbar-group--segments .session-review-v2-segmented-control {
-  width: auto;
-}
-
 [data-component="session-review-v2"]
   .session-review-v2-toolbar-group--segments
   .session-review-v2-segmented-control--icon

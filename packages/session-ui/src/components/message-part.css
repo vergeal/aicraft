@@ -276,7 +276,7 @@
     /* A prompt bubble keeps the composer's code styling, so what the user typed reads the same
        before and after sending. The unified surface and ink come from the shared markdown rules. */
     [data-component="markdown"] .highlights {
-      padding: 12px 14px;
+      padding: 12px 12px;
       border: 0;
       border-radius: var(--radius-lg);
     }
@@ -1170,7 +1170,7 @@
 
   [data-slot="execute-details-error"] {
     margin: 0;
-    padding: 12px 14px;
+    padding: 12px 12px;
     font-family: var(--v2-font-family-code);
     font-size: 14px;
     line-height: var(--line-height-base);
@@ -1913,7 +1913,7 @@
     display: flex;
     align-items: baseline;
     min-width: 0;
-    padding-inline-start: 14px;
+    padding-inline-start: 12px;
     font-family: var(--v2-font-family-sans);
     font-size: 14px;
     font-weight: 400;

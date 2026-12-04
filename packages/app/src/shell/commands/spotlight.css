@@ -57,7 +57,7 @@
   }
 
   [data-slot="text-input-v2-leading-icon"] {
-    padding-inline-start: 14px;
+    padding-inline-start: 12px;
     color: var(--v2-icon-icon-muted);
 
     :is(svg, [data-slot="icon-svg"]) {

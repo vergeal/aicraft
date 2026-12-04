@@ -62,6 +62,14 @@ A flash, a blanked area, a dialog that resizes or a reset scroll on first open a
 - A `<Suspense>` boundary only chooses what blanks; it does not prevent the suspension. Without a local boundary, the nearest one is often a whole dialog or route.
 - Suspend only on purpose, on first load, with a comment that says why.
 
+## UI Components and Styles
+
+- Every control on screen is a component from `@aicraft/ui`. Before writing markup for a button, input, dialog, menu, tooltip, segmented switch, badge or toggle, find the existing component; `packages/ui/AGENTS.md` lists where each one lives and what each group owns.
+- An app file does not define its own base control. A local `<div class="…">` with several `<button>`s standing in for a segmented switch, a local confirmation footer alert, or a local input shell is a bug, not a variant: extend the shared component instead.
+- Visual rules come from `docs/design-language.md`, which outranks local judgement. Colours, radii, spacing, type and motion in this package use the semantic tokens and the `patterns/` rules, never literals.
+- This package styles layout and page-specific composition. Anything re-used by a second screen moves into `packages/ui` with a story, not into a shared app CSS file.
+- Do not import across packages' sources (`@aicraft/ui/src/…`, `@aicraft/session-ui/src/…`) or re-export a UI component from `app`.
+
 ## Typography
 
 - Use `--line-height-compact` (`20px`) for `13px` compact UI text and `--line-height-base` (`22px`) for body text.

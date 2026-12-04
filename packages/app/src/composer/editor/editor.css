@@ -367,7 +367,7 @@
   width: 100%;
   min-height: calc(var(--line-height-base) + 24px);
   margin-block: 6px;
-  padding: 12px 14px;
+  padding: 12px 12px;
   border-radius: var(--radius-lg);
   background: var(--composer-code-block-surface);
   color: var(--composer-code-ink);

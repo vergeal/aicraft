@@ -181,7 +181,7 @@
   height: 16px;
   flex: none;
   place-items: center;
-  padding: 0 5px;
+  padding: 0 4px;
   border-radius: var(--radius-pill);
   background: var(--v2-background-bg-layer-01);
   color: var(--v2-text-text-muted);
@@ -615,73 +615,6 @@
 }
 
 /* ---------------------------------------------------------------------
-   Segmented control
-
-   外轨 28 高圆角 8，内段 24 高圆角 6，段内边距 12，字号 13/500。
-   集合切换与状态筛选用同一个控件。
-   --------------------------------------------------------------------- */
-
-.kbw .kb-tabs,
-.kbw .kb-segments {
-  display: inline-flex;
-  flex: none;
-  align-items: center;
-  gap: 2px;
-  padding: 2px;
-  border-radius: var(--radius-md);
-  background: var(--v2-background-bg-layer-01);
-  box-shadow: inset 0 0 0 0.5px var(--v2-border-border-muted);
-}
-
-.kbw .kb-tabs button,
-.kbw .kb-segments button {
-  display: inline-flex;
-  height: 24px;
-  align-items: center;
-  gap: 6px;
-  padding: 0 12px;
-  border-radius: var(--radius-sm);
-  color: var(--v2-text-text-muted);
-  font-size: 13px;
-  line-height: var(--line-height-compact);
-  font-weight: 400;
-  white-space: nowrap;
-  transition:
-    background-color 150ms ease-out,
-    color 150ms ease-out;
-}
-
-.kbw .kb-tabs button:hover,
-.kbw .kb-segments button:hover {
-  color: var(--v2-text-text-base);
-}
-
-.kbw .kb-tabs button[aria-selected="true"],
-.kbw .kb-segments button[aria-pressed="true"],
-.kbw .kb-segments button[aria-selected="true"] {
-  background: var(--v2-background-bg-layer-03);
-  box-shadow: inset 0 0 0 0.5px var(--v2-border-border-muted);
-  color: var(--v2-text-text-base);
-  font-weight: 500;
-}
-
-.kbw .kb-tabs button .n,
-.kbw .kb-segments button .n {
-  color: var(--v2-text-text-faint);
-  font-size: 11px;
-  line-height: 16px;
-  font-variant-numeric: tabular-nums;
-}
-
-.kbw .kb-segments button[data-tone="busy"] .kb-dot {
-  background: var(--v2-state-fg-warning);
-}
-
-.kbw .kb-segments button[data-tone="flag"] .kb-dot {
-  background: var(--v2-state-fg-danger);
-}
-
-/* ---------------------------------------------------------------------
    Catalogue groups
 
    分组之间 32；分组标题 ↔ 第一项 12；分组标题 12/18/500 次色。
@@ -717,7 +650,7 @@
   display: grid;
   width: 104px;
   flex: none;
-  margin-right: 28px;
+  margin-right: 24px;
   grid-template-columns: 1fr 1fr;
   column-gap: 12px;
   color: var(--v2-text-text-faint);
@@ -1968,7 +1901,7 @@
   position: fixed;
   right: 16px;
   bottom: 16px;
-  z-index: 1000;
+  z-index: var(--layer-top);
   display: flex;
   width: 320px;
   max-width: calc(100vw - 64px);
@@ -2468,12 +2401,6 @@
 
   .kbw .kb-filters {
     flex-wrap: wrap;
-  }
-
-  .kbw .kb-tabs,
-  .kbw .kb-segments {
-    overflow-x: auto;
-    max-width: 100%;
   }
 
   .kbw .kb-drawer,

@@ -250,7 +250,7 @@
 /* A card whose summary line is the whole body: one line of context plus the card's own actions. */
 .module-card-desc {
   margin: 0;
-  padding: 0 16px 14px;
+  padding: 0 16px 12px;
   color: var(--v2-text-text-muted);
   font-size: 12px;
   line-height: 18px;
@@ -261,7 +261,7 @@
   min-height: 20px;
   align-items: center;
   gap: 8px;
-  padding: 0 16px 14px;
+  padding: 0 16px 12px;
   color: var(--v2-text-text-faint);
   font-size: 12px;
   line-height: 18px;

@@ -240,7 +240,7 @@
     }
 
     &[data-checked] {
-      padding-inline-end: 28px;
+      padding-inline-end: 24px;
     }
 
     &[data-checked] [data-slot="menu-v2-item-content"] {

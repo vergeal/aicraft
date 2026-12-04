@@ -114,7 +114,7 @@
   height: auto;
   min-height: 42px;
   gap: 8px;
-  padding: 5px 8px;
+  padding: 4px 8px;
   border-radius: var(--radius-md);
 }
 
@@ -141,7 +141,7 @@
 
 .new-session-location-action-divider {
   height: 1px;
-  margin: 5px 8px;
+  margin: 4px 8px;
   background: var(--v2-border-border-muted);
   transform: none;
 }

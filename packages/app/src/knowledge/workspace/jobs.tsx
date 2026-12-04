@@ -1,5 +1,6 @@
 import { Icon } from "@aicraft/ui/icon"
 import { Loader } from "@aicraft/ui/loader"
+import { SegmentedControl, SegmentedControlItem } from "@aicraft/ui/segmented-control"
 import { createEffect, createMemo, For, Show } from "solid-js"
 import { useLanguage } from "@/runtime/i18n/language"
 import { FileGlyph, FileStatus, trapModalTab, View } from "./bits"
@@ -106,21 +107,21 @@ export function JobsView() {
           </header>
 
           <div class="kb-toolbar">
-            <div class="kb-segments" role="tablist" aria-label={language.t("knowledge.workspace.jobs.tabs")}>
+            <SegmentedControl
+              size="compact"
+              value={ws.ui.store.jobTab}
+              onChange={(value) => value && ws.ui.setStore("jobTab", value as JobTab)}
+              aria-label={language.t("knowledge.workspace.jobs.tabs")}
+            >
               <For each={tabs()}>
                 {(tab) => (
-                  <button
-                    type="button"
-                    role="tab"
-                    aria-selected={ws.ui.store.jobTab === tab.id}
-                    onClick={() => ws.ui.setStore("jobTab", tab.id)}
-                  >
+                  <SegmentedControlItem value={tab.id}>
                     {tab.label}
                     <span class="kb-count">{tab.count}</span>
-                  </button>
+                  </SegmentedControlItem>
                 )}
               </For>
-            </div>
+            </SegmentedControl>
           </div>
 
           <Show

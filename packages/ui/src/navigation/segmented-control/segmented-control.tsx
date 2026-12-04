@@ -84,6 +84,8 @@ export type SegmentedControlProps = Omit<ComponentProps<"div">, "onChange"> &
     disabled?: boolean
     /** Motion transition for the active indicator pill. */
     transition?: Transition
+    /** Control height: `normal` is 28px (default), `compact` is 24px for toolbars and settings rows. */
+    size?: "normal" | "compact"
   }>
 
 export function SegmentedControl(props: SegmentedControlProps) {
@@ -100,6 +102,7 @@ export function SegmentedControl(props: SegmentedControlProps) {
     "allowDeselect",
     "disabled",
     "transition",
+    "size",
     "ref",
   ])
 
@@ -244,6 +247,7 @@ export function SegmentedControl(props: SegmentedControlProps) {
         data-component="segmented-control-v2"
         data-slot="segmented-control-v2"
         data-ready={ready() ? "" : undefined}
+        data-size={local.size === "compact" ? "compact" : undefined}
         classList={{
           ...local.classList,
           [local.class ?? ""]: !!local.class,

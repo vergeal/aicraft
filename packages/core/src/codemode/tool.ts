@@ -29,6 +29,12 @@ const ExecuteCall = Schema.Struct({
   tool: Schema.String,
   status: Schema.Literals(["running", "completed", "error"]),
   input: Schema.optionalKey(Schema.Record(Schema.String, Schema.Json)),
+  /**
+   * The call's own value, so a row can render what it returned (a memory save's entry, a search's
+   * results) instead of falling back to the script's flattened text. Absent when the call failed or
+   * the value does not fit the budget below.
+   */
+  output: Schema.optionalKey(Schema.Json),
 })
 
 type ExecuteCall = typeof ExecuteCall.Type
@@ -197,9 +203,14 @@ function progressHooks(record: (update: (items: Array<ExecuteCall>) => Array<Exe
   const settle = (call: object, result: CodeMode.CallResult) => {
     const index = rows.get(call)
     if (index === undefined) return Effect.void
+    const output = callOutput(result)
     return record((items) => {
       const next = [...items]
-      next[index] = { ...items[index], status: result.status === "success" ? "completed" : "error" }
+      next[index] = {
+        ...items[index],
+        status: result.status === "success" ? "completed" : "error",
+        ...(output === undefined ? {} : { output }),
+      }
       return next
     })
   }
@@ -470,4 +481,11 @@ function outputFiles(content: ReadonlyArray<Content>): Array<typeof ExecuteFile.
       },
     ]
   })
+}
+
+/** The call's value as the transcript can show it. A failed call has none, and the progress rows are
+ *  re-sent on every update, so a result too large to justify that cost is left out. */
+function callOutput(result: CodeMode.CallResult) {
+  if (result.status !== "success" || !Schema.is(Schema.Json)(result.value)) return undefined
+  return JSON.stringify(result.value).length <= 16_384 ? result.value : undefined
 }

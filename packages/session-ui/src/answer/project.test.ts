@@ -102,10 +102,7 @@ describe("answer projection", () => {
   })
 
   test("keeps a running turn open and unfolds its process", () => {
-    const snapshot = projectTimeline([
-      user("msg_1", "go", 1),
-      assistant("msg_2", 2, [tool("tool_1"), text("partial")]),
-    ])
+    const snapshot = projectTimeline([user("msg_1", "go", 1), assistant("msg_2", 2, [tool("tool_1"), text("partial")])])
 
     expect(snapshot.entries.map((entry) => entry.kind)).toEqual(["node", "fold", "node"])
     expect(snapshot.turns.get(1)?.status).toBe("open")
@@ -171,15 +168,17 @@ describe("answer projection", () => {
     ])
 
     const stretched = (from: number) =>
-      snapshot.entries.slice(from).flatMap((entry) =>
-        entry.kind === "fold"
-          ? entry.children.flatMap((child) =>
-              child.kind === "node"
-                ? [snapshot.nodes.get(child.key)?.messageID]
-                : (snapshot.groups.get(child.key)?.members ?? []).map((key) => snapshot.nodes.get(key)?.messageID),
-            )
-          : [],
-      )
+      snapshot.entries
+        .slice(from)
+        .flatMap((entry) =>
+          entry.kind === "fold"
+            ? entry.children.flatMap((child) =>
+                child.kind === "node"
+                  ? [snapshot.nodes.get(child.key)?.messageID]
+                  : (snapshot.groups.get(child.key)?.members ?? []).map((key) => snapshot.nodes.get(key)?.messageID),
+              )
+            : [],
+        )
 
     const steer = snapshot.entries.findIndex((entry) => entry.kind === "node" && entry.key === "input:msg_3")
 
@@ -276,15 +275,17 @@ describe("answer projection", () => {
       assistant(
         "msg_2",
         2,
-        [reasoning("thinking"), { type: "text", text: "phase reply" }, tool("tool_1"), { type: "text", text: "answer" }],
+        [
+          reasoning("thinking"),
+          { type: "text", text: "phase reply" },
+          tool("tool_1"),
+          { type: "text", text: "answer" },
+        ],
         9,
       ),
     ])
 
-    expect([...snapshot.groups.values()].map((group) => group.counts)).toEqual([
-      [],
-      [{ kind: "read", count: 1 }],
-    ])
+    expect([...snapshot.groups.values()].map((group) => group.counts)).toEqual([[], [{ kind: "read", count: 1 }]])
     expect(childrenOf(snapshot, 1).map((child) => child.kind)).toEqual(["group", "node", "group", "node"])
     expect(snapshot.nodes.get("assistant:msg_2:0")?.payload).toMatchObject({ kind: "assistant", text: "phase reply" })
 
@@ -299,11 +300,7 @@ describe("answer projection", () => {
     const afterStepOne = projectTimeline([user("msg_1", "go", 1), step("msg_2", 2, 5)])
     expect(afterStepOne.turns.get(1)?.status).toBe("open")
 
-    const afterStepTwo = projectTimeline([
-      user("msg_1", "go", 1),
-      step("msg_2", 2, 5),
-      step("msg_3", 6, 9),
-    ])
+    const afterStepTwo = projectTimeline([user("msg_1", "go", 1), step("msg_2", 2, 5), step("msg_3", 6, 9)])
 
     expect(afterStepTwo.turns.get(1)?.status).toBe("open")
 
@@ -417,7 +414,12 @@ describe("answer projection", () => {
       assistant(
         "msg_2",
         2,
-        [{ type: "text", text: "lead in" }, tool("tool_1"), { type: "text", text: "after call" }, tool("tool_2", "grep")],
+        [
+          { type: "text", text: "lead in" },
+          tool("tool_1"),
+          { type: "text", text: "after call" },
+          tool("tool_2", "grep"),
+        ],
         9,
       ),
       assistant("msg_3", 10, [text("final answer")], 12),
@@ -470,18 +472,9 @@ describe("answer projection", () => {
   })
 
   test("keeps row keys stable across streamed deltas", () => {
-    const before = projectTimeline([
-      user("msg_1", "go", 1),
-      assistant("msg_2", 2, [text("par")]),
-    ])
+    const before = projectTimeline([user("msg_1", "go", 1), assistant("msg_2", 2, [text("par")])])
 
-    const after = projectTimeline(
-      [
-        user("msg_1", "go", 1),
-        assistant("msg_2", 2, [text("partial answer")]),
-      ],
-      before,
-    )
+    const after = projectTimeline([user("msg_1", "go", 1), assistant("msg_2", 2, [text("partial answer")])], before)
 
     expect([...after.nodes.keys()]).toEqual([...before.nodes.keys()])
     expect(after.entries).toEqual(before.entries)
@@ -605,9 +598,18 @@ describe("answer projection", () => {
 
     const snapshot = projectTimeline([
       user("msg_1", "go", 1),
-      { ...assistant("msg_2", 2, [tool("tool_1")], 3), metadata: { context: sources("a") } } satisfies SessionMessageInfo,
-      { ...assistant("msg_3", 4, [tool("tool_2")], 5), metadata: { context: sources("a") } } satisfies SessionMessageInfo,
-      { ...assistant("msg_4", 6, [tool("tool_3")], 7), metadata: { context: sources("b") } } satisfies SessionMessageInfo,
+      {
+        ...assistant("msg_2", 2, [tool("tool_1")], 3),
+        metadata: { context: sources("a") },
+      } satisfies SessionMessageInfo,
+      {
+        ...assistant("msg_3", 4, [tool("tool_2")], 5),
+        metadata: { context: sources("a") },
+      } satisfies SessionMessageInfo,
+      {
+        ...assistant("msg_4", 6, [tool("tool_3")], 7),
+        metadata: { context: sources("b") },
+      } satisfies SessionMessageInfo,
     ])
 
     // The first injection lists the whole baseline; a change lists only the source that differs.
@@ -719,7 +721,13 @@ describe("answer projection", () => {
       assistant(
         "msg_2",
         2,
-        [edit("tool_1", "src/a.ts"), edit("tool_2", "src/a.ts"), edit("tool_3", "src/b.ts"), edit("tool_4", "src/b.ts"), edit("tool_5", "src/b.ts")],
+        [
+          edit("tool_1", "src/a.ts"),
+          edit("tool_2", "src/a.ts"),
+          edit("tool_3", "src/b.ts"),
+          edit("tool_4", "src/b.ts"),
+          edit("tool_5", "src/b.ts"),
+        ],
         10,
       ),
       assistant("msg_3", 11, [text("answer")], 20),
@@ -773,7 +781,12 @@ describe("answer projection", () => {
       type: "tool",
       id,
       name: "edit",
-      state: { status: "completed", input: { filePath: "src/a.ts" }, content: [{ type: "text", text: "ok" }], metadata: {} },
+      state: {
+        status: "completed",
+        input: { filePath: "src/a.ts" },
+        content: [{ type: "text", text: "ok" }],
+        metadata: {},
+      },
       time: { created: 2, completed: 3 },
     })
 
@@ -796,11 +809,7 @@ describe("answer projection", () => {
       error: { type: "ProviderError", message: "OpenAI Chat stream ended without finish_reason" },
     } satisfies SessionMessageInfo
 
-    const snapshot = projectTimeline([
-      user("msg_1", "go", 1),
-      failed,
-      assistant("msg_3", 4, [text("continuing")]),
-    ])
+    const snapshot = projectTimeline([user("msg_1", "go", 1), failed, assistant("msg_3", 4, [text("continuing")])])
 
     expect([...snapshot.nodes.values()].map((node) => node.payload.kind)).toEqual(["input", "assistant"])
     expect(snapshot.turns.get(1)?.status).toBe("open")
@@ -868,14 +877,15 @@ describe("answer projection", () => {
     expect(after.changes.get(1)).toBe(before.changes.get(1))
   })
 
-  const shellWake = (id: string, created: number, state = "completed") => ({
-    id,
-    type: "synthetic",
-    text: `<shell id="sh_1" state="${state}" command="npm test 2>&1">\n1 passing\n</shell>`,
-    description: "npm test 2>&1",
-    metadata: { source: "shell", state, shellID: "sh_1" },
-    time: { created },
-  }) satisfies SessionMessageInfo
+  const shellWake = (id: string, created: number, state = "completed") =>
+    ({
+      id,
+      type: "synthetic",
+      text: `<shell id="sh_1" state="${state}" command="npm test 2>&1">\n1 passing\n</shell>`,
+      description: "npm test 2>&1",
+      metadata: { source: "shell", state, shellID: "sh_1" },
+      time: { created },
+    }) satisfies SessionMessageInfo
 
   test("a background wake after the answer owns its block, so the prompt keeps its reply", () => {
     const snapshot = projectTimeline([
@@ -1033,14 +1043,15 @@ describe("answer projection", () => {
     expect(payload?.kind === "notice" && payload.wake).toBeUndefined()
   })
 
-  const subagentWake = (id: string, created: number) => ({
-    id,
-    type: "synthetic",
-    text: `<subagent id="sub_1" state="completed">\nfound 3 sites\n</subagent>`,
-    description: "explore the auth flow",
-    metadata: { source: "subagent", state: "completed", agent: "explore" },
-    time: { created },
-  }) satisfies SessionMessageInfo
+  const subagentWake = (id: string, created: number) =>
+    ({
+      id,
+      type: "synthetic",
+      text: `<subagent id="sub_1" state="completed">\nfound 3 sites\n</subagent>`,
+      description: "explore the auth flow",
+      metadata: { source: "subagent", state: "completed", agent: "explore" },
+      time: { created },
+    }) satisfies SessionMessageInfo
 
   test("a subagent report carries its agent, task line, and result", () => {
     const snapshot = projectTimeline([
@@ -1060,7 +1071,8 @@ describe("answer projection", () => {
     expect(payload?.kind === "notice" && payload.wake?.output).toBe("found 3 sites")
   })
 
-  test("the wake banner keeps one fixed gap above and below through streaming", () => {    // Above the banner: the answer's own 28px hover-action strip, no extra. Below: the same breathing room,
+  test("the wake banner keeps one fixed gap above and below through streaming", () => {
+    // Above the banner: the answer's own 28px hover-action strip, no extra. Below: the same breathing room,
     // so the bar reads centered in its segment instead of hugging the work it introduces.
     expect(flowGaps(projectTimeline(mixed()))).toEqual([0, 26, 16, 0, 24, 16, 24, 26, 16])
 
@@ -1142,9 +1154,7 @@ describe("memory steps", () => {
   })
 
   const names = (snapshot: Snapshot) =>
-    [...snapshot.nodes.values()].flatMap((node) =>
-      node.payload.kind === "tool" ? [node.payload.tool.name] : [],
-    )
+    [...snapshot.nodes.values()].flatMap((node) => (node.payload.kind === "tool" ? [node.payload.tool.name] : []))
 
   test("a save is its own step, and the script row disappears when it held nothing else", () => {
     const snapshot = projectTimeline([
@@ -1152,7 +1162,16 @@ describe("memory steps", () => {
       assistant(
         "msg_2",
         2,
-        [script("tool_1", [{ tool: "memory.save", status: "completed", input: { text: "用 bun", scope: "project" } }])],
+        [
+          script("tool_1", [
+            {
+              tool: "memory.save",
+              status: "completed",
+              input: { text: "用 bun", scope: "project", tags: ["工具链"] },
+              output: { entry: { id: "mem_1", text: "用 bun", scope: "project", tags: ["工具链"] }, duplicate: false },
+            },
+          ]),
+        ],
         10,
       ),
     ])
@@ -1161,6 +1180,14 @@ describe("memory steps", () => {
     const saved = [...snapshot.nodes.values()].find((node) => node.payload.kind === "tool")
     expect(saved?.payload.kind === "tool" && saved.payload.tool.state.status).toBe("completed")
     expect(saved?.payload.kind === "tool" && saved.payload.tool.state.input).toMatchObject({ text: "用 bun" })
+    // The call's value rides along, so the card can show the fields the input alone may omit.
+    expect(
+      saved?.payload.kind === "tool" &&
+        saved.payload.tool.state.status === "completed" &&
+        saved.payload.tool.state.metadata?.output,
+    ).toMatchObject({
+      entry: { id: "mem_1", tags: ["工具链"] },
+    })
     // One category, so the fold summarizes it as a memory step rather than a command.
     expect([...snapshot.groups.values()].map((group) => group.counts)).toEqual([[{ kind: "memory", count: 1 }]])
   })
@@ -1182,5 +1209,33 @@ describe("memory steps", () => {
     ])
 
     expect(names(snapshot)).toEqual(["execute", "memory_save"])
+  })
+
+  test("a settled memory row carries the memories it settled", () => {
+    const snapshot = projectTimeline([
+      user("msg_1", "记住我用 bun", 1),
+      {
+        id: "msg_2",
+        type: "synthetic",
+        text: "<memory>...</memory>",
+        description: "memory",
+        metadata: {
+          memories: [
+            { id: "mem_1", hash: "a", topic: ["bun"], text: "用 bun", tags: ["工具链"], scope: "project" },
+            // A removal states no body, so the row keeps only what it can still name.
+            { id: "mem_2", hash: "delete", topic: ["旧"] },
+          ],
+          notice: "memory",
+        },
+        time: { created: 2 },
+      } satisfies SessionMessageInfo,
+    ])
+
+    const payload = snapshot.nodes.get("notice:msg_2")?.payload
+    expect(payload?.kind).toBe("notice")
+    expect(payload?.kind === "notice" && payload.memories).toEqual([
+      { topic: ["bun"], text: "用 bun", tags: ["工具链"], scope: "project" },
+      { topic: ["旧"] },
+    ])
   })
 })

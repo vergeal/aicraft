@@ -1,7 +1,12 @@
 import type { JsonValue, PromptAttachment, SessionMessageInfo } from "@aicraft/client/promise"
 import { Option, Schema } from "effect"
 import { changedFileDiff } from "../components/apply-patch-file"
-import { currentToolMetadata, executeToolCalls, MEMORY_SAVE_CALL, type ExecuteToolCall } from "../message/current-tool-state"
+import {
+  currentToolMetadata,
+  executeToolCalls,
+  MEMORY_SAVE_CALL,
+  type ExecuteToolCall,
+} from "../message/current-tool-state"
 import { isInterruptedError } from "../timeline/turn-phase-machine"
 import { toolActivity, toolDescription, toolLabel, toolMark, toolSummary, type ToolPart } from "./tool"
 import type {
@@ -40,6 +45,16 @@ const decodeNotice = Schema.decodeUnknownOption(
     description: Schema.optionalKey(Schema.String),
   }),
 )
+
+/** One row of the settled `memories` list; older rows carried only `id`/`hash`/`topic`. */
+const settledMemory = Schema.Struct({
+  text: Schema.optionalKey(Schema.String),
+  tags: Schema.optionalKey(Schema.Array(Schema.String)),
+  scope: Schema.optionalKey(Schema.String),
+  topic: Schema.optionalKey(Schema.Array(Schema.String)),
+})
+
+const settleMemories = Schema.decodeUnknownOption(Schema.Array(settledMemory))
 
 const contextItem = Schema.Struct({
   name: Schema.String,
@@ -106,6 +121,13 @@ type NoticeCopy = {
   text: string
   detail?: string
   notice?: "instructions-updated" | "system-reminder" | "background" | "memory"
+  /** A settled memory row states the memories themselves, so the row can show them as cards. */
+  memories?: readonly {
+    readonly text?: string
+    readonly tags?: readonly string[]
+    readonly scope?: string
+    readonly topic?: readonly string[]
+  }[]
 }
 
 const noticeByMessage = new WeakMap<SessionMessageInfo, NoticeCopy | null>()
@@ -144,7 +166,12 @@ function computeNoticeCopy(message: SessionMessageInfo): NoticeCopy | undefined 
   // A memory settlement is its own row: the description is the raw `memory` marker, the body the block.
   // Rows written before the explicit marker carry only the settled `memories` list.
   if (message.metadata?.notice === "memory" || Array.isArray(message.metadata?.memories))
-    return { text: "", detail: body, notice: "memory" as const }
+    return {
+      text: "",
+      detail: body,
+      notice: "memory" as const,
+      memories: Option.getOrUndefined(settleMemories(message.metadata?.memories)) ?? [],
+    }
   // A reminder is wrapped in an English tag that must never reach the reader; its body is already localized.
   const reminder = reminderBody(body)
 
@@ -158,7 +185,10 @@ function computeNoticeCopy(message: SessionMessageInfo): NoticeCopy | undefined 
 }
 
 function firstLine(text: string | undefined) {
-  return text?.split("\n").find((line) => line.trim())?.trim()
+  return text
+    ?.split("\n")
+    .find((line) => line.trim())
+    ?.trim()
 }
 
 type WakeReport = Extract<NodePayload, { kind: "notice" }>["wake"]
@@ -213,7 +243,7 @@ function turnHasWork(turn: TurnDraft) {
 
 /** The localized body inside an English `<system-reminder>` tag, or undefined when the text is anything else. */
 function reminderBody(text: string | undefined) {
-  return text ? (/^<system-reminder>([\s\S]*?)<\/system-reminder>$/.exec(text)?.[1]?.trim() || undefined) : undefined
+  return text ? /^<system-reminder>([\s\S]*?)<\/system-reminder>$/.exec(text)?.[1]?.trim() || undefined : undefined
 }
 
 /**
@@ -268,10 +298,7 @@ function reusePayload(previous: NodePayload | undefined, next: NodePayload): Nod
  * A prompt's attachments are re-decoded on every refresh, so comparing them by value keeps the prompt row (and the
  * pictures it mounted) from remounting. Bytes are not compared: the source file a prompt carries never changes.
  */
-function sameFiles(
-  previous: readonly PromptAttachment[] | undefined,
-  next: readonly PromptAttachment[] | undefined,
-) {
+function sameFiles(previous: readonly PromptAttachment[] | undefined, next: readonly PromptAttachment[] | undefined) {
   if (previous === next) return true
 
   if (!previous || !next || previous.length !== next.length) return false
@@ -657,7 +684,14 @@ export function projectTimeline(
         const ordinal = ordinals.text++
 
         if (!content.text.trim()) continue
-        push(draft, { kind: "assistant", text: content.text, streaming }, `assistant:${message.id}:${ordinal}`, message.id, undefined, `${message.id}:text:${ordinal}`)
+        push(
+          draft,
+          { kind: "assistant", text: content.text, streaming },
+          `assistant:${message.id}:${ordinal}`,
+          message.id,
+          undefined,
+          `${message.id}:text:${ordinal}`,
+        )
 
         continue
       }
@@ -702,18 +736,39 @@ export function projectTimeline(
 
           if (script) continue
           script = true
-          push(draft, { kind: "tool", tool: content }, `tool:${message.id}:${content.id}`, message.id, "process", content.id)
+          push(
+            draft,
+            { kind: "tool", tool: content },
+            `tool:${message.id}:${content.id}`,
+            message.id,
+            "process",
+            content.id,
+          )
         }
 
         // A script whose only calls were memory saves is fully described by those rows; the script row
         // would repeat the same work as one command step. A script that called nothing still shows.
         if (!script && saves === 0)
-          push(draft, { kind: "tool", tool: content }, `tool:${message.id}:${content.id}`, message.id, "process", content.id)
+          push(
+            draft,
+            { kind: "tool", tool: content },
+            `tool:${message.id}:${content.id}`,
+            message.id,
+            "process",
+            content.id,
+          )
 
         continue
       }
 
-      push(draft, { kind: "tool", tool: content }, `tool:${message.id}:${content.id}`, message.id, "process", content.id)
+      push(
+        draft,
+        { kind: "tool", tool: content },
+        `tool:${message.id}:${content.id}`,
+        message.id,
+        "process",
+        content.id,
+      )
     }
 
     // A retry schedule and the failure it retries describe the same step, so only one of them owns the
@@ -759,9 +814,7 @@ export function projectTimeline(
     const answer =
       draft.nodes.findLast(
         (node) =>
-          node.payload.kind === "assistant" &&
-          node.payload.text.trim() !== "" &&
-          !toolMessages.has(node.messageID),
+          node.payload.kind === "assistant" && node.payload.text.trim() !== "" && !toolMessages.has(node.messageID),
       ) ?? tailReply(draft)
 
     // A turn closes only when a closing answer exists; a step reply followed by work never closes it.
@@ -773,8 +826,7 @@ export function projectTimeline(
     // mid-stream is not the end (closing it for one frame collapses the transcript and the next step
     // expands it again, which the reader sees as the content jumping), and neither is a marker the
     // run already worked past — a doorbell successor reopens the turn until its own marker settles.
-    const status: TimelineTurn["status"] =
-      draft.failure ?? (!lastTurn || draft.idle === true ? "closed" : "open")
+    const status: TimelineTurn["status"] = draft.failure ?? (!lastTurn || draft.idle === true ? "closed" : "open")
 
     const process = draft.nodes.filter((node) => node.groupTree === "process")
     const foldable = status === "closed" && answer !== undefined && process.length > 0
@@ -931,8 +983,7 @@ export function projectTimeline(
     for (const steer of waiting) entries.push({ kind: "node", key: steer.key })
 
     for (const node of draft.nodes)
-      if (node.payload.kind === "error" || node.payload.kind === "retry")
-        entries.push({ kind: "node", key: node.key })
+      if (node.payload.kind === "error" || node.payload.kind === "retry") entries.push({ kind: "node", key: node.key })
 
     const elapsedMs =
       draft.startedAt === undefined || draft.completedAt === undefined
@@ -973,9 +1024,7 @@ export function projectTimeline(
  * never landed. A turn that closed on its own keeps its last text as the reply, tools beside it or not.
  */
 function tailReply(draft: TurnDraft) {
-  const tail = draft.nodes.findLast(
-    (node) => node.payload.kind === "assistant" && node.payload.text.trim() !== "",
-  )
+  const tail = draft.nodes.findLast((node) => node.payload.kind === "assistant" && node.payload.text.trim() !== "")
 
   if (!tail || draft.failure === undefined) return tail
 
@@ -1163,7 +1212,12 @@ function groupItems(groupKey: string, members: readonly TimelineNode[]): GroupIt
 function reasoningTail(text: string) {
   const blocks = text.split(/\n\s*\n/).filter((block) => block.trim())
 
-  return blocks.at(-1)?.split("\n").find((line) => line.trim())?.replace(/^#+\s*/, "").trim()
+  return blocks
+    .at(-1)
+    ?.split("\n")
+    .find((line) => line.trim())
+    ?.replace(/^#+\s*/, "")
+    .trim()
 }
 
 /** The vertical space, in px, between entry `index` and the one above it in the answer flow. */
@@ -1247,9 +1301,21 @@ function memoryCallPart(source: ToolPart, call: ExecuteToolCall, index: number):
   const input = (call.input ?? {}) as Record<string, JsonValue>
 
   if (call.status === "error")
-    return { ...shared, state: { status: "error", input, error: { type: MEMORY_SAVE_CALL, message: "保存记忆失败。" } } }
+    return {
+      ...shared,
+      state: { status: "error", input, error: { type: MEMORY_SAVE_CALL, message: "保存记忆失败。" } },
+    }
 
   if (call.status === "running") return { ...shared, state: { status: "running", input, metadata: {} } }
 
-  return { ...shared, state: { status: "completed", input, content: [{ type: "text" as const, text: "" }] } }
+  // The call's value rides along as metadata so the row can render the entry it wrote or read.
+  return {
+    ...shared,
+    state: {
+      status: "completed",
+      input,
+      content: [{ type: "text" as const, text: "" }],
+      ...(call.output === undefined ? {} : { metadata: { output: call.output as JsonValue } }),
+    },
+  }
 }

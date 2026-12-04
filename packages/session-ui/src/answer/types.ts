@@ -50,6 +50,13 @@ export type NodePayload =
       readonly text: string
       readonly detail?: string
       readonly notice?: "instructions-updated" | "system-reminder" | "background" | "memory"
+      /** A settled memory row also carries the memories it settled, which the row shows as cards. */
+      readonly memories?: readonly {
+        readonly text?: string
+        readonly tags?: readonly string[]
+        readonly scope?: string
+        readonly topic?: readonly string[]
+      }[]
       /**
        * A background completion that opened a segment of its own. The row reads as an expandable
        * completion block — the call it reports plus the captured output — so the run it wakes cannot
@@ -113,7 +120,12 @@ export interface ActivityCount {
 /** One entry of a group body: a single row, or a run of identical consecutive steps folded into one. */
 export type GroupItem =
   | { readonly kind: "row"; readonly key: string }
-  | { readonly kind: "repeat"; readonly key: string; readonly activity: ProcessActivity; readonly members: readonly string[] }
+  | {
+      readonly kind: "repeat"
+      readonly key: string
+      readonly activity: ProcessActivity
+      readonly members: readonly string[]
+    }
 
 /** One contiguous run of process rows inside a turn. */
 export interface TimelineGroup {
@@ -153,7 +165,9 @@ export type TimelineEntry =
     }
 
 /** What a turn renders, in order, between its input and its final answer. */
-export type TimelineChild = { readonly kind: "group"; readonly key: string } | { readonly kind: "node"; readonly key: string }
+export type TimelineChild =
+  | { readonly kind: "group"; readonly key: string }
+  | { readonly kind: "node"; readonly key: string }
 
 export interface TimelineTurn {
   readonly turn: number

@@ -332,8 +332,7 @@ const layer = Layer.effect(
         // until the next compaction (measured: a 9.3 KB Code Mode catalog restated on 10 steps in a row).
         // A step that fails after this point still consumed them, which is correct — the request was built
         // with the notice in it, and the retry rebuilds from `loaded` and would otherwise send it twice.
-        if (loaded.l4 !== undefined && loaded.l4.length > 0)
-          yield* InstructionState.markNotified(db, sessionID)
+        if (loaded.l4 !== undefined && loaded.l4.length > 0) yield* InstructionState.markNotified(db, sessionID)
         // L6 settlement belongs to the context system, not to the memory plugin: the plugin retrieves and
         // reports a block, and what the conversation keeps is assembly state.
         //
@@ -372,6 +371,9 @@ const layer = Layer.effect(
           replacement: settled.append ?? "",
         })
         if (settled.append !== undefined) {
+          // The row is the reader's snapshot of what it settled, so it carries the memory itself (body,
+          // tags, scope) rather than an id the transcript would have to look up again.
+          const details = yield* memoryService.details(settled.items.map((item) => item.name))
           // Published straight to the durable stream rather than admitted through the inbox: this row is
           // history for the next turn, not work to run now, and admitting it would wake a second execution
           // for the step that is already streaming. The metadata is what a later turn reads back to know
@@ -380,7 +382,10 @@ const layer = Layer.effect(
             sessionID,
             text: settled.append,
             description: L6Settlement.marker.kind,
-            metadata: { ...L6Settlement.record({ settled: settled.items, removed: settled.removed }), notice: "memory" },
+            metadata: {
+              ...L6Settlement.record({ settled: settled.items, removed: settled.removed, details }),
+              notice: "memory",
+            },
           })
         }
         // Advertised name to the mark the tool itself declares, so the part carries its icon with no UI table.

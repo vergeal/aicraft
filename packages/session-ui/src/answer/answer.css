@@ -527,6 +527,87 @@
   height: 16px;
 }
 
+/* A memory is a document, not a log line. The scope names what it is and the trigger words that pull it in sit
+   beside it; the body is prose at the answer's own reading size, and the tags close the card. The card reuses the
+   answer surface and a hairline, so it reads as part of the transcript instead of a second design language. */
+.answer-scope [data-slot="answer-memory-entry"] {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 12px 16px;
+  border-radius: var(--radius-lg);
+  background: var(--answer-surface);
+  box-shadow: inset 0 0 0 0.5px var(--v2-border-border-muted);
+}
+
+.answer-scope [data-slot="answer-memory-head"] {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 12px;
+  font-size: 12px;
+  line-height: 16px;
+}
+
+.answer-scope [data-slot="answer-memory-scope"] {
+  font-weight: var(--font-weight-medium);
+  letter-spacing: 0.01em;
+  color: var(--answer-ink);
+}
+
+.answer-scope [data-slot="answer-memory-triggers"] {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px;
+}
+
+.answer-scope [data-slot="answer-memory-label"] {
+  color: var(--answer-ink-tertiary);
+}
+
+.answer-scope [data-slot="answer-memory-trigger"] {
+  padding: 0 4px;
+  border-radius: var(--radius-xs);
+  background: color-mix(in srgb, var(--answer-ink) 6%, transparent);
+  color: var(--answer-ink-secondary);
+  font-family: var(--v2-font-family-code);
+  font-size: 11px;
+  line-height: 16px;
+}
+
+/* The body reads as a quotation — a remembered statement — so it wears the same left rule, indent, and muted ink
+   the markdown surface gives a blockquote. The rule is repeated here because this text sits outside that surface. */
+.answer-scope .answer-memory-text {
+  border-inline-start: 0.5px solid var(--v2-border-border-base);
+  padding-inline-start: 8px;
+  font-size: var(--content-font-size, 14px);
+  line-height: calc(var(--content-font-size, 14px) + 8px);
+  color: var(--answer-ink-secondary);
+}
+
+.answer-scope [data-slot="answer-memory-tags"] {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  font-size: 11px;
+  line-height: 16px;
+  color: var(--answer-ink-tertiary);
+}
+
+/* The hash is decoration, not content: keeping it in the box would put it in the text the reader selects. */
+.answer-scope [data-slot="answer-memory-tag"]::before {
+  content: "#";
+  margin-inline-end: 1px;
+  opacity: 0.6;
+}
+
+.answer-scope [data-slot="answer-memory-empty"] {
+  font-size: 12px;
+  line-height: 16px;
+  color: var(--answer-ink-tertiary);
+}
+
 /* The files a turn changed, under its closing answer. A hairline separates the list from the prose without
    boxing it in; each row is its own target, so the whole row answers a click and shows where it leads. */
 .answer-scope [data-slot="answer-changes"] {

@@ -59,6 +59,8 @@ const decodeExecuteCall = Schema.decodeUnknownOption(
     tool: Schema.String,
     status: Schema.Literals(["running", "completed", "error"]),
     input: Schema.optionalKey(Schema.Record(Schema.String, Schema.Unknown)),
+    /** The call's own value, recorded so a row can show what it returned instead of the script's text. */
+    output: Schema.optionalKey(Schema.Unknown),
   }),
 )
 

@@ -124,8 +124,7 @@ export const settle = (input: {
     const before = input.known.get(id)
     return before === undefined ? [] : [{ name: id, text: "", topic: before.topic }]
   })
-  if (fresh.length === 0 && changed.length === 0 && removed.length === 0)
-    return { items: [], removed: [] }
+  if (fresh.length === 0 && changed.length === 0 && removed.length === 0) return { items: [], removed: [] }
   return {
     append: render([
       ...fresh.map((entry) => memLine(entry, input.seq)),
@@ -170,7 +169,9 @@ export const known = (input: {
           if (row.seq < input.epochStart) continue
           for (const entry of memories as ReadonlyArray<{ id?: unknown; hash?: unknown; topic?: unknown }>) {
             if (typeof entry?.id !== "string" || typeof entry.hash !== "string") continue
-            const topic = Array.isArray(entry.topic) ? entry.topic.filter((item) => typeof item === "string") : undefined
+            const topic = Array.isArray(entry.topic)
+              ? entry.topic.filter((item) => typeof item === "string")
+              : undefined
             // A tombstone retires the id: later turns must settle it again if it comes back.
             if (entry.hash === marker.removed) known.delete(entry.id)
             else known.set(entry.id, { hash: entry.hash, topic })
@@ -187,9 +188,26 @@ export const known = (input: {
 export const record = (input: {
   readonly settled: ReadonlyArray<Delivered>
   readonly removed: ReadonlyArray<Delivered>
+  /**
+   * The active body, tags and scope behind each id. The row is the reader's view of what this turn
+   * settled, so it carries the memory itself; without this the transcript could only name an id.
+   */
+  readonly details?: ReadonlyMap<
+    string,
+    { readonly text: string; readonly tags: ReadonlyArray<string>; readonly scope: "global" | "project" }
+  >
 }) => ({
   memories: [
-    ...input.settled.map((entry) => ({ id: entry.name, hash: hash(entry.text), topic: entry.topic })),
+    ...input.settled.map((entry) => {
+      const detail = input.details?.get(entry.name)
+      return {
+        id: entry.name,
+        hash: hash(entry.text),
+        topic: entry.topic,
+        text: detail?.text ?? entry.text,
+        ...(detail === undefined ? {} : { tags: detail.tags, scope: detail.scope }),
+      }
+    }),
     ...input.removed.map((entry) => ({ id: entry.name, hash: marker.removed, topic: entry.topic })),
   ],
 })

@@ -19,13 +19,25 @@ const TIME = Date.now() - 5 * 60_000
 const assistant = (id: string, content: Content[], created: number, completed?: number): SessionMessageInfo => {
   const time = completed === undefined ? { created } : { created, completed }
 
-  return { id, type: "assistant", agent: "build", model: { id: "claude-sonnet-4", providerID: "anthropic" }, content, time }
+  return {
+    id,
+    type: "assistant",
+    agent: "build",
+    model: { id: "claude-sonnet-4", providerID: "anthropic" },
+    content,
+    time,
+  }
 }
 
 const reasoning = (text: string): Content => ({ type: "reasoning", text, time: { created: TIME, completed: TIME } })
 
 // The client projects a `session.idle` event into this message; it is what closes a turn.
-const idle = (id: string, created: number): SessionMessageInfo => ({ id, type: "idle", outcome: "succeeded", time: { created } })
+const idle = (id: string, created: number): SessionMessageInfo => ({
+  id,
+  type: "idle",
+  outcome: "succeeded",
+  time: { created },
+})
 
 const tool = (id: string, name: string, input: Record<string, string>, status: "completed" | "error"): Content => ({
   type: "tool",
@@ -104,8 +116,7 @@ const codePrompt: SessionMessageInfo[] = [
   {
     id: "msg_user_code",
     type: "user",
-    text:
-      "```yaml\nwps:\n  drive:\n    base-url: https://pan.changhong.com\n    notice-dir-ids: '1000=410866789433389,1001=410866789433390,1002=410866789433393,1003=410866789433392,1004=410866789433391,1006=410866789433395,1007=410866789433396'\n```\n这个 `notice-dir-ids` 不是测试吗？",
+    text: "```yaml\nwps:\n  drive:\n    base-url: https://pan.changhong.com\n    notice-dir-ids: '1000=410866789433389,1001=410866789433390,1002=410866789433393,1003=410866789433392,1004=410866789433391,1006=410866789433395,1007=410866789433396'\n```\n这个 `notice-dir-ids` 不是测试吗？",
     time: { created: TIME },
   },
   assistant("msg_assistant_code", [{ type: "text", text: "目录 id 指向的是测试盘。" }], TIME + 1_000, TIME + 2_000),
@@ -181,7 +192,11 @@ const runningPhase: SessionMessageInfo[] = [
   { id: "msg_user_run", type: "user", text: "先给阶段结论，再继续。", time: { created: TIME } },
   assistant(
     "msg_run_step",
-    [reasoning("先确认目标文件。"), { type: "text", text: "阶段简述：正在读 README。" }, tool("tool_run", "read", { filePath: "README.md" }, "completed")],
+    [
+      reasoning("先确认目标文件。"),
+      { type: "text", text: "阶段简述：正在读 README。" },
+      tool("tool_run", "read", { filePath: "README.md" }, "completed"),
+    ],
     TIME + 1_000,
     TIME + 4_000,
   ),
@@ -326,7 +341,12 @@ export const LongDetail = {
 
 const injectedContext: SessionMessageInfo[] = [
   { id: "msg_user_ctx", type: "user", text: "看看注入的上下文。", time: { created: TIME } },
-  assistant("msg_ctx_tool", [tool("tool_ctx", "read", { filePath: "README.md" }, "completed")], TIME + 1_000, TIME + 3_000),
+  assistant(
+    "msg_ctx_tool",
+    [tool("tool_ctx", "read", { filePath: "README.md" }, "completed")],
+    TIME + 1_000,
+    TIME + 3_000,
+  ),
   {
     id: "msg_ctx_notice",
     type: "synthetic",
@@ -388,14 +408,33 @@ const memoryFlow: SessionMessageInfo[] = [
     agent: "build",
     model: { id: "claude-sonnet-4", providerID: "anthropic" },
     content: [
-      tool("tool_mem_search", "memory_search", { query: "回复语言 偏好" }, "completed"),
+      {
+        type: "tool",
+        id: "tool_mem_search",
+        name: "memory_search",
+        state: {
+          status: "completed",
+          input: { query: "回复语言 偏好" },
+          content: [{ type: "text", text: "ok" }],
+          metadata: {
+            output: {
+              query: "回复语言 偏好",
+              entries: [
+                { id: "mem_0a1b", scope: "global", text: "用户使用中文交流", tags: ["偏好"], trigger: "中文" },
+                { id: "mem_0a1c", scope: "project", text: "回复尽量简短，先给结论", tags: ["风格"] },
+              ],
+            },
+          },
+        },
+        time: { created: TIME + 2_000, completed: TIME + 2_500 },
+      },
       {
         type: "tool",
         id: "tool_mem_save",
         name: "memory_save",
         state: {
           status: "completed",
-          input: { text: "回复一律用中文", scope: "global" },
+          input: { text: "回复一律用中文", scope: "global", tags: ["偏好"], trigger: "中文" },
           content: [{ type: "text", text: "已保存到全局记忆（id：mem_9f2c）：回复一律用中文" }],
           metadata: {},
         },
@@ -419,6 +458,20 @@ const memoryFlow: SessionMessageInfo[] = [
         },
       ],
     },
+  },
+  // The settlement row: what this turn actually kept, shown as the same cards as the save above.
+  {
+    id: "msg_mem_settled",
+    type: "synthetic",
+    text: '<memory><mem id="mem_9f2c" topic="中文" seq="1">回复一律用中文</mem></memory>',
+    description: "memory",
+    metadata: {
+      notice: "memory",
+      memories: [
+        { id: "mem_9f2c", hash: "a1", topic: ["中文"], text: "回复一律用中文", tags: ["偏好"], scope: "global" },
+      ],
+    },
+    time: { created: TIME + 4_200 },
   },
   idle("msg_idle_mem", TIME + 4_500),
 ]
@@ -448,7 +501,12 @@ const skillMention: SessionMessageInfo[] = [
     ],
     time: { created: TIME },
   },
-  assistant("msg_assistant_skill", [{ type: "text", text: "先按 24px 画布与居中规范出图。" }], TIME + 1_000, TIME + 2_000),
+  assistant(
+    "msg_assistant_skill",
+    [{ type: "text", text: "先按 24px 画布与居中规范出图。" }],
+    TIME + 1_000,
+    TIME + 2_000,
+  ),
   idle("msg_idle_skill", TIME + 2_500),
 ]
 
@@ -462,12 +520,13 @@ export const SkillMention = {
 
 // Every step resends the same system prefix; only the sources whose text changed are reported.
 const contextChanges: SessionMessageInfo[] = (() => {
-  const step = (id: string, created: number, sources: { key: string; text: string }[]) => ({
-    ...assistant(id, [tool(`tool_${id}`, "read", { filePath: "README.md" }, "completed")], created, created + 1_000),
-    metadata: {
-      context: sources.map((source) => ({ key: source.key, chars: source.text.length, text: source.text })),
-    },
-  }) satisfies SessionMessageInfo
+  const step = (id: string, created: number, sources: { key: string; text: string }[]) =>
+    ({
+      ...assistant(id, [tool(`tool_${id}`, "read", { filePath: "README.md" }, "completed")], created, created + 1_000),
+      metadata: {
+        context: sources.map((source) => ({ key: source.key, chars: source.text.length, text: source.text })),
+      },
+    }) satisfies SessionMessageInfo
 
   return [
     { id: "msg_user_cch", type: "user", text: "上下文只在变化时显示。", time: { created: TIME } },
@@ -566,18 +625,8 @@ const repeatedEdits: SessionMessageInfo[] = [
   assistant(
     "msg_repeat",
     [
-      tool(
-        "tool_edit_1",
-        "edit",
-        { filePath: "packages/app/src/session/timeline/answer-timeline.tsx" },
-        "completed",
-      ),
-      tool(
-        "tool_edit_2",
-        "edit",
-        { filePath: "packages/app/src/session/timeline/answer-timeline.tsx" },
-        "completed",
-      ),
+      tool("tool_edit_1", "edit", { filePath: "packages/app/src/session/timeline/answer-timeline.tsx" }, "completed"),
+      tool("tool_edit_2", "edit", { filePath: "packages/app/src/session/timeline/answer-timeline.tsx" }, "completed"),
       tool("tool_read_1", "read", { filePath: "packages/app/src/session/timeline/interaction.ts" }, "completed"),
       tool("tool_edit_3", "edit", { filePath: "packages/app/src/session/timeline/interaction.ts" }, "completed"),
       { type: "text", text: "两处都改好了。" },
@@ -634,7 +683,12 @@ const manyReads: SessionMessageInfo[] = [
       tool("tool_many_06", "read", { filePath: "packages/session-ui/src/answer/restore-machine.ts" }, "completed"),
       tool("tool_many_07", "read", { filePath: "packages/session-ui/src/timeline/timeline-row.ts" }, "completed"),
       tool("tool_many_08", "read", { filePath: "packages/session-ui/src/timeline/projection.ts" }, "completed"),
-      tool("tool_many_09", "read", { filePath: "packages/session-ui/src/timeline/session-timeline-row.tsx" }, "completed"),
+      tool(
+        "tool_many_09",
+        "read",
+        { filePath: "packages/session-ui/src/timeline/session-timeline-row.tsx" },
+        "completed",
+      ),
       tool("tool_many_10", "read", { filePath: "packages/session-ui/src/components/message-part.css" }, "completed"),
       tool("tool_many_11", "read", { filePath: "packages/session-ui/src/components/markdown.tsx" }, "completed"),
       tool("tool_many_12", "read", { filePath: "packages/session-ui/src/components/file.tsx" }, "completed"),
@@ -793,7 +847,7 @@ const editPatch =
   "+ * Two steps fold together only when they repeat the same activity on the same target, of every kind.\n" +
   "  */\n" +
   " function repeatSignature(node: TimelineNode) {\n" +
-  "   if (node.payload.kind === \"tool\") return `${toolActivity(node.payload.tool.name)}|${toolSummary(node.payload.tool)}`\n"
+  '   if (node.payload.kind === "tool") return `${toolActivity(node.payload.tool.name)}|${toolSummary(node.payload.tool)}`\n'
 
 const editedFile: SessionMessageInfo[] = [
   { id: "msg_user_edit_diff", type: "user", text: "把折叠条件的注释写清楚。", time: { created: TIME } },
@@ -941,7 +995,6 @@ export const Windowed = {
     const [active, setActive] = createSignal(true)
     // Mirrors the host: the page reports the row under the top edge and the host remembers it across activations.
     let saved: { key: string; offset: number } | undefined
-
     ;(globalThis as unknown as { __setAnswerActive?: (next: boolean) => void }).__setAnswerActive = setActive
 
     return (
@@ -1146,9 +1199,7 @@ const strippedPicture: SessionMessageInfo[] = [
         state: {
           status: "completed",
           input: { path: "C:/workspaces/aicraft/packages/app/before.svg" },
-          content: [
-            { type: "file", uri: "data:image/svg+xml;base64,", mime: "image/svg+xml", name: "before.svg" },
-          ],
+          content: [{ type: "file", uri: "data:image/svg+xml;base64,", mime: "image/svg+xml", name: "before.svg" }],
           metadata: {},
         },
         time: { created: TIME, completed: TIME + 1_000 },
@@ -1245,7 +1296,11 @@ const stoppedMidTool: SessionMessageInfo[] = [
     error: { type: "AbortError", message: "aborted" },
   },
   {
-    ...assistant("msg_stop_tool", [tool("tool_shot_2", "read", { filePath: "shots/screen-2.png" }, "completed")], TIME + 4_000),
+    ...assistant(
+      "msg_stop_tool",
+      [tool("tool_shot_2", "read", { filePath: "shots/screen-2.png" }, "completed")],
+      TIME + 4_000,
+    ),
     error: { type: "AbortError", message: "aborted" },
   },
 ]

@@ -1,6 +1,14 @@
 export * as MemoryService from "./service.js"
 
-import { DEFAULT_SETTINGS, createSubsystem, resolveSettings, type Settings, type Store, type Subsystem, type TurnDecision } from "@aicraft/memory"
+import {
+  DEFAULT_SETTINGS,
+  createSubsystem,
+  resolveSettings,
+  type Settings,
+  type Store,
+  type Subsystem,
+  type TurnDecision,
+} from "@aicraft/memory"
 import { ConfigMemory } from "@aicraft/schema/config/memory"
 import { Cause, Context, Effect, Layer, Scope } from "effect"
 import { makeLocationNode } from "@aicraft/util/effect/app-node"
@@ -9,7 +17,7 @@ import { Database } from "../database/database.js"
 import { KV } from "../kv.js"
 import { MemoryEmbedding } from "./embedding.js"
 import { migrateKv } from "./migrate.js"
-import { createSqlStore, absentIDs, insertTurnLog, topicsOf } from "./store.js"
+import { createSqlStore, absentIDs, detailsOf, insertTurnLog, topicsOf, type MemoryDetails } from "./store.js"
 
 /**
  * The Effect service that wires the `@aicraft/memory` decision core to the host: the SQL store
@@ -40,6 +48,13 @@ export interface Interface {
    * string the trigger channel already uses to retrieve it.
    */
   readonly topics: (ids: readonly string[]) => Effect.Effect<ReadonlyMap<string, ReadonlyArray<string>>>
+  /**
+   * The active body, tags and scope of `ids`, keyed by id.
+   *
+   * A settled row states a memory in the transcript; the reader needs the memory itself — its body as
+   * markdown, its tags and where it applies — not just the id the block carried.
+   */
+  readonly details: (ids: readonly string[]) => Effect.Effect<ReadonlyMap<string, MemoryDetails>>
   /** One `memory_log` row per real retrieval; never fails the caller. */
   readonly logTurn: (decision: TurnDecision, sessionID: string | undefined) => Effect.Effect<void>
 }
@@ -63,7 +78,10 @@ const layer = Layer.effect(
     )
     if (embedding !== undefined) {
       const scope = yield* Effect.scope
-      yield* Scope.addFinalizer(scope, Effect.sync(() => embedding.stop()))
+      yield* Scope.addFinalizer(
+        scope,
+        Effect.sync(() => embedding.stop()),
+      )
     }
 
     const settings = fromConfig(Config.latest(config.snapshot(), "memory"))
@@ -78,7 +96,9 @@ const layer = Layer.effect(
     // next one; failures only warn because the old kernel's rows remain readable by the migrator
     // even while the tools already write to SQL.
     yield* migrateKv(kv, store, db).pipe(
-      Effect.tap((result) => Effect.logInfo("memory kv import", { imported: result.imported, skipped: result.skipped })),
+      Effect.tap((result) =>
+        Effect.logInfo("memory kv import", { imported: result.imported, skipped: result.skipped }),
+      ),
       Effect.catchCause((cause) => Effect.logWarning("memory kv import failed", { cause: Cause.pretty(cause) })),
     )
 
@@ -89,6 +109,7 @@ const layer = Layer.effect(
       vectorChannel: embedding !== undefined,
       absent: (ids) => absentIDs(db, ids).pipe(Effect.orDie),
       topics: (ids) => topicsOf(db, ids).pipe(Effect.orDie),
+      details: (ids) => detailsOf(db, ids).pipe(Effect.orDie),
       logTurn: (decision, sessionID) =>
         Effect.tryPromise(() => insertTurnLog(db, decision, sessionID)).pipe(
           Effect.catch((cause) => Effect.logWarning("memory turn log failed", { cause })),
@@ -108,8 +129,7 @@ export const node = makeLocationNode({ service: Service, layer, deps: [Database.
 function fromConfig(info: ConfigMemory.Info | undefined): Settings {
   return resolveSettings({
     ...DEFAULT_SETTINGS,
-    inject:
-      info?.auto_inject === "off" ? "off" : info?.auto_inject === "trigger" ? "trigger" : "trigger+vector",
+    inject: info?.auto_inject === "off" ? "off" : info?.auto_inject === "trigger" ? "trigger" : "trigger+vector",
     maxInjectedChars: info?.max_injected_chars,
     maxEntries: info?.max_entries,
   })

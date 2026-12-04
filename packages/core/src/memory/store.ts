@@ -59,7 +59,10 @@ export function createSqlStore(db: Database): Store {
           Effect.gen(function* () {
             yield* tx
               .update(MemoryTable)
-              .set({ status: "superseded", superseded_by: sql`coalesce(${MemoryTable.superseded_by}, ${MemoryTable.id})` })
+              .set({
+                status: "superseded",
+                superseded_by: sql`coalesce(${MemoryTable.superseded_by}, ${MemoryTable.id})`,
+              })
               .where(and(eq(MemoryTable.id, record.id), eq(MemoryTable.status, "active")))
               .run()
             yield* tx.delete(MemoryTokenTable).where(eq(MemoryTokenTable.memory_id, record.id)).run()
@@ -172,7 +175,10 @@ export function createSqlStore(db: Database): Store {
         db
           .select({ record: MemoryTable })
           .from(MemorySourceTable)
-          .innerJoin(MemoryTable, and(eq(MemoryTable.id, MemorySourceTable.memory_id), eq(MemoryTable.status, "active")))
+          .innerJoin(
+            MemoryTable,
+            and(eq(MemoryTable.id, MemorySourceTable.memory_id), eq(MemoryTable.status, "active")),
+          )
           .where(and(eq(MemorySourceTable.kind, kind), eq(MemorySourceTable.ref, ref), eq(MemoryTable.scope, scope)))
           .orderBy(...recency)
           .limit(limit)
@@ -184,16 +190,22 @@ export function createSqlStore(db: Database): Store {
       run(
         Effect.all(
           [
-            activeRows(db, [eq(MemoryTable.scope, scope)]).orderBy(...recency).limit(max).all(),
+            activeRows(db, [eq(MemoryTable.scope, scope)])
+              .orderBy(...recency)
+              .limit(max)
+              .all(),
             countActive(db, scope),
           ],
           { concurrency: "unbounded" },
         ).pipe(
-          Effect.map(([rows, total]) => ({
-            records: rows.map(decode),
-            total,
-            truncated: total > max,
-          }) satisfies ScopeListing),
+          Effect.map(
+            ([rows, total]) =>
+              ({
+                records: rows.map(decode),
+                total,
+                truncated: total > max,
+              }) satisfies ScopeListing,
+          ),
         ),
       ),
 
@@ -208,7 +220,10 @@ export function createSqlStore(db: Database): Store {
             db
               .select({ record: MemoryTable, shared: sql<number>`count(distinct ${MemoryTokenTable.token})` })
               .from(MemoryTokenTable)
-              .innerJoin(MemoryTable, and(eq(MemoryTable.id, MemoryTokenTable.memory_id), eq(MemoryTable.status, "active")))
+              .innerJoin(
+                MemoryTable,
+                and(eq(MemoryTable.id, MemoryTokenTable.memory_id), eq(MemoryTable.status, "active")),
+              )
               .where(and(inArray(MemoryTokenTable.token, tokens), eq(MemoryTokenTable.scope, scope)))
               .groupBy(MemoryTable.id, MemoryTable.version)
               .orderBy(sql`count(distinct ${MemoryTokenTable.token}) desc`, ...recency)
@@ -250,11 +265,14 @@ export function createSqlStore(db: Database): Store {
           ],
           { concurrency: "unbounded" },
         ).pipe(
-          Effect.map(([rows, total]) => ({
-            records: rows.map(decode),
-            total: total?.count ?? 0,
-            truncated: (total?.count ?? 0) > filter.offset + rows.length,
-          }) satisfies ScopeListing),
+          Effect.map(
+            ([rows, total]) =>
+              ({
+                records: rows.map(decode),
+                total: total?.count ?? 0,
+                truncated: (total?.count ?? 0) > filter.offset + rows.length,
+              }) satisfies ScopeListing,
+          ),
         ),
       ),
   }
@@ -286,6 +304,41 @@ function activeRows(db: Database, where: (ReturnType<typeof sql> | undefined)[])
 }
 
 /** Ids with no active row left. A retired id (removed, or superseded onto a replacement) counts as gone. */
+/** The fields a settled row carries so the transcript can show the memory itself rather than only its id. */
+export type MemoryDetails = {
+  readonly text: string
+  readonly tags: ReadonlyArray<string>
+  /** `global` or `project`; the routing key's project suffix is not the reader's business. */
+  readonly scope: "global" | "project"
+}
+
+/** Active bodies for `ids`, keyed by id. A removed memory has no row, so it simply drops out. */
+export const detailsOf = (db: Database, ids: readonly string[]) =>
+  ids.length === 0
+    ? Effect.succeed(new Map<string, MemoryDetails>())
+    : db
+        .select({
+          id: MemoryTable.id,
+          text: MemoryTable.text,
+          tags: MemoryTable.tags,
+          scope: MemoryTable.scope,
+        })
+        .from(MemoryTable)
+        .where(and(eq(MemoryTable.status, "active"), inArray(MemoryTable.id, ids)))
+        .all()
+        .pipe(
+          Effect.map((rows) => {
+            const details = new Map<string, MemoryDetails>()
+            for (const row of rows)
+              details.set(row.id, {
+                text: row.text,
+                tags: row.tags,
+                scope: row.scope === "global" ? "global" : "project",
+              })
+            return details
+          }),
+        )
+
 export const absentIDs = (db: Database, ids: readonly string[]) =>
   ids.length === 0
     ? Effect.succeed([])

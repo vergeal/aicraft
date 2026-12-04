@@ -1,7 +1,29 @@
-import { For, Show, createContext, createEffect, createMemo, createRenderEffect, createSignal, createUniqueId, on, onCleanup, onMount, untrack, useContext, type JSX } from "solid-js"
+import {
+  For,
+  Show,
+  createContext,
+  createEffect,
+  createMemo,
+  createRenderEffect,
+  createSignal,
+  createUniqueId,
+  on,
+  onCleanup,
+  onMount,
+  untrack,
+  useContext,
+  type JSX,
+} from "solid-js"
 import { createStore } from "solid-js/store"
 import { Predicate } from "effect"
-import { mediaHashFromUri, type PromptAgentAttachment, type PromptAttachment, type PromptSkillAttachment, type SessionMessageAssistant, type SessionMessageInfo } from "@aicraft/client/promise"
+import {
+  mediaHashFromUri,
+  type PromptAgentAttachment,
+  type PromptAttachment,
+  type PromptSkillAttachment,
+  type SessionMessageAssistant,
+  type SessionMessageInfo,
+} from "@aicraft/client/promise"
 import { DiffChanges } from "@aicraft/ui/diff-changes"
 import { FileIcon } from "@aicraft/ui/file-icon"
 import { getDirectory, getFilename } from "@aicraft/util/path"
@@ -26,13 +48,20 @@ import { localImagePath } from "../components/markdown-image"
 import { DataContext } from "../context/data"
 import { useMarkdown } from "../context/markdown"
 import { flowGapPx, projectTimeline } from "./project"
-import { toolActivity, toolDescription, toolError, toolImagePath, toolImages, toolInput, toolLabel, toolMark, toolOutput } from "./tool"
 import {
-  createRestoreState,
-  transitionRestore,
-  type RestoreEvent,
-  type RestoreState,
-} from "./restore-machine"
+  toolActivity,
+  toolDescription,
+  toolError,
+  toolImagePath,
+  toolImages,
+  toolInput,
+  toolLabel,
+  toolMark,
+  toolOutput,
+} from "./tool"
+import { MemoryCard } from "./memory-card"
+import { memoryItem, memoryItems } from "./memory-items"
+import { createRestoreState, transitionRestore, type RestoreEvent, type RestoreState } from "./restore-machine"
 import type {
   ChangedFile,
   ContextSource,
@@ -274,6 +303,10 @@ const TOOL_TITLES: Record<string, { readonly live: UiI18nOrdinaryKey; readonly d
   models: { live: "ui.answer.call.models", done: "ui.answer.call.models.done" },
   knowledge_search: { live: "ui.answer.call.knowledge_search", done: "ui.answer.call.knowledge_search.done" },
   memory_save: { live: "ui.answer.call.memory_save", done: "ui.answer.call.memory_save.done" },
+  memory_list: { live: "ui.answer.call.memory_list", done: "ui.answer.call.memory_list.done" },
+  memory_search: { live: "ui.answer.call.memory_search", done: "ui.answer.call.memory_search.done" },
+  memory_update: { live: "ui.answer.call.memory_update", done: "ui.answer.call.memory_update.done" },
+  memory_forget: { live: "ui.answer.call.memory_forget", done: "ui.answer.call.memory_forget.done" },
   list_mcp_resources: { live: "ui.answer.call.list_mcp_resources", done: "ui.answer.call.list_mcp_resources.done" },
   read_mcp_resource: { live: "ui.answer.call.read_mcp_resource", done: "ui.answer.call.read_mcp_resource.done" },
   experimental_image_generate: {
@@ -287,7 +320,11 @@ const TOOL_TITLES: Record<string, { readonly live: UiI18nOrdinaryKey; readonly d
 }
 
 /** One tool's own phrase, in the tense its state asks for. */
-function toolTitle(i18n: ReturnType<typeof useI18n>, tool: Extract<NodePayload, { kind: "tool" }>["tool"], done: boolean) {
+function toolTitle(
+  i18n: ReturnType<typeof useI18n>,
+  tool: Extract<NodePayload, { kind: "tool" }>["tool"],
+  done: boolean,
+) {
   if (toolActivity(tool) === "readImage") return i18n.t("ui.answer.tool.identifyImage")
 
   const entry = TOOL_TITLES[toolLabel(tool.name)]
@@ -382,9 +419,7 @@ function liveTitle(i18n: ReturnType<typeof useI18n>, group: TimelineGroup) {
 
 /** The answer column: one column of turns, each with its process run and answer. */
 /** The row covering the top edge, read from the DOM: `offset` is how far its top sits above the viewport. */
-function measureTopRow(
-  root: HTMLDivElement,
-): { key: string; offset: number; row: HTMLElement } | undefined {
+function measureTopRow(root: HTMLDivElement): { key: string; offset: number; row: HTMLElement } | undefined {
   const frame = root.getBoundingClientRect()
 
   if (frame.height <= 0) return undefined
@@ -577,7 +612,8 @@ export function AnswerPage(props: AnswerPageProps) {
   const foldOfChild = createMemo(() => {
     const map = new Map<string, string>()
 
-    for (const entry of entries()) if (entry.kind === "fold") for (const child of entry.children) map.set(child.key, entry.key)
+    for (const entry of entries())
+      if (entry.kind === "fold") for (const child of entry.children) map.set(child.key, entry.key)
 
     return map
   })
@@ -965,7 +1001,9 @@ export function AnswerPage(props: AnswerPageProps) {
     // A top-level row is its own entry; a step lives in the fold that lays its stretch of the turn out, which a
     // steered turn splits into several.
     const entry =
-      keys().find((key) => key === `node:${node.key}`) ?? foldOfChild().get(group?.[0] ?? node.key) ?? foldKeys().get(node.turn)
+      keys().find((key) => key === `node:${node.key}`) ??
+      foldOfChild().get(group?.[0] ?? node.key) ??
+      foldKeys().get(node.turn)
 
     if (!entry) return false
     setFolded(entry, false)
@@ -1099,7 +1137,8 @@ function FoldRow(props: {
 
   // A stretch a steered prompt interrupted already did its work; what the run is doing now lives in the stretch below
   // the bubble, so only that one speaks for the turn.
-  const state = (): "working" | "worked" | "stopped" | "failed" => (props.closing ? foldState(props.turn.status) : "worked")
+  const state = (): "working" | "worked" | "stopped" | "failed" =>
+    props.closing ? foldState(props.turn.status) : "worked"
 
   const elapsedMs = () =>
     props.closing && props.turn.status === "open" ? runningElapsed(props.turn, props.now) : props.turn.elapsedMs
@@ -1110,12 +1149,7 @@ function FoldRow(props: {
   const childIndex = createMemo(() => new Map(props.stretch.map((child) => [child.key, child] as const)))
 
   return (
-    <section
-      data-slot="answer-fold"
-      data-turn={props.turn.turn}
-      data-state={state()}
-      class="flex flex-col"
-    >
+    <section data-slot="answer-fold" data-turn={props.turn.turn} data-state={state()} class="flex flex-col">
       <Show when={props.closing && props.turn.status === "open"}>
         <RunningStatus elapsedMs={elapsedMs()} />
       </Show>
@@ -1534,7 +1568,13 @@ function RepeatRow(props: {
 
     if (members.some((payload) => payload?.kind === "tool" && payload.tool.state.status === "error")) return "error"
 
-    if (members.some((payload) => payload?.kind === "tool" && (payload.tool.state.status === "running" || payload.tool.state.status === "streaming")))
+    if (
+      members.some(
+        (payload) =>
+          payload?.kind === "tool" &&
+          (payload.tool.state.status === "running" || payload.tool.state.status === "streaming"),
+      )
+    )
       return "running"
 
     return "ok"
@@ -1554,9 +1594,7 @@ function RepeatRow(props: {
         <For each={props.item.members}>
           {(key) => (
             <Show when={props.snapshot.nodes.get(key)}>
-              {(node) => (
-                <NodeRow node={node()} view={props.view} live={props.live} defaultOpen={props.defaultOpen} />
-              )}
+              {(node) => <NodeRow node={node()} view={props.view} live={props.live} defaultOpen={props.defaultOpen} />}
             </Show>
           )}
         </For>
@@ -1593,7 +1631,9 @@ function RunHeader(props: {
         type="button"
         aria-expanded={props.open}
         disabled={!props.expandable}
-        aria-label={props.expandable ? i18n.t(props.open ? "ui.sessionTurn.steps.hide" : "ui.sessionTurn.steps.show") : undefined}
+        aria-label={
+          props.expandable ? i18n.t(props.open ? "ui.sessionTurn.steps.hide" : "ui.sessionTurn.steps.show") : undefined
+        }
         class="flex min-h-[33px] min-w-0 w-full items-center gap-1.5 border-b-[0.5px] border-v2-border-border-strong pb-2 text-start text-[length:var(--content-font-size,14px)] leading-[normal] disabled:cursor-default enabled:hover:opacity-80 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-v2-border-border-focus"
         style={{ color: "var(--answer-ink-tertiary)" }}
         onClick={(event) => {
@@ -1603,7 +1643,11 @@ function RunHeader(props: {
       >
         <Show
           when={props.state === "working"}
-          fallback={<bdi dir="auto" class="min-w-0 truncate">{label()}</bdi>}
+          fallback={
+            <bdi dir="auto" class="min-w-0 truncate">
+              {label()}
+            </bdi>
+          }
         >
           <TextShimmer text={label()} active />
         </Show>
@@ -1691,7 +1735,8 @@ function ReplyFooter(props: { node: TimelineNode; text: string }) {
     if (!value) return []
 
     const agent = agentLabel(value.agent, true)
-    const name = data?.store.provider?.all?.get(value.model.providerID)?.models?.[value.model.id]?.name ?? value.model.id
+    const name =
+      data?.store.provider?.all?.get(value.model.providerID)?.models?.[value.model.id]?.name ?? value.model.id
     const variant =
       value.model.variant && value.model.variant !== "default"
         ? value.model.variant[0]?.toUpperCase() + value.model.variant.slice(1)
@@ -2020,6 +2065,7 @@ function Payload(props: {
           text={props.payload.text}
           detail={props.payload.detail}
           notice={props.payload.notice}
+          memories={props.payload.memories}
           wake={props.payload.wake}
           cacheKey={props.cacheKey}
           rowOpen={props.rowOpen}
@@ -2153,6 +2199,12 @@ function NoticeRow(props: {
   text: string
   detail?: string
   notice?: "instructions-updated" | "system-reminder" | "background" | "memory"
+  memories?: readonly {
+    readonly text?: string
+    readonly tags?: readonly string[]
+    readonly scope?: string
+    readonly topic?: readonly string[]
+  }[]
   wake?: NonNullable<Extract<NodePayload, { kind: "notice" }>["wake"]>
   cacheKey: string
   rowOpen?: boolean
@@ -2163,7 +2215,8 @@ function NoticeRow(props: {
 
   // A background wake that opened its own segment reads as an expandable completion block: the call
   // it reports sits far above (often folded), so the row carries the command and the output itself.
-  if (props.wake) return <WakeNoticeRow wake={props.wake} text={props.text} rowOpen={props.rowOpen} onToggleRow={props.onToggleRow} />
+  if (props.wake)
+    return <WakeNoticeRow wake={props.wake} text={props.text} rowOpen={props.rowOpen} onToggleRow={props.onToggleRow} />
 
   const title = () =>
     props.notice === "instructions-updated"
@@ -2179,9 +2232,28 @@ function NoticeRow(props: {
   // Memory injects through the record-stack mark, not the generic context arrow.
   const icon = (): IconName => (props.notice === "memory" ? "answer-memory" : "answer-context")
 
+  // A settled memory row opens onto the memories themselves, in the same cards a save row uses.
+  const settled = () => props.memories?.flatMap((memory) => memoryItem(memory) ?? []) ?? []
+
+  if (props.notice === "memory" && settled().length > 0)
+    return (
+      <DisclosureRow
+        title={title()}
+        state="ok"
+        expanded={expanded()}
+        leading={<FlowIcon name={icon()} />}
+        onToggle={() => props.onToggleRow?.(!expanded())}
+      >
+        <MemoryCard items={settled()} cacheKey={props.cacheKey} />
+      </DisclosureRow>
+    )
+
   if (!props.detail)
     return (
-      <div class="flex min-w-0 items-center gap-1.5 text-[length:var(--content-font-size,14px)] leading-[24px]" style={{ color: "var(--answer-ink-tertiary)" }}>
+      <div
+        class="flex min-w-0 items-center gap-1.5 text-[length:var(--content-font-size,14px)] leading-[24px]"
+        style={{ color: "var(--answer-ink-tertiary)" }}
+      >
         <FlowIcon name={icon()} />
         <bdi dir="auto" class="min-w-0 truncate">
           {title()}
@@ -2222,7 +2294,8 @@ function WakeNoticeRow(props: {
   const expanded = () => props.rowOpen ?? false
   const titleClass = () => {
     if (props.wake.outcome === "error") return "text-v2-state-fg-danger"
-    if (props.wake.outcome === "cancelled") return "text-[var(--v2-yellow-900)] [[data-color-scheme=dark]_&]:text-v2-state-fg-warning"
+    if (props.wake.outcome === "cancelled")
+      return "text-[var(--v2-yellow-900)] [[data-color-scheme=dark]_&]:text-v2-state-fg-warning"
 
     return ""
   }
@@ -2259,7 +2332,10 @@ function WakeNoticeRow(props: {
         leading={<FlowIcon name={props.wake.source === "shell" ? "answer-console" : "answer-subagent"} />}
         onToggle={() => props.onToggleRow?.(!expanded())}
       >
-        <div data-slot="answer-wake-body" class="ms-[24px] mt-1 flex flex-col gap-2 border-t-[0.5px] border-v2-border-border-muted pt-2">
+        <div
+          data-slot="answer-wake-body"
+          class="ms-[24px] mt-1 flex flex-col gap-2 border-t-[0.5px] border-v2-border-border-muted pt-2"
+        >
           <Show when={props.wake.command}>
             {(command) => (
               <>
@@ -2286,7 +2362,9 @@ function WakeNoticeRow(props: {
             <pre
               data-slot="answer-wake-output"
               class="max-h-[50vh] overflow-auto whitespace-pre-wrap break-words font-mono text-[11px] leading-[20px] [overflow-wrap:anywhere]"
-              style={{ color: props.wake.outcome === "error" ? "var(--v2-state-fg-danger)" : "var(--answer-ink-secondary)" }}
+              style={{
+                color: props.wake.outcome === "error" ? "var(--v2-state-fg-danger)" : "var(--answer-ink-secondary)",
+              }}
             >
               {props.wake.output}
             </pre>
@@ -2340,7 +2418,9 @@ function ContextRow(props: {
   return (
     <DisclosureRow
       title={i18n.t(props.change === "inject" ? "ui.answer.context.inject" : "ui.answer.context.change")}
-      summary={expanded() ? undefined : props.sources.map((source) => label(source.key)).join(i18n.t("ui.answer.step.comma"))}
+      summary={
+        expanded() ? undefined : props.sources.map((source) => label(source.key)).join(i18n.t("ui.answer.step.comma"))
+      }
       state="ok"
       expanded={expanded()}
       leading={<FlowIcon name="answer-context" />}
@@ -2430,7 +2510,11 @@ function FlowIcon(props: { name: IconName }) {
  */
 function LeadingSlot(props: { icon: JSX.Element; open: boolean; expandable?: boolean; scope: "row" | "heading" }) {
   if (props.expandable === false)
-    return <span class="flex h-6 w-[18px] shrink-0 items-center justify-start [&_svg]:translate-y-[0.5px]">{props.icon}</span>
+    return (
+      <span class="flex h-6 w-[18px] shrink-0 items-center justify-start [&_svg]:translate-y-[0.5px]">
+        {props.icon}
+      </span>
+    )
 
   // Static class strings so the Tailwind scanner keeps the two named group variants.
   const idle =
@@ -2493,7 +2577,9 @@ function DisclosureRow(props: {
       >
         <LeadingSlot icon={props.leading} open={props.expanded} scope="row" />
         <span class="flex h-[24px] min-w-0 items-center overflow-hidden">
-          <bdi dir="auto" data-slot="answer-row-title" class={`min-w-0 shrink truncate ${props.titleClass ?? ""}`}>{props.title}</bdi>
+          <bdi dir="auto" data-slot="answer-row-title" class={`min-w-0 shrink truncate ${props.titleClass ?? ""}`}>
+            {props.title}
+          </bdi>
           <Show when={props.summary}>
             {(value) => (
               <span
@@ -2596,7 +2682,10 @@ function ReasoningRow(props: {
       expanded={expanded()}
       leading={
         <Show when={streaming()} fallback={<FlowIcon name="answer-thinking" />}>
-          <span data-slot="answer-reasoning-spinner" class="grid size-[18px] shrink-0 place-items-center overflow-hidden [&_svg]:size-[18px] [&_svg]:translate-y-[0.5px]">
+          <span
+            data-slot="answer-reasoning-spinner"
+            class="grid size-[18px] shrink-0 place-items-center overflow-hidden [&_svg]:size-[18px] [&_svg]:translate-y-[0.5px]"
+          >
             <Spinner width={18} height={18} class="size-[18px]" />
           </span>
         </Show>
@@ -2704,12 +2793,18 @@ function ToolRow(props: {
 
   const diffs = createMemo(() => toolDiffs(props.tool))
   const images = createMemo(() => toolImages(props.tool))
+  // A memory call opens onto the entries themselves; every other tool keeps the raw input/output card.
+  const memories = createMemo(() => memoryItems(props.tool))
+  const memoryRow = () => toolActivity(props.tool) === "memory"
 
   const summary = () => {
     if (failed()) return toolError(props.tool) ?? undefined
 
-    // A save's row is what it wrote: the text belongs beside the state, not only in the expanded body.
+    // A save's row is what it wrote: the text belongs beside the state, not only in the expanded body. Once the
+    // card is open it carries the body itself, so the row drops the summary instead of saying it twice.
     if (toolActivity(props.tool) === "memory") {
+      if (expanded()) return undefined
+
       const input = toolInput(props.tool)
 
       if (!Predicate.isString(input) && Predicate.isString(input.text)) return input.text
@@ -2727,7 +2822,10 @@ function ToolRow(props: {
       expanded={expanded()}
       leading={
         <Show when={running()} fallback={<FlowIcon name={icon()} />}>
-          <span data-slot="answer-tool-spinner" class="grid size-[18px] shrink-0 place-items-center overflow-hidden [&_svg]:size-[18px] [&_svg]:translate-y-[0.5px]">
+          <span
+            data-slot="answer-tool-spinner"
+            class="grid size-[18px] shrink-0 place-items-center overflow-hidden [&_svg]:size-[18px] [&_svg]:translate-y-[0.5px]"
+          >
             <Spinner width={18} height={18} class="size-[18px]" />
           </span>
         </Show>
@@ -2772,17 +2870,17 @@ function ToolRow(props: {
           </For>
         </div>
       </Show>
-      <Show when={failed() || (diffs().length === 0 && images().length === 0)}>
+      <Show when={!failed() && memoryRow()}>
+        <MemoryCard items={memories()} cacheKey={props.tool.id} />
+      </Show>
+      <Show when={failed() || (diffs().length === 0 && images().length === 0 && !memoryRow())}>
         <div
           data-slot="answer-io-card"
           class="mt-1 ms-[30px] flex flex-col gap-2 rounded-[12px] px-[22px] pt-[10px] pb-[12px]"
           style={{ background: "var(--answer-surface)" }}
         >
           <section class="flex flex-col gap-1">
-            <span
-              class="font-mono text-[11px] leading-[20px]"
-              style={{ color: "var(--answer-ink-tertiary)" }}
-            >
+            <span class="font-mono text-[11px] leading-[20px]" style={{ color: "var(--answer-ink-tertiary)" }}>
               {i18n.t("ui.answer.io.input")}
             </span>
             <pre
@@ -2795,10 +2893,7 @@ function ToolRow(props: {
           <div class="h-[0.5px] w-full bg-v2-border-border-muted" />
           <section data-slot="answer-io-output" class="flex flex-col gap-1" data-error={failed() ? "" : undefined}>
             <div data-slot="answer-io-output-head" class="flex min-w-0 items-center justify-between gap-2">
-              <span
-                class="font-mono text-[11px] leading-[20px]"
-                style={{ color: "var(--answer-ink-tertiary)" }}
-              >
+              <span class="font-mono text-[11px] leading-[20px]" style={{ color: "var(--answer-ink-tertiary)" }}>
                 {i18n.t("ui.answer.io.output")}
               </span>
               <button
@@ -2858,7 +2953,11 @@ function ToolRow(props: {
                 >
                   {copied() ? i18n.t("ui.answer.copied") : i18n.t("ui.answer.copy")}
                 </button>
-                <button type="submit" class="text-[12px] leading-[20px]" style={{ color: "var(--answer-ink-secondary)" }}>
+                <button
+                  type="submit"
+                  class="text-[12px] leading-[20px]"
+                  style={{ color: "var(--answer-ink-secondary)" }}
+                >
                   {i18n.t("ui.answer.inspect.close")}
                 </button>
               </form>
@@ -3028,12 +3127,21 @@ function useImageUrl(source: () => { uri: string; mime: string; fallbackPath?: s
   return { url, broken, setBroken }
 }
 
-
 /** The one-line summary a reasoning row previews beside its title. */
 function reasoningPreview(text: string, streaming: boolean) {
   const blocks = text.split(/\n\s*\n/).filter((block) => block.trim())
 
-  if (streaming) return blocks.at(-1)?.split("\n").find((line) => line.trim())?.replace(/^#+\s*/, "").trim()
+  if (streaming)
+    return blocks
+      .at(-1)
+      ?.split("\n")
+      .find((line) => line.trim())
+      ?.replace(/^#+\s*/, "")
+      .trim()
 
-  return blocks[0]?.split("\n").find((line) => line.trim())?.replace(/^#+\s*/, "").trim()
+  return blocks[0]
+    ?.split("\n")
+    .find((line) => line.trim())
+    ?.replace(/^#+\s*/, "")
+    .trim()
 }

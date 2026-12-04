@@ -362,7 +362,8 @@ html[data-replica-window="translucent"][data-color-scheme="dark"] [data-slot="re
 [data-slot="replica-titlebar-panel"] {
   flex: 0 0 0;
   min-width: 0;
-  background: var(--v2-background-bg-base);
+  /* 顶栏三段共用画布色。主题的 bg-base 在深色下是 #242424，会在顶栏右端画出一条比 #141414 亮的带子。 */
+  background: var(--color-main, var(--v2-background-bg-base));
   -webkit-app-region: no-drag;
 }
 
@@ -624,10 +625,11 @@ html[data-replica-window="translucent"] [data-slot="replica-titlebar-side"] {
   background-origin: border-box;
 }
 
-/* An opaque window drops the system material but keeps the lamp: the canvas still carries both lights, so the
-   navigation column beside it does too, instead of reading as a flat grey slab. Same geometry as the glass version
-   above, because the top light's centre belongs to the window's edge rather than to either box. */
-html[data-os="macos"] [data-slot="replica-sidebar"] {
+/* An opaque window drops the system material. The brand lamp belongs to the home page's own layer, not to the
+   chrome: over the near-white navigation column it read as a green cast, so light paints the column's flat tone and
+   only dark keeps the faint glow, where it stays a light rather than a tint. Same geometry as the glass version above,
+   because the top light's centre belongs to the window's edge rather than to either box. */
+html[data-os="macos"][data-color-scheme="dark"] [data-slot="replica-sidebar"] {
   background-image:
     radial-gradient(120% calc(46vh - 20px) at 50% 0%, var(--replica-light-top), transparent 68%),
     radial-gradient(120% calc(34vh - 15px) at 50% 100%, var(--replica-light-bottom), transparent 70%);
@@ -636,7 +638,7 @@ html[data-os="macos"] [data-slot="replica-sidebar"] {
   background-position: 0 calc(-1 * var(--titlebar-height)), 0 0;
 }
 
-html[data-os="macos"] [data-slot="replica-titlebar-side"] {
+html[data-os="macos"][data-color-scheme="dark"] [data-slot="replica-titlebar-side"] {
   background-image: radial-gradient(120% calc(46vh - 20px) at 50% 0%, var(--replica-light-top), transparent 68%);
   background-repeat: no-repeat;
   background-origin: border-box;
@@ -912,28 +914,17 @@ html[data-os="macos"] [data-slot="replica-titlebar-side"][data-collapsed] + [dat
   min-height: 0;
   flex-direction: column;
   overflow: hidden;
-  /* The canvas is lit rather than tinted: a soft fall from its own colour to one step down, plus the window's two
-     lights arriving from the same edges as the navigation column's. The lights stay the same alpha as the column's
-     because their anchors sit outside the canvas, so the falloff is wider and the surface reads as light instead of
-     as a coloured panel. The fall keeps a tall empty or short conversation from reading as a flat white sheet. */
+  /* 工作区的底色只由主题决定：纯白或 #141414。灯效属于首页，不属于画布——它由 `[data-empty]` 自己刷一层，
+     别的页面不继承。画布自己带光，等于把首页的观感复制到每个入口。 */
   background-color: var(--color-main);
-  background-image:
-    radial-gradient(ellipse 100% 62% at 16% -12%, var(--replica-light-top), transparent 68%),
-    radial-gradient(ellipse 90% 55% at 88% 108%, var(--replica-light-bottom), transparent 70%),
-    linear-gradient(180deg, var(--color-main) 0%, var(--v2-background-bg-deep) 100%);
+  background-image: none;
   /* The conversation follows the appearance font the user selected; the chrome keeps the system stack. */
   font-family: var(--font-family-sans, var(--font-family-ui));
 }
 
 [data-color-scheme="dark"] [data-slot="replica-main"] {
-  /* Dark's deep step is the window bottom, not a lit canvas: falling into it turned the panel almost black next to
-     its own chrome. Dark keeps a faint white wash from the top edge plus the same two lights, so both schemes share
-     one light direction instead of each inventing its own. */
   background-color: var(--color-main);
-  background-image:
-    radial-gradient(ellipse 100% 62% at 16% -12%, var(--replica-light-top), transparent 68%),
-    radial-gradient(ellipse 90% 55% at 88% 108%, var(--replica-light-bottom), transparent 70%),
-    linear-gradient(180deg, var(--v2-alpha-light-4) 0%, transparent 55%);
+  background-image: none;
 }
 
 /* Workspace content keeps a readable measure instead of stretching across the whole panel. */

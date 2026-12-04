@@ -23,7 +23,9 @@
   flex: 1 1 auto;
   flex-direction: column;
   overflow: hidden;
-  background: var(--v2-background-bg-base);
+  /* 页面底跟随主工作区画布（会话页的 `--color-main`），而不是主题的 `--v2-background-bg-base`：深色下后者是
+     #242424，比会话页的 #141414 亮两档，整页会浮起来一块。抽屉与控件仍用 bg-base，它们是浮层和输入面。 */
+  background: var(--color-main, var(--v2-background-bg-base));
   color: var(--v2-text-text-base);
   font-family: var(--font-family-sans);
 }

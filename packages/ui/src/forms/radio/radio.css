@@ -85,16 +85,16 @@
     left: 0;
     top: calc(50% - 16px / 2);
 
-    border-radius: 9999px;
+    border-radius: var(--radius-pill);
     border: none;
     box-shadow: inset 0 0 0 0.5px var(--v2-border-border-strong);
 
     background:
       linear-gradient(180deg, var(--v2-alpha-light-6) 0%, var(--v2-alpha-light-0) 100%), var(--v2-background-bg-base);
     transition:
-      background 170ms ease-out,
-      opacity 170ms ease-out,
-      outline-color 170ms ease-out;
+      background 150ms ease-out,
+      opacity 150ms ease-out,
+      outline-color 150ms ease-out;
   }
 
 
@@ -137,7 +137,7 @@
     height: 6px;
     left: calc(50% - 6px / 2);
     top: calc(50% - 6px / 2);
-    border-radius: 9999px;
+    border-radius: var(--radius-pill);
 
     background: var(--v2-grey-300);
     border: none;

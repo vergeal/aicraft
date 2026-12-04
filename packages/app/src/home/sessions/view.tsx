@@ -590,7 +590,7 @@ function HomeTodaySummary(props: {
   return (
     <Show when={recent() > 0}>
       <div class="flex flex-col pb-1">
-        <h1 class="text-[20px] leading-[26px] font-semibold tracking-[-0.02em]">{greeting()}</h1>
+        <h1 class="text-[20px] leading-[24px] font-semibold tracking-[-0.02em]">{greeting()}</h1>
         <p class="mt-1 text-[13px] leading-[var(--line-height-base)] text-v2-text-text-muted">{date()}</p>
         <div class="mt-3 mb-6 flex flex-wrap items-center gap-x-2 pr-24 text-[11px] leading-[var(--line-height-compact)] text-v2-text-text-faint">
           <HomeTodayStat label={props.language.t("home.today.stat.sessions")} value={today()?.sessions.length ?? 0} />

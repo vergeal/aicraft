@@ -12,12 +12,12 @@
   --settings-space-5: 20px;
   --settings-space-6: 24px;
 
-  --settings-radius-xs: 4px;
-  --settings-radius-sm: 8px;
-  --settings-radius-md: 12px;
-  --settings-radius-lg: 16px;
-  --settings-radius-xl: 20px;
-  --settings-radius-panel: 28px;
+  --settings-radius-xs: var(--radius-xs);
+  --settings-radius-sm: var(--radius-md);
+  --settings-radius-md: var(--radius-lg);
+  --settings-radius-lg: var(--radius-lg);
+  --settings-radius-xl: var(--radius-lg);
+  --settings-radius-panel: var(--radius-lg);
 
   --settings-control-sm: 24px;
   --settings-control-md: 28px;
@@ -73,7 +73,7 @@ html:not([data-color-scheme="dark"]) :is(.settings-surface, .settings-screen) {
 /* The glass sheets are a separate family: the notices and delete dialogs live outside .settings-screen, so their
    material is defined once here instead of being copied per dialog. */
 :root {
-  --settings-sheet-radius: 20px;
+  --settings-sheet-radius: var(--radius-popover);
   --settings-sheet-bg: var(--v2-material-surface-strong);
   --settings-sheet-border: var(--v2-border-border-base);
   --settings-sheet-shadow: var(--v2-elevation-floating);
@@ -248,7 +248,7 @@ html [data-settings] > [data-slot="replica-titlebar"] > [data-slot="replica-titl
   inset-block: 8px;
   inset-inline-start: 0;
   width: 2px;
-  border-radius: 9999px;
+  border-radius: var(--radius-pill);
   background: var(--color-text-primary);
   content: "";
   pointer-events: none;
@@ -491,7 +491,7 @@ html [data-settings] > [data-slot="replica-titlebar"] > [data-slot="replica-titl
    below it share one rhythm. Scoped to the nav so the page-level filter search keeps its own metrics. */
 .settings-nav .settings-search [data-component="text-input-v2"] {
   height: 32px;
-  border-radius: var(--settings-radius-sm);
+  border-radius: var(--settings-radius-lg);
 }
 
 /* The search and the back button sit inside the nav list's reserved scrollbar lane, so the three share one column. */
@@ -2228,7 +2228,7 @@ html[data-os="windows"] [data-settings] .settings-content {
 /* Matches the sidebar search field's 30px box: both are page-level filters on the nav metric, not form inputs. */
 .settings-filter-search [data-component="text-input-v2"] {
   height: var(--settings-nav);
-  border-radius: var(--settings-radius-sm);
+  border-radius: var(--settings-radius-lg);
   background: var(--v2-background-bg-layer-01);
   box-shadow: inset 0 0 0 var(--settings-hairline) var(--v2-border-border-muted);
   transition: background-color 120ms ease-out;
@@ -2804,7 +2804,7 @@ html[data-os="windows"] [data-settings] .settings-content {
   inset-block: var(--settings-space-3);
   inset-inline-start: 0;
   width: 2px;
-  border-radius: 2px;
+  border-radius: var(--radius-xs);
   background: var(--v2-system-accent);
   content: "";
   pointer-events: none;
@@ -3134,7 +3134,7 @@ html[data-os="windows"] [data-settings] .settings-content {
   flex: none;
   align-self: center;
   margin-inline-end: 6px;
-  border-radius: 50%;
+  border-radius: var(--radius-pill);
   background: var(--v2-text-text-faint);
   content: "";
 }

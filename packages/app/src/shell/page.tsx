@@ -35,7 +35,7 @@ export function PageHeader(props: {
       <div class={props.inset ? "mx-auto flex w-full max-w-session items-start gap-4 px-6" : "contents"}>
         <div class="flex min-w-0 flex-1 flex-col gap-1">
           {props.breadcrumb}
-          <h1 class="text-[20px] leading-[26px] font-semibold tracking-[-0.2px]">{props.title}</h1>
+          <h1 class="text-[20px] leading-[24px] font-semibold tracking-[-0.2px]">{props.title}</h1>
           {props.description ? (
             <p class="text-[13px] leading-[var(--line-height-compact)] text-v2-text-text-muted">{props.description}</p>
           ) : null}

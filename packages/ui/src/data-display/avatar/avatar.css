@@ -1,7 +1,7 @@
 [data-component="avatar-v2"] {
   --avatar-bg: var(--v2-background-bg-layer-02);
   --avatar-fg: var(--v2-text-text-muted);
-  --avatar-radius: 9999px;
+  --avatar-radius: var(--radius-pill);
   --avatar-font-size: 12px;
   --avatar-tracking: 0.05px;
   display: flex;
@@ -38,12 +38,12 @@
 }
 
 [data-component="avatar-v2"][data-kind="org"] {
-  --avatar-radius: 6px;
+  --avatar-radius: var(--radius-sm);
 }
 
 [data-component="avatar-v2"][data-kind="org"][data-size="normal"],
 [data-component="avatar-v2"][data-kind="org"][data-size="small"] {
-  --avatar-radius: 4px;
+  --avatar-radius: var(--radius-xs);
 }
 
 [data-component="avatar-v2"][data-size="normal"] {

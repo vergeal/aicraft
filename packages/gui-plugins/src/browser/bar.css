@@ -9,7 +9,7 @@
   min-width: 0;
   height: 28px;
   padding-inline: 8px;
-  border-radius: 6px;
+  border-radius: var(--radius-sm);
   background-color: var(--v2-background-bg-layer-01);
   outline: 1px solid transparent;
   outline-offset: 0;
@@ -120,7 +120,7 @@
     height: 16px;
     padding: 0 4px;
     border: 0.5px solid var(--v2-border-border-base);
-    border-radius: 2px;
+    border-radius: var(--radius-xs);
     background: var(--v2-background-bg-layer-02);
     color: var(--v2-text-text-muted);
     font-size: 12px;
@@ -169,7 +169,7 @@
   z-index: 60;
   width: calc(var(--kb-popper-anchor-width) + 16px);
   padding: 8px;
-  border-radius: 12px;
+  border-radius: var(--radius-lg);
   background: var(--v2-background-bg-base);
   box-shadow: var(--v2-elevation-floating);
   outline: none;
@@ -183,7 +183,7 @@
   width: 100%;
   height: 28px;
   padding-inline: 8px;
-  border-radius: 6px;
+  border-radius: var(--radius-sm);
   color: var(--v2-text-text-base);
   font-size: 14px;
   font-weight: 400;
@@ -244,7 +244,7 @@
   width: 261px;
   max-width: calc(100vw - 16px);
   padding: 4px;
-  border-radius: 8px;
+  border-radius: var(--radius-md);
   background: var(--v2-background-bg-layer-01);
   box-shadow: var(--v2-elevation-floating);
   outline: none;
@@ -271,7 +271,7 @@
     gap: 8px;
     align-items: flex-start;
     padding: 4px 8px;
-    border-radius: 4px;
+    border-radius: var(--radius-xs);
   }
 
   /* Centers the icon on the first line of the row's text. */

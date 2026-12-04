@@ -572,10 +572,10 @@ export default function ContextAssembly(props: { session: MountedSession }) {
           <Show when={expandable()} fallback={<span class="w-3" />}>
             <Icon name="chevron-right" size="small" class="shrink-0 text-v2-text-text-faint" style={{ transform: open() ? "rotate(90deg)" : undefined }} />
           </Show>
-          <span class="min-w-0 truncate text-[11.5px] text-v2-text-text-base">
+          <span class="min-w-0 truncate text-[11px] text-v2-text-text-base">
             {label(rowProps.row, ctx.t)}
           </span>
-          <span class="shrink-0 text-[10.5px] text-v2-text-text-faint">{rowProps.row.type}</span>
+          <span class="shrink-0 text-[11px] text-v2-text-text-faint">{rowProps.row.type}</span>
           <span class="ms-auto shrink-0 text-[11px] tabular-nums text-v2-text-text-faint">
             {bytes(rowProps.row.bytes)}
           </span>
@@ -629,7 +629,7 @@ export default function ContextAssembly(props: { session: MountedSession }) {
         </SegmentedControl>
         <button
           type="button"
-          class="text-[11.5px] text-v2-text-text-accent hover:underline disabled:opacity-50"
+          class="text-[11px] text-v2-text-text-accent hover:underline disabled:opacity-50"
           onClick={() => void refetch()}
           disabled={inspection.loading}
         >
@@ -679,7 +679,7 @@ export default function ContextAssembly(props: { session: MountedSession }) {
       <Show when={view() === "map"}>
         <div class={`${card} flex flex-col gap-2.5 p-3`}>
           <div class="flex items-baseline gap-2">
-            <span class="text-[11.5px] tabular-nums text-v2-text-text-muted">
+            <span class="text-[11px] tabular-nums text-v2-text-text-muted">
               {ctx.t("assembly.mapTotal", { size: bytes(totals().total) })}
             </span>
             <span class="ms-auto flex items-center gap-3 text-[11px] text-v2-text-text-faint">
@@ -722,7 +722,7 @@ export default function ContextAssembly(props: { session: MountedSession }) {
                   {/* A label only where it fits. Text on a 6px tile would be clipped mid-glyph, so it is
                       dropped instead of truncated — the legend and the rows below carry the identity. */}
                   <Show when={tile.width > 34 && tile.height > 22}>
-                    <span class="text-[10px] font-[590] leading-none text-white/90 tabular-nums">{tile.layer}</span>
+                    <span class="text-[11px] font-[590] leading-none text-white/90 tabular-nums">{tile.layer}</span>
                   </Show>
                 </div>
                 </div>
@@ -759,10 +759,10 @@ export default function ContextAssembly(props: { session: MountedSession }) {
           {(snapshot) => (
             <div class="flex items-center gap-2 px-3 py-2">
               <span class="w-3 shrink-0" />
-              <span class="min-w-0 truncate text-[11.5px] font-[590] text-v2-text-text-base">
+              <span class="min-w-0 truncate text-[11px] font-[590] text-v2-text-text-base">
                 {ctx.t("assembly.origin", { version: snapshot().prefixVersion })}
               </span>
-              <span class="shrink-0 text-[10.5px] tabular-nums text-v2-text-text-faint">
+              <span class="shrink-0 text-[11px] tabular-nums text-v2-text-text-faint">
                 {ctx.t("assembly.originEpoch", { epoch: snapshot().epoch })}
               </span>
               <span class="ms-auto shrink-0 text-[11px] text-v2-text-text-faint">
@@ -790,14 +790,14 @@ export default function ContextAssembly(props: { session: MountedSession }) {
                     class="shrink-0 text-v2-text-text-faint"
                     style={{ transform: open() ? "rotate(90deg)" : undefined }}
                   />
-                  <span class="w-5 shrink-0 text-[11.5px] font-[590] tabular-nums text-v2-text-text-base">
+                  <span class="w-5 shrink-0 text-[11px] font-[590] tabular-nums text-v2-text-text-base">
                     {entry.layer}
                   </span>
-                  <span class="min-w-0 truncate text-[11.5px] text-v2-text-text-muted">
+                  <span class="min-w-0 truncate text-[11px] text-v2-text-text-muted">
                     {ctx.t(`assembly.layer.${entry.layer}`)}
                   </span>
                   <span
-                    class="shrink-0 rounded-[4px] px-1 text-[10.5px]"
+                    class="shrink-0 rounded-[4px] px-1 text-[11px]"
                     classList={{
                       "bg-v2-background-bg-layer-02 text-v2-text-text-muted": entry.churn === "frozen",
                       "bg-v2-background-bg-layer-03 text-v2-text-text-base": entry.churn === "low",
@@ -807,7 +807,7 @@ export default function ContextAssembly(props: { session: MountedSession }) {
                     {ctx.t(entry.churn === "frozen" ? "assembly.frozen" : entry.churn === "low" ? "assembly.low" : "assembly.hot")}
                   </span>
                   <Show when={entry.rows.length > 0}>
-                    <span class="shrink-0 text-[10.5px] tabular-nums text-v2-text-text-faint">
+                    <span class="shrink-0 text-[11px] tabular-nums text-v2-text-text-faint">
                       {ctx.t("assembly.rowCount", { count: entry.rows.length })}
                     </span>
                   </Show>
@@ -831,7 +831,7 @@ export default function ContextAssembly(props: { session: MountedSession }) {
                       <Show when={entry.rows.length > pageSize(entry.layer)}>
                         <button
                           type="button"
-                          class="flex w-full items-center justify-center gap-1.5 border-t border-v2-border-border-muted px-3 py-2 text-[11.5px] text-v2-text-text-accent hover:bg-v2-overlay-simple-overlay-hover"
+                          class="flex w-full items-center justify-center gap-1.5 border-t border-v2-border-border-muted px-3 py-2 text-[11px] text-v2-text-text-accent hover:bg-v2-overlay-simple-overlay-hover"
                           onClick={() => growPage(entry.layer)}
                         >
                           {ctx.t("assembly.loadMore")}
@@ -856,7 +856,7 @@ export default function ContextAssembly(props: { session: MountedSession }) {
           <For each={inspection()!.lineage}>
             {(entry, index) => (
               <div
-                class="flex items-center gap-2.5 px-3 py-1.5 text-[11.5px]"
+                class="flex items-center gap-2.5 px-3 py-1.5 text-[11px]"
                 classList={{ "border-t border-v2-border-border-muted": index() > 0 }}
               >
                 <span class="w-10 shrink-0 tabular-nums text-v2-text-text-faint">

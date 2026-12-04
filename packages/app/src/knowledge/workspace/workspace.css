@@ -155,7 +155,7 @@
   inset-block: 8px;
   inset-inline-start: 0;
   width: 2px;
-  border-radius: 9999px;
+  border-radius: var(--radius-pill);
   background: var(--v2-text-text-base);
   content: "";
   pointer-events: none;
@@ -182,7 +182,7 @@
   flex: none;
   place-items: center;
   padding: 0 5px;
-  border-radius: 999px;
+  border-radius: var(--radius-pill);
   background: var(--v2-background-bg-layer-01);
   color: var(--v2-text-text-muted);
   font-size: 11px;
@@ -227,7 +227,7 @@
   width: 2px;
   height: 2px;
   margin-inline: 6px;
-  border-radius: 50%;
+  border-radius: var(--radius-pill);
   background: currentColor;
   opacity: 0.5;
   vertical-align: middle;
@@ -597,7 +597,7 @@
   flex: none;
   align-items: center;
   padding: 0 6px;
-  border-radius: 999px;
+  border-radius: var(--radius-pill);
   background: var(--v2-background-bg-layer-02);
   color: var(--v2-text-text-muted);
   font-size: 11px;
@@ -610,7 +610,7 @@
   width: 6px;
   height: 6px;
   flex: none;
-  border-radius: 50%;
+  border-radius: var(--radius-pill);
   background: currentColor;
 }
 
@@ -647,8 +647,8 @@
   font-weight: 400;
   white-space: nowrap;
   transition:
-    background-color 160ms ease-out,
-    color 160ms ease-out;
+    background-color 150ms ease-out,
+    color 150ms ease-out;
 }
 
 .kbw .kb-tabs button:hover,
@@ -915,7 +915,7 @@
 .kbw .kb-empty h2 {
   color: var(--v2-text-text-base);
   font-size: 18px;
-  line-height: 26px;
+  line-height: 24px;
   font-weight: 600;
   letter-spacing: -0.01em;
 }
@@ -949,7 +949,7 @@
   display: flex;
   height: 4px;
   overflow: hidden;
-  border-radius: 999px;
+  border-radius: var(--radius-pill);
   background: var(--v2-background-bg-layer-02);
 }
 
@@ -1113,7 +1113,7 @@
 
    贴右边缘，圆角 0，实色（与内容同一画布）+ 0.5px 左描边；
    宽 clamp(320px, 34vw, 560px)；头部 48，底部 56；
-   进入 translateX(12px) + opacity 220ms。
+   进入 translateX(12px) + opacity 200ms。
    --------------------------------------------------------------------- */
 
 .kbw .kb-scrim {
@@ -1145,8 +1145,8 @@
   transform: translateX(12px);
   opacity: 0;
   transition:
-    transform 220ms cubic-bezier(0.2, 0, 0, 1),
-    opacity 220ms cubic-bezier(0.2, 0, 0, 1);
+    transform 200ms cubic-bezier(0.2, 0, 0, 1),
+    opacity 200ms cubic-bezier(0.2, 0, 0, 1);
 }
 
 .kbw .kb-drawer[data-open] {
@@ -1217,7 +1217,7 @@
 .kbw .kb-article h3 {
   margin: 32px 0 8px;
   font-size: 18px;
-  line-height: 26px;
+  line-height: 24px;
   font-weight: 600;
   letter-spacing: -0.01em;
 }
@@ -1527,7 +1527,7 @@
   height: 4px;
   flex: 1;
   overflow: hidden;
-  border-radius: 999px;
+  border-radius: var(--radius-pill);
   background: var(--v2-background-bg-layer-02);
 }
 
@@ -1580,7 +1580,7 @@
 .kbw .kb-section-head h2 {
   color: var(--v2-text-text-base);
   font-size: 18px;
-  line-height: 26px;
+  line-height: 24px;
   font-weight: 600;
   letter-spacing: -0.01em;
 }
@@ -1613,7 +1613,7 @@
   height: 28px;
   flex: 0 0 28px;
   place-items: center;
-  border-radius: 50%;
+  border-radius: var(--radius-pill);
   background: var(--v2-background-bg-layer-02);
   color: var(--v2-text-text-muted);
   font-size: 12px;
@@ -1698,7 +1698,7 @@
   align-items: center;
   gap: 8px;
   padding: 0 8px 0 12px;
-  border-radius: var(--radius-lg);
+  border-radius: var(--radius-popover);
   background: var(--v2-material-surface-strong);
   box-shadow: var(--v2-elevation-floating);
   backdrop-filter: var(--v2-material-blur-thick);
@@ -1908,8 +1908,8 @@
   overflow-y: auto;
   overscroll-behavior-y: contain;
   padding: 4px;
-  border-radius: var(--radius-lg);
-  background: var(--v2-material-surface);
+  border-radius: var(--radius-popover);
+  background: var(--v2-material-surface-strong);
   box-shadow:
     var(--v2-elevation-floating),
     inset 0 0 0 0.5px var(--v2-border-border-muted);
@@ -2211,7 +2211,7 @@
   flex: 0 0 16px;
   place-items: center;
   margin-top: 2px;
-  border-radius: 50%;
+  border-radius: var(--radius-pill);
 }
 
 .kbw .stage[data-state="done"] .stage-icon {
@@ -2238,7 +2238,7 @@
 .kbw .stage-icon .ring {
   width: 6px;
   height: 6px;
-  border-radius: 50%;
+  border-radius: var(--radius-pill);
   box-shadow: inset 0 0 0 1px var(--v2-border-border-strong);
 }
 
@@ -2270,7 +2270,7 @@
   height: 4px;
   margin: 12px 0 4px;
   overflow: hidden;
-  border-radius: 999px;
+  border-radius: var(--radius-pill);
   background: var(--v2-background-bg-layer-02);
 }
 
@@ -2351,7 +2351,7 @@
    Motion
 
    曲线只有 ease / ease-out / cubic-bezier(.22,1,.36,1)；
-   抽屉用 cubic-bezier(.2,0,0,1) 220ms。时长 85–300ms。
+   抽屉用 cubic-bezier(.2,0,0,1) 200ms。时长 85–300ms。
    --------------------------------------------------------------------- */
 
 /* ---------------------------------------------------------------------

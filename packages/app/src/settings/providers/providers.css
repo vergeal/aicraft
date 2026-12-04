@@ -277,7 +277,7 @@
   align-items: center;
   gap: 4px;
   padding-inline: 6px;
-  border-radius: 999px;
+  border-radius: var(--radius-pill);
   background: var(--v2-background-bg-layer-02);
   color: var(--v2-text-text-muted);
   font-size: 11px;
@@ -290,7 +290,7 @@
   width: 5px;
   height: 5px;
   flex: none;
-  border-radius: 999px;
+  border-radius: var(--radius-pill);
   background: var(--v2-state-fg-success);
 }
 

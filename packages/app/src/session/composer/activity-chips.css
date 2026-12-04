@@ -39,7 +39,7 @@
   padding: 0;
   /* The capsule's hairline, so both insets round to the same device pixels. */
   border: 0.5px solid transparent;
-  border-radius: 10px;
+  border-radius: var(--radius-popover);
   background: var(--v2-material-surface-strong);
   text-align: start;
 
@@ -219,7 +219,7 @@
     overflow-y: auto;
     margin-top: 4px;
     padding: 8px 10px;
-    border-radius: 6px;
+    border-radius: var(--radius-sm);
     background: var(--v2-background-bg-base);
 
     pre {

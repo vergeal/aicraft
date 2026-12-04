@@ -26,7 +26,7 @@
   outline: none;
   user-select: none;
   -webkit-user-select: none;
-  border-radius: 16px;
+  border-radius: var(--radius-popover);
   color: var(--v2-text-text-base);
   background: var(--v2-material-surface-strong);
   backdrop-filter: var(--v2-material-blur-thick);
@@ -34,10 +34,10 @@
   /* The banner floats outside the app's inherited font stack, so pick the UI role explicitly. */
   font-family: var(--v2-font-family-sans);
   transition:
-    transform 280ms cubic-bezier(0.2, 0, 0, 1),
-    opacity 160ms ease-out,
-    height 280ms cubic-bezier(0.2, 0, 0, 1),
-    box-shadow 160ms ease-out;
+    transform 240ms cubic-bezier(0.2, 0, 0, 1),
+    opacity 150ms ease-out,
+    height 240ms cubic-bezier(0.2, 0, 0, 1),
+    box-shadow 150ms ease-out;
 
   &:has(> [data-icon]) {
     grid-template-columns: 20px minmax(0, 1fr) 20px;
@@ -75,7 +75,7 @@
     justify-content: center;
     width: 20px;
     height: 20px;
-    border-radius: 4px;
+    border-radius: var(--radius-xs);
     background: var(--v2-background-bg-layer-02);
     color: var(--v2-icon-icon-base);
   }
@@ -125,7 +125,7 @@
     min-height: 20px;
     padding: 0;
     border: 0;
-    border-radius: 9999px;
+    border-radius: var(--radius-pill);
     transform: none;
     background: transparent;
     color: var(--v2-icon-icon-muted);
@@ -135,9 +135,9 @@
     justify-content: center;
     opacity: 0;
     transition:
-      opacity 90ms ease-out,
-      background-color 90ms ease-out,
-      color 90ms ease-out;
+      opacity 85ms ease-out,
+      background-color 85ms ease-out,
+      color 85ms ease-out;
   }
 
   &:has(> [data-icon]) > [data-close-button] {
@@ -231,7 +231,7 @@
     justify-content: center;
     width: 20px;
     height: 20px;
-    border-radius: 4px;
+    border-radius: var(--radius-xs);
     background: var(--v2-background-bg-layer-02);
     color: var(--v2-icon-icon-base);
   }

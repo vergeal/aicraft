@@ -22,7 +22,7 @@
       width: 100%;
       height: 36px;
       padding-inline-end: 12px;
-      border-radius: 6px;
+      border-radius: var(--radius-lg);
       outline: 0;
       background: color-mix(in srgb, var(--v2-background-bg-layer-02) 60%, transparent);
       box-shadow: none;
@@ -38,7 +38,7 @@
 
     [data-slot="text-input-v2-value"] {
       gap: 8px;
-      border-radius: 6px;
+      border-radius: var(--radius-lg);
       background: transparent;
     }
 
@@ -47,7 +47,7 @@
     }
 
     [data-slot="text-input-v2-input"] {
-      border-radius: 6px;
+      border-radius: var(--radius-lg);
       background: transparent;
     }
   }
@@ -153,7 +153,7 @@
     gap: 8px;
     padding: 0 12px;
     border: 0;
-    border-radius: var(--radius-sm);
+    border-radius: var(--radius-md);
     background: transparent;
     color: var(--v2-text-text-base);
     text-align: start;
@@ -218,7 +218,7 @@
       z-index: 12;
       max-height: min(45vh, 480px);
       overflow: hidden;
-      border-radius: 8px;
+      border-radius: var(--radius-md);
       background: var(--search-list-surface);
       box-shadow: var(--v2-elevation-floating);
     }

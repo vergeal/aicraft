@@ -38,7 +38,9 @@ export function createIpcClients(bridge: Bridge | undefined) {
   const timers = new Map<string, ReturnType<typeof setTimeout>>()
 
   const specs = new Map<string, IpcSpec>()
-  const clients = new Map<string, IpcClient<IpcSpec>>()
+  // Kept with the spec they were built from: a reloaded plugin brings a new spec, and a client built from the old
+  // one has no method the plugin just added.
+  const clients = new Map<string, { spec: IpcSpec; client: IpcClient<IpcSpec> }>()
   const listeners = new Map<string, Set<(name: string, data: Decoded) => void>>()
 
   // One drain at a time: a dispatch raised while the queue is being consumed joins the running drain
@@ -210,11 +212,11 @@ export function createIpcClients(bridge: Bridge | undefined) {
 
     const existing = clients.get(token.id)
 
-    if (existing) return existing
+    if (existing?.spec === token.spec) return existing.client
 
     const created = create(bridge, token)
 
-    clients.set(token.id, created)
+    clients.set(token.id, { spec: token.spec, client: created })
 
     return created
   }

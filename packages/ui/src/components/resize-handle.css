@@ -12,7 +12,7 @@
     position: absolute;
     inset: 0;
     margin: auto;
-    border-radius: 999px;
+    border-radius: var(--radius-pill);
     background-color: var(--v2-border-border-strong);
     opacity: 0;
     transition:

@@ -13,7 +13,7 @@
     width: 280px;
     height: 28px;
     border: 0;
-    border-radius: 6px;
+    border-radius: var(--radius-lg);
     outline: 1px solid transparent;
     outline-offset: -1px;
     background: var(--v2-background-bg-base);
@@ -30,9 +30,9 @@
     height: 24px;
   }
 
-  /* A search field reads as a pill so its rounded ends sit right against the leading icon and clear button. */
+  /* A search field is still a text field: it keeps the 8px control corner so it lines up with every input beside it. */
   [data-component="text-input-v2"]:has([data-slot="text-input-v2-input"][type="search"]) {
-    border-radius: 9999px;
+    border-radius: var(--radius-lg);
   }
 
   [data-component="text-input-v2"][data-appearance="large"] {
@@ -156,7 +156,7 @@
     padding: 2px;
     gap: 3px;
     border: 0;
-    border-radius: 9999px;
+    border-radius: var(--radius-md);
     background: transparent;
     color: var(--v2-icon-icon-muted);
     cursor: pointer;

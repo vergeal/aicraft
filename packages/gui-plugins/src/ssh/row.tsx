@@ -38,7 +38,7 @@ export default function SshRow(props: { row: ServerRow; id: string; ssh: SshCont
                   <bdi class="settings-servers-name truncate" dir={item().config.name ? "auto" : "ltr"}>
                     {sshName(item().config)}
                   </bdi>
-                  <span class="shrink-0 rounded-[3px] border border-v2-border-border-base px-1 py-0.5 text-[9px] leading-none text-v2-text-text-muted">
+                  <span class="shrink-0 rounded-[3px] border border-v2-border-border-base px-1 py-0.5 text-[11px] leading-none text-v2-text-text-muted">
                     {plugin.t("label")}
                   </span>
                 </span>

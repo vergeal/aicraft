@@ -126,7 +126,7 @@
     align-items: center;
     gap: 2px;
     padding: 1px 8px;
-    border-radius: 999px;
+    border-radius: var(--radius-pill);
     background: var(--v2-background-bg-layer-02);
     color: var(--v2-text-text-muted);
     font-size: 12px;

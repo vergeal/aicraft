@@ -30,7 +30,7 @@
   width: 100%;
   height: 28px;
   flex-shrink: 0;
-  border-radius: 7px;
+  border-radius: var(--radius-lg);
   background: light-dark(var(--v2-background-bg-base), var(--v2-background-bg-layer-01));
   box-shadow: var(--v2-elevation-input);
   transition:
@@ -170,14 +170,14 @@
   inset-block: 0;
   inset-inline: calc(-1 * var(--settings-search-inset, 0px));
   z-index: -1;
-  border-radius: 6px;
+  border-radius: var(--radius-sm);
   background: var(--v2-background-bg-layer-03);
   pointer-events: none;
   animation: settings-search-reveal 1.8s ease-out forwards;
 }
 
 [data-search-target="header"]::before {
-  border-radius: 8px;
+  border-radius: var(--radius-md);
 }
 
 @keyframes settings-search-reveal {

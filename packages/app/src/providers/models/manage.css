@@ -99,7 +99,7 @@
   position: relative;
   height: 36px;
   padding-inline: 8px;
-  border-radius: 6px;
+  border-radius: var(--radius-sm);
   cursor: pointer;
 }
 

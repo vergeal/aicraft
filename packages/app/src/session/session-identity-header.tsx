@@ -663,7 +663,7 @@ export function SessionIdentityHeader(props: { sessionID: string; session?: Sess
               <h1
                 data-slot={parentID() ? "session-title-child" : undefined}
                 dir="auto"
-                class="w-fit truncate rounded-[6px] px-1 py-1.5 text-[13.5px] font-semibold leading-[18px] tracking-[-0.02em] text-v2-text-text-base"
+                class="w-fit truncate rounded-[6px] px-1 py-1.5 text-[13px] font-semibold leading-[18px] tracking-[-0.02em] text-v2-text-text-base"
                 classList={{ "max-w-[45%] shrink-0": !!parentID() }}
               >
                 {value()}

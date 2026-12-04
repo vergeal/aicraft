@@ -127,7 +127,7 @@ function Tile(props: { label: string; value: JSX.Element; sub: JSX.Element }) {
       <div class="text-[16px] font-[590] leading-5 tabular-nums tracking-[-0.02em] text-v2-text-text-base">
         {props.value}
       </div>
-      <div class="text-[10.5px] leading-4 text-v2-text-text-faint">{props.sub}</div>
+      <div class="text-[11px] leading-4 text-v2-text-text-faint">{props.sub}</div>
     </div>
   )
 }
@@ -135,7 +135,7 @@ function Tile(props: { label: string; value: JSX.Element; sub: JSX.Element }) {
 function Field(props: { label: string; value: JSX.Element }) {
   return (
     <div class="flex flex-col gap-0.5">
-      <span class="text-[10.5px] text-v2-text-text-faint">{props.label}</span>
+      <span class="text-[11px] text-v2-text-text-faint">{props.label}</span>
       <span class="text-[12px] tabular-nums text-v2-text-text-base">{props.value}</span>
     </div>
   )
@@ -915,7 +915,7 @@ export default function SessionContextTab(props: { session: MountedSession }) {
             <div class="h-full" style={{ width: `${barSegments()?.safety ?? 0}%`, background: "var(--v2-grey-700)" }} />
           </div>
 
-          <div class="flex flex-wrap items-center gap-x-3 gap-y-1 text-[11.5px] text-v2-text-text-faint">
+          <div class="flex flex-wrap items-center gap-x-3 gap-y-1 text-[11px] text-v2-text-text-faint">
             <span class="inline-flex items-center gap-1.5">
               <i class="size-[7px] rounded-[2px]" style={{ background: "var(--v2-blue-600)" }} />
               {ctx.t("window.compositionSystem")}
@@ -947,7 +947,7 @@ export default function SessionContextTab(props: { session: MountedSession }) {
             </span>
           </div>
 
-          <div class="flex flex-wrap items-center gap-x-3 gap-y-1 text-[11.5px] text-v2-text-text-faint">
+          <div class="flex flex-wrap items-center gap-x-3 gap-y-1 text-[11px] text-v2-text-text-faint">
             <span>
               {ctx.t("window.legendOutput")}{" "}
               <span class="tabular-nums text-v2-text-text-muted">{formatter().compact(spentTokens().output)}</span>
@@ -1012,7 +1012,7 @@ export default function SessionContextTab(props: { session: MountedSession }) {
           <div class="flex items-center gap-2">
             <div class={sectionLabel}>{ctx.t("model.title")}</div>
             <div class="ms-auto flex items-center gap-2">
-              <span class="rounded-[5px] bg-v2-background-bg-layer-02 px-1.5 text-[11.5px] text-v2-text-text-muted">
+              <span class="rounded-[5px] bg-v2-background-bg-layer-02 px-1.5 text-[11px] text-v2-text-text-muted">
                 {ctx.t(spend()?.estimated ? "model.priceLocal" : "model.priceServer")}
               </span>
               <button
@@ -1026,7 +1026,7 @@ export default function SessionContextTab(props: { session: MountedSession }) {
           </div>
           <div class={`${card} flex items-center gap-2.5 px-3 py-2.5`}>
             <Icon name="status" size="small" class="shrink-0 text-v2-text-text-muted" />
-            <span class="text-[12.5px] font-[530] text-v2-text-text-base">{context()?.modelLabel ?? "—"}</span>
+            <span class="text-[12px] font-[530] text-v2-text-text-base">{context()?.modelLabel ?? "—"}</span>
             <span class="text-v2-border-border-strong">·</span>
             <span class="text-[12px] text-v2-text-text-faint">
               {ctx.t("model.contextLimit", { limit: formatter().compact(context()?.limit) })}
@@ -1043,7 +1043,7 @@ export default function SessionContextTab(props: { session: MountedSession }) {
         <section class="flex flex-col gap-2.5">
           <div class="flex items-center gap-2">
             <div class={sectionLabel}>{ctx.t("calls.title")}</div>
-            <div class="ms-auto flex items-center gap-2 text-[11.5px] text-v2-text-text-faint">
+            <div class="ms-auto flex items-center gap-2 text-[11px] text-v2-text-text-faint">
               <span>
                 {ctx.t("calls.summary", { count: summary().total, rate: summary().success })}
               </span>
@@ -1053,7 +1053,7 @@ export default function SessionContextTab(props: { session: MountedSession }) {
           <div class="flex flex-wrap items-center gap-1.5">
             <button
               type="button"
-              class="rounded-full border px-2 py-px text-[11.5px]"
+              class="rounded-full border px-2 py-px text-[11px]"
               classList={{
                 "border-transparent bg-v2-background-bg-accent text-v2-text-text-contrast": filter[0]() === "all",
                 "border-v2-border-border-muted text-v2-text-text-muted": filter[0]() !== "all",
@@ -1065,7 +1065,7 @@ export default function SessionContextTab(props: { session: MountedSession }) {
             </button>
             <button
               type="button"
-              class="rounded-full border px-2 py-px text-[11.5px]"
+              class="rounded-full border px-2 py-px text-[11px]"
               classList={{
                 "border-transparent bg-v2-background-bg-accent text-v2-text-text-contrast": filter[0]() === "failed",
                 "border-v2-border-border-muted text-v2-text-text-muted": filter[0]() !== "failed",
@@ -1077,7 +1077,7 @@ export default function SessionContextTab(props: { session: MountedSession }) {
             </button>
             <button
               type="button"
-              class="rounded-full border px-2 py-px text-[11.5px]"
+              class="rounded-full border px-2 py-px text-[11px]"
               classList={{
                 "border-transparent bg-v2-background-bg-accent text-v2-text-text-contrast": filter[0]() === "slow",
                 "border-v2-border-border-muted text-v2-text-text-muted": filter[0]() !== "slow",
@@ -1206,19 +1206,19 @@ export default function SessionContextTab(props: { session: MountedSession }) {
                                       when={call.truncated}
                                       fallback={<i class="size-1.5 rounded-full bg-v2-state-fg-success" />}
                                     >
-                                      <span class="rounded bg-v2-state-bg-warning px-1 text-[10.5px] text-v2-state-fg-warning">
+                                      <span class="rounded bg-v2-state-bg-warning px-1 text-[11px] text-v2-state-fg-warning">
                                         {ctx.t("calls.truncated")}
                                       </span>
                                     </Show>
                                   }
                                 >
-                                  <span class="whitespace-nowrap rounded bg-v2-state-bg-warning px-1 text-[10.5px] text-v2-state-fg-warning">
+                                  <span class="whitespace-nowrap rounded bg-v2-state-bg-warning px-1 text-[11px] text-v2-state-fg-warning">
                                     {ctx.t("calls.retry", { count: call.message.retry?.attempt ?? 1 })}
                                   </span>
                                 </Show>
                               }
                             >
-                              <span class="rounded bg-v2-state-bg-danger px-1 text-[10.5px] text-v2-state-fg-danger">
+                              <span class="rounded bg-v2-state-bg-danger px-1 text-[11px] text-v2-state-fg-danger">
                                 {ctx.t("calls.failed")}
                               </span>
                             </Show>
@@ -1227,7 +1227,7 @@ export default function SessionContextTab(props: { session: MountedSession }) {
                       </button>
 
                       <Show when={open()}>
-                        <div class="flex flex-col gap-2.5 border-b border-v2-border-border-muted bg-v2-background-bg-layer-01 px-3 py-2.5 text-[11.5px] text-v2-text-text-muted">
+                        <div class="flex flex-col gap-2.5 border-b border-v2-border-border-muted bg-v2-background-bg-layer-01 px-3 py-2.5 text-[11px] text-v2-text-text-muted">
                           <div class="grid grid-cols-2 gap-x-4 gap-y-2.5">
                             <Field label={ctx.t("calls.ttft")} value={formatter().duration(call.ttft)} />
                             <Field label={ctx.t("calls.reasoning")} value={formatter().number(call.tokens.reasoning)} />
@@ -1274,7 +1274,7 @@ export default function SessionContextTab(props: { session: MountedSession }) {
                             >
                               {ctx.t("calls.locate")}
                             </button>
-                            <span class="text-[10.5px] text-v2-text-text-faint">{ctx.t("calls.rateHint")}</span>
+                            <span class="text-[11px] text-v2-text-text-faint">{ctx.t("calls.rateHint")}</span>
                           </div>
                         </div>
                       </Show>
@@ -1300,7 +1300,7 @@ export default function SessionContextTab(props: { session: MountedSession }) {
             {(rates) => (
               <div class="flex flex-col gap-1.5">
                 <div class="flex items-center gap-2">
-                  <div class="text-[11.5px] font-[530] text-v2-text-text-muted">{ctx.t("calls.trend")}</div>
+                  <div class="text-[11px] font-[530] text-v2-text-text-muted">{ctx.t("calls.trend")}</div>
                   <div class="ms-auto text-[11px] text-v2-text-text-faint">
                     {ctx.t("calls.baseline", { rate: formatter().rate(rates().avg) })}
                   </div>
@@ -1331,7 +1331,7 @@ export default function SessionContextTab(props: { session: MountedSession }) {
             </div>
             <div class="flex items-center gap-2.5 border-b border-v2-border-border-muted px-3 py-2 text-[12px]">
               <span class="w-[72px] shrink-0 text-v2-text-text-faint">{ctx.t("session.directory")}</span>
-              <span class="truncate font-mono text-[11.5px] text-v2-text-text-base">{props.session.directory}</span>
+              <span class="truncate font-mono text-[11px] text-v2-text-text-base">{props.session.directory}</span>
             </div>
             <div class="flex items-center gap-2.5 px-3 py-2 text-[12px]">
               <span class="w-[72px] shrink-0 text-v2-text-text-faint">{ctx.t("session.parent")}</span>
@@ -1354,7 +1354,7 @@ export default function SessionContextTab(props: { session: MountedSession }) {
 
           <Show when={children().length > 0}>
             <div class="flex items-center gap-2">
-              <div class="text-[11.5px] font-[530] text-v2-text-text-muted">{ctx.t("session.children")}</div>
+              <div class="text-[11px] font-[530] text-v2-text-text-muted">{ctx.t("session.children")}</div>
               <div class="ms-auto text-[11px] text-v2-text-text-faint">
                 {ctx.t("session.childrenMeta", {
                   count: children().length,
@@ -1372,7 +1372,7 @@ export default function SessionContextTab(props: { session: MountedSession }) {
                   >
                     <span class="truncate text-v2-text-text-base">{child.title}</span>
                     <span
-                      class="shrink-0 rounded px-1 text-[10.5px]"
+                      class="shrink-0 rounded px-1 text-[11px]"
                       classList={{
                         "text-v2-text-text-muted": !child.running,
                         "text-v2-text-text-accent": child.running,
@@ -1385,7 +1385,7 @@ export default function SessionContextTab(props: { session: MountedSession }) {
                     >
                       {ctx.t(child.running ? "session.running" : "session.done")}
                     </span>
-                    <span class="ms-auto shrink-0 tabular-nums text-[11.5px] text-v2-text-text-faint">
+                    <span class="ms-auto shrink-0 tabular-nums text-[11px] text-v2-text-text-faint">
                       {usd()(child.cost)}
                     </span>
                   </button>
@@ -1400,18 +1400,18 @@ export default function SessionContextTab(props: { session: MountedSession }) {
           <summary class="flex cursor-pointer list-none items-center gap-2 px-3 py-2.5 text-[12px] text-v2-text-text-muted">
             <Icon name="chevron-right" size="small" class="shrink-0 text-v2-text-text-faint" />
             <span>{ctx.t("diag.title")}</span>
-            <span class="text-[11.5px] text-v2-text-text-faint">{ctx.t("diag.subtitle")}</span>
-            <span class="ms-auto shrink-0 rounded bg-v2-state-bg-warning px-1.5 text-[10.5px] text-v2-state-fg-warning">
+            <span class="text-[11px] text-v2-text-text-faint">{ctx.t("diag.subtitle")}</span>
+            <span class="ms-auto shrink-0 rounded bg-v2-state-bg-warning px-1.5 text-[11px] text-v2-state-fg-warning">
               {ctx.t("diag.permission")}
             </span>
           </summary>
           <div class="flex flex-col gap-2 border-t border-v2-border-border-muted px-3 pb-3">
             <div class="flex items-center gap-2 pt-2.5 text-[12px] text-v2-text-text-muted">
               <span>{ctx.t("diag.systemPrompt")}</span>
-              <span class="text-[11.5px] text-v2-text-text-faint">
+              <span class="text-[11px] text-v2-text-text-faint">
                 {ctx.t("diag.chars", { count: formatter().number(systemPrompt()?.length ?? 0) })}
               </span>
-              <span class="rounded bg-v2-state-bg-warning px-1 text-[10.5px] text-v2-state-fg-warning">
+              <span class="rounded bg-v2-state-bg-warning px-1 text-[11px] text-v2-state-fg-warning">
                 {ctx.t("diag.sensitive")}
               </span>
               <span class="ms-auto">
@@ -1421,14 +1421,14 @@ export default function SessionContextTab(props: { session: MountedSession }) {
             <Show when={systemPrompt()}>
               {(prompt) => (
                 <div class="max-h-[240px] overflow-y-auto rounded-md border border-v2-border-border-muted bg-v2-background-bg-base px-2.5 py-2">
-                  <Markdown text={prompt()} class="text-[11.5px]" />
+                  <Markdown text={prompt()} class="text-[11px]" />
                 </div>
               )}
             </Show>
 
             <div class="flex items-center gap-2 pt-1 text-[12px] text-v2-text-text-muted">
               <span>{ctx.t("diag.export")}</span>
-              <span class="text-[11.5px] text-v2-text-text-faint">{ctx.t("diag.redacted")}</span>
+              <span class="text-[11px] text-v2-text-text-faint">{ctx.t("diag.redacted")}</span>
               <Button
                 size="small"
                 variant="ghost"

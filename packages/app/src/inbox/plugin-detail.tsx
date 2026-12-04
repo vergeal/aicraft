@@ -71,7 +71,7 @@ function PluginInboxMessage(props: { record: InboxRecord }) {
       </div>
 
       <div class="flex min-w-0 flex-col gap-1.5">
-        <h2 class="text-[17px] leading-[24px] font-semibold tracking-[-0.1px]">{props.record.title}</h2>
+        <h2 class="text-[16px] leading-[24px] font-semibold tracking-[-0.1px]">{props.record.title}</h2>
         <p class="text-[13px] leading-[var(--line-height-base)] text-v2-text-text-muted">{props.record.summary}</p>
       </div>
 

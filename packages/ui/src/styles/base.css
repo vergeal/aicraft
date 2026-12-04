@@ -418,7 +418,7 @@ input:where([type="button"], [type="reset"], [type="submit"]),
 
   input::placeholder,
   textarea::placeholder {
-    font-size: 15px;
+    font-size: 14px;
   }
 }
 

@@ -17,8 +17,8 @@
   z-index: 100;
   padding: 24px;
   background: rgba(0, 0, 0, 0.42);
-  backdrop-filter: blur(2px);
-  -webkit-backdrop-filter: blur(2px);
+  backdrop-filter: blur(6px);
+  -webkit-backdrop-filter: blur(6px);
 }
 
 [data-component="dialog-v2"]:has(.settings-server-dialog) > [data-slot="dialog-container"] {
@@ -34,10 +34,10 @@
   max-height: calc(100vh - 48px);
   overflow: hidden;
   border: 1px solid rgba(255, 255, 255, 0.12);
-  border-radius: 15px;
-  background: rgba(38, 38, 42, 0.78);
-  backdrop-filter: blur(30px) saturate(1.8);
-  -webkit-backdrop-filter: blur(30px) saturate(1.8);
+  border-radius: var(--radius-popover);
+  background: var(--v2-material-surface-strong);
+  backdrop-filter: var(--v2-material-blur-thick);
+  -webkit-backdrop-filter: var(--v2-material-blur-thick);
   box-shadow: 0 20px 64px rgba(0, 0, 0, 0.42);
 }
 
@@ -110,7 +110,7 @@
   align-items: flex-start;
   padding: 10px 12px;
   border: 0.5px solid rgba(255, 255, 255, 0.07);
-  border-radius: 7px;
+  border-radius: var(--radius-md);
   background: rgba(255, 255, 255, 0.04);
   font-size: 12px;
   line-height: 18px;

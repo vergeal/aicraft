@@ -190,7 +190,7 @@
   &:focus-visible {
     outline: 1px solid var(--v2-text-text-accent);
     outline-offset: 2px;
-    border-radius: 4px;
+    border-radius: var(--radius-xs);
   }
 }
 
@@ -217,25 +217,25 @@
 .answer-scope [data-slot="user-message-attachments"] {
   --prompt-picture-width: 58px;
   --prompt-picture-height: 46px;
-  --prompt-picture-radius: 6px;
+  --prompt-picture-radius: var(--radius-sm);
 }
 
 .answer-scope [data-slot="user-message-attachments"][data-pictures="1"] {
   --prompt-picture-width: 200px;
   --prompt-picture-height: 136px;
-  --prompt-picture-radius: 16px;
+  --prompt-picture-radius: var(--radius-lg);
 }
 
 .answer-scope [data-slot="user-message-attachments"][data-pictures="2"] {
   --prompt-picture-width: 124px;
   --prompt-picture-height: 84px;
-  --prompt-picture-radius: 12px;
+  --prompt-picture-radius: var(--radius-lg);
 }
 
 .answer-scope [data-slot="user-message-attachments"][data-pictures="3"] {
   --prompt-picture-width: 86px;
   --prompt-picture-height: 58px;
-  --prompt-picture-radius: 9px;
+  --prompt-picture-radius: var(--radius-md);
 }
 
 .answer-scope [data-slot="user-message-attachment"] {
@@ -309,7 +309,7 @@
   &:focus-visible {
     outline: 1px solid var(--v2-border-border-focus);
     outline-offset: 2px;
-    border-radius: 4px;
+    border-radius: var(--radius-xs);
   }
 }
 
@@ -411,7 +411,7 @@
      scrolling under the pointer. `hidden` still reports scrollHeight, which is how the overflow is measured. */
   max-height: var(--answer-group-max-height);
   overflow-y: hidden;
-  border-radius: 8px;
+  border-radius: var(--radius-md);
   -webkit-mask-image: linear-gradient(
     to bottom,
     transparent 0,
@@ -495,7 +495,7 @@
   max-height: var(--answer-reasoning-max-height);
   overflow-y: auto;
   scrollbar-width: none;
-  border-radius: 6px;
+  border-radius: var(--radius-sm);
   -webkit-mask-image: linear-gradient(
     to bottom,
     transparent 0,
@@ -557,7 +557,7 @@
   margin-inline: -8px;
   padding: 5px 8px;
   border: 0;
-  border-radius: 6px;
+  border-radius: var(--radius-sm);
   background-color: transparent;
   color: var(--answer-ink);
   text-align: start;

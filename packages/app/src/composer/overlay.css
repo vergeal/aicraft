@@ -5,7 +5,7 @@
 [data-component="popover-content"].composer-overlay-surface,
 [data-component="composer-suggestions"].composer-overlay-surface {
   border: 0;
-  border-radius: 12px;
+  border-radius: var(--radius-lg);
   background: var(--v2-material-surface-strong);
   backdrop-filter: var(--v2-material-blur-thick);
   box-shadow:
@@ -17,7 +17,7 @@
    `-translate-y-full` placement, so the panel can grow out of the input it hangs above without leaving it. */
 [data-component="composer-suggestions"].composer-overlay-surface {
   transform-origin: bottom center;
-  animation: composer-suggestions-in 160ms ease-out;
+  animation: composer-suggestions-in 150ms ease-out;
 }
 
 :root[data-motion="reduce"] [data-component="composer-suggestions"].composer-overlay-surface {

@@ -600,7 +600,7 @@
   [data-slot="tabs-list"]
   > .sticky
   [data-component="icon-button-v2"] {
-  border-radius: var(--radius-lg);
+  border-radius: var(--radius-md);
 }
 
 :root

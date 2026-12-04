@@ -32,7 +32,7 @@
   height: 30px;
   gap: 6px;
   padding-inline: 28px 6px;
-  border-radius: 8px;
+  border-radius: var(--radius-md);
   font-family: var(--font-family-mono);
   font-size: 12px;
 }
@@ -51,7 +51,7 @@
 }
 
 [data-slot="new-session-branch-card"] [data-slot="selection-indicator"] {
-  border-radius: 8px;
+  border-radius: var(--radius-md);
 }
 
 [data-slot="new-session-branch-card"] [data-slot="menu-scroll-viewport"] [role="option"] {

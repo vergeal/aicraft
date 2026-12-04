@@ -179,7 +179,7 @@ export function ReplicaTitlebarActions(props: { placement: "workspace" | "panel"
               data-replica-control
               data-session-only
               aria-label={language.t("replica.context.open")}
-              class="flex h-7 shrink-0 items-center gap-1.5 rounded-full px-2 text-[12px] leading-4 text-[var(--color-text-secondary)] transition-colors hover:bg-[var(--color-selected)] hover:text-[var(--color-text-main)] focus-visible:outline-none focus-visible:[box-shadow:inset_0_0_0_1px_var(--color-border)]"
+              class="flex h-7 shrink-0 items-center gap-1.5 rounded-md px-2 text-[12px] leading-4 text-[var(--color-text-secondary)] transition-colors hover:bg-[var(--color-selected)] hover:text-[var(--color-text-main)] focus-visible:outline-none focus-visible:[box-shadow:inset_0_0_0_1px_var(--color-border)]"
               onClick={openContext}
             >
               <ProgressCircle

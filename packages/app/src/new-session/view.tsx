@@ -88,7 +88,7 @@ export function NewSessionView(props: {
                 height="30"
                 class="size-[30px] shrink-0"
               />
-              <span class="min-w-0 truncate text-[26px] leading-[32px] font-[500] text-[var(--v2-text-text-base)]">
+              <span class="min-w-0 truncate text-[24px] leading-[28px] font-[500] text-[var(--v2-text-text-base)]">
                 {language.t("replica.rail.product")}
               </span>
               <span class="shrink-0 rounded-full bg-[var(--v2-background-bg-layer-02)] px-2 text-[12px] leading-[18px] text-[var(--v2-text-text-muted)] shadow-[inset_0_0_0_0.5px_var(--v2-border-border-base)]">

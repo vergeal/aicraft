@@ -23,7 +23,7 @@
   }
 
   h1 {
-    font-size: 22px;
+    font-size: 20px;
     line-height: 28px;
     font-weight: 500;
     margin-block-end: 8px;
@@ -92,7 +92,7 @@
     display: inline-block;
     margin-block-start: 12px;
     border: 0.5px solid var(--v2-border-border-base);
-    border-radius: 6px;
+    border-radius: var(--radius-sm);
     padding: 8px 16px;
     font-size: 14px;
     line-height: var(--line-height-base);

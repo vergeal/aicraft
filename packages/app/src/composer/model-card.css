@@ -17,7 +17,7 @@
 [data-slot="composer-model-panel"]
   [data-component="text-input-v2"]:has([data-slot="text-input-v2-input"][type="search"]) {
   height: 28px;
-  border-radius: 8px;
+  border-radius: var(--radius-lg);
 }
 
 [data-slot="composer-model-panel"] [data-slot="model-selector-results"] {
@@ -94,7 +94,7 @@
   height: 28px;
   gap: 6px;
   padding: 0;
-  border-radius: 6px;
+  border-radius: var(--radius-sm);
 }
 
 [data-slot="composer-model-panel"] .settings-models-group-chevron {
@@ -137,7 +137,7 @@
   gap: 8px;
   min-height: 28px;
   padding: 4px 8px;
-  border-radius: 8px;
+  border-radius: var(--radius-md);
 }
 
 [data-slot="composer-model-panel"] [data-slot="settings-row-control"] {

@@ -59,7 +59,7 @@
   top: 0;
   bottom: 0;
   width: 4px;
-  border-radius: 9999px;
+  border-radius: var(--radius-pill);
   background-color: var(--v2-border-border-muted);
   backdrop-filter: blur(4px);
   transition: background-color 150ms ease;
@@ -73,7 +73,7 @@
   top: 50%;
   height: 4px;
   transform: translateY(-50%);
-  border-radius: 9999px;
+  border-radius: var(--radius-pill);
   background-color: var(--v2-border-border-muted);
   backdrop-filter: blur(4px);
   transition: background-color 150ms ease;

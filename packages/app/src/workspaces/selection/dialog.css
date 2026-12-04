@@ -84,7 +84,7 @@
   flex-direction: column;
   padding: 4px;
   border: 0.5px solid var(--v2-border-border-base);
-  border-radius: 8px;
+  border-radius: var(--radius-md);
   background: var(--v2-background-bg-layer-02);
   box-shadow: var(--v2-elevation-overlay);
 }
@@ -92,7 +92,7 @@
 .directory-picker-suggestions button {
   overflow: hidden;
   padding: 6px 8px;
-  border-radius: 4px;
+  border-radius: var(--radius-xs);
   color: var(--v2-text-text-muted);
   font-size: 14px;
   line-height: var(--line-height-compact);
@@ -107,7 +107,7 @@
 }
 
 .directory-picker-suggestions [data-slot="selection-indicator"] {
-  border-radius: 4px;
+  border-radius: var(--radius-xs);
 }
 
 .directory-picker-browser {
@@ -120,7 +120,7 @@
   overflow: hidden;
   padding: 6px;
   border: 0.5px solid var(--v2-border-border-base);
-  border-radius: 8px;
+  border-radius: var(--radius-md);
   background: var(--v2-background-bg-base);
 }
 
@@ -142,7 +142,7 @@
   --trees-font-family-override: var(--font-family-sans);
   --trees-font-size-override: 13px;
   --trees-item-height: 24px;
-  --trees-border-radius-override: 4px;
+  --trees-border-radius-override: var(--radius-xs);
   --trees-padding-inline-override: 0px;
   --trees-item-margin-x-override: 0px;
   --trees-item-padding-x-override: 8px;

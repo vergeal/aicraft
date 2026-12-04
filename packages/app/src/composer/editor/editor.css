@@ -82,7 +82,7 @@
 [data-slot="composer-attachment-frame"] {
   --composer-attachment-width: 58px;
   --composer-attachment-height: 46px;
-  --composer-attachment-radius: 6px;
+  --composer-attachment-radius: var(--radius-sm);
   --composer-attachment-icon: 16px;
   --composer-attachment-label-size: 11px;
   --composer-attachment-label-line: var(--line-height-tight);
@@ -125,7 +125,7 @@
 [data-slot="composer-attachment-frame"][data-frame="triple"] {
   --composer-attachment-width: 86px;
   --composer-attachment-height: 58px;
-  --composer-attachment-radius: 9px;
+  --composer-attachment-radius: var(--radius-md);
   --composer-attachment-icon: 20px;
   --composer-attachment-label-size: 12px;
   --composer-attachment-label-line: 16px;
@@ -134,7 +134,7 @@
 [data-slot="composer-attachment-frame"][data-frame="pair"] {
   --composer-attachment-width: 124px;
   --composer-attachment-height: 84px;
-  --composer-attachment-radius: 12px;
+  --composer-attachment-radius: var(--radius-lg);
   --composer-attachment-icon: 24px;
   --composer-attachment-label-size: 12px;
   --composer-attachment-label-line: 16px;
@@ -144,7 +144,7 @@
 [data-slot="composer-attachment-frame"][data-frame="single"] {
   --composer-attachment-width: 200px;
   --composer-attachment-height: 136px;
-  --composer-attachment-radius: 16px;
+  --composer-attachment-radius: var(--radius-lg);
   --composer-attachment-icon: 32px;
   --composer-attachment-label-size: 13px;
   --composer-attachment-label-line: var(--line-height-compact);
@@ -271,7 +271,7 @@
    `[data-ui="composer"]` (see shell/replica/replica.css). The form itself stays edgeless. */
 [data-component="composer"] {
   border: 0;
-  border-radius: 14px;
+  border-radius: var(--radius-lg);
   background: var(--v2-background-bg-layer-01);
 }
 
@@ -286,14 +286,14 @@
   [data-slot="composer-actions"]
   :is([data-action="composer-model"], [data-action="composer-exit-shell"]) {
   height: 28px;
-  border-radius: 9999px;
+  border-radius: var(--radius-md);
   border: 0;
   background-color: transparent;
   font-size: 13px;
   line-height: var(--line-height-compact);
   transition:
     background-color 120ms ease,
-    transform 90ms cubic-bezier(0.22, 1, 0.36, 1);
+    transform 85ms cubic-bezier(0.22, 1, 0.36, 1);
 }
 
 /* Presses keep their fill change; the old scale made every click flash by shrinking the control. */
@@ -406,7 +406,7 @@
   width: 28px;
   height: 28px;
   padding: 6px;
-  border-radius: 9999px;
+  border-radius: var(--radius-pill);
 }
 
 /* Empty draft: the key keeps a visible quiet disc instead of fading to 0.4, so the composer still reads as
@@ -437,7 +437,7 @@
   opacity: 0;
   transform: scale(0.62);
   transition:
-    opacity 130ms cubic-bezier(0.2, 0, 0, 1),
+    opacity 120ms cubic-bezier(0.2, 0, 0, 1),
     transform 240ms cubic-bezier(0.2, 0, 0, 1);
 }
 

@@ -34,7 +34,7 @@ function Cell(props: { bad?: boolean; dim?: boolean; inline?: boolean; label: st
         <div
           dir="ltr"
           classList={{
-            "text-[10px] leading-none font-black uppercase tracking-[0.04em] opacity-70": true,
+            "text-[11px] leading-none font-black uppercase tracking-[0.04em] opacity-70": true,
           }}
         >
           {props.label}
@@ -90,7 +90,7 @@ function ToggleCell(props: {
           "flex-col items-center": !props.inline,
         }}
       >
-        <span dir="ltr" class="text-[10px] leading-none font-black tracking-[0.04em] opacity-70">
+        <span dir="ltr" class="text-[11px] leading-none font-black tracking-[0.04em] opacity-70">
           {props.label}
         </span>
         <span dir="ltr" class="text-[12px] leading-none font-bold">
@@ -270,7 +270,7 @@ export default function DebugBar(props: {
                 >
                   <span
                     dir="ltr"
-                    class="-translate-y-px text-[10px] leading-none font-black tracking-[0.04em] opacity-70"
+                    class="-translate-y-px text-[11px] leading-none font-black tracking-[0.04em] opacity-70"
                   >
                     {ctx.t("components.label")}
                   </span>

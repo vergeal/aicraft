@@ -171,7 +171,7 @@ export const ModelList: Component<{
               data-option-key={modelKey(item)}
               data-active={store.active === modelKey(item) ? "" : undefined}
               aria-pressed={controller.current() === modelKey(item)}
-              class="-mx-4 w-[calc(100%+32px)] rounded-lg px-4 text-start focus-visible:outline-none"
+              class="-mx-4 w-[calc(100%+32px)] rounded-md px-4 text-start focus-visible:outline-none"
               onMouseEnter={() => setStore("active", modelKey(item))}
               onMouseLeave={() => setStore("active", "")}
               onClick={() => controller.select(item)}

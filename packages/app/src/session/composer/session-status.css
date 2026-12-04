@@ -90,7 +90,7 @@
   block-size: 8px;
   margin-block: 8px 4px;
   overflow: hidden;
-  border-radius: 999px;
+  border-radius: var(--radius-pill);
 }
 
 [data-slot="session-status-budget-track"] [data-part] {
@@ -119,7 +119,7 @@
   inline-size: 7px;
   block-size: 7px;
   flex-shrink: 0;
-  border-radius: 999px;
+  border-radius: var(--radius-pill);
 }
 
 [data-slot="session-status-budget-percent"] {

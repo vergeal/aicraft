@@ -2120,7 +2120,7 @@ function RetryRow(props: { attempt: number; text: string }) {
         >
           <div class="flex flex-col gap-2">
             <span class="text-[13px] leading-[20px]">{i18n.t("ui.answer.retry.errorDetails")}</span>
-            <pre class="max-h-[50vh] overflow-auto whitespace-pre-wrap break-words font-mono text-[11px] leading-[19px] [overflow-wrap:anywhere]">
+            <pre class="max-h-[50vh] overflow-auto whitespace-pre-wrap break-words font-mono text-[11px] leading-[20px] [overflow-wrap:anywhere]">
               {props.text}
             </pre>
             <form method="dialog" class="flex items-center justify-end gap-3">
@@ -2264,12 +2264,12 @@ function WakeNoticeRow(props: {
             {(command) => (
               <>
                 <section class="flex flex-col gap-1">
-                  <span class="font-mono text-[11px] leading-[19px]" style={{ color: "var(--answer-ink-tertiary)" }}>
+                  <span class="font-mono text-[11px] leading-[20px]" style={{ color: "var(--answer-ink-tertiary)" }}>
                     {i18n.t("ui.answer.io.input")}
                   </span>
                   <pre
                     data-slot="answer-wake-command"
-                    class="whitespace-pre-wrap break-words font-mono text-[11px] leading-[19px] [overflow-wrap:anywhere]"
+                    class="whitespace-pre-wrap break-words font-mono text-[11px] leading-[20px] [overflow-wrap:anywhere]"
                     style={{ color: "var(--answer-ink-secondary)" }}
                   >
                     {command()}
@@ -2280,12 +2280,12 @@ function WakeNoticeRow(props: {
             )}
           </Show>
           <section class="flex flex-col gap-1">
-            <span class="font-mono text-[11px] leading-[19px]" style={{ color: "var(--answer-ink-tertiary)" }}>
+            <span class="font-mono text-[11px] leading-[20px]" style={{ color: "var(--answer-ink-tertiary)" }}>
               {i18n.t("ui.answer.io.output")}
             </span>
             <pre
               data-slot="answer-wake-output"
-              class="max-h-[50vh] overflow-auto whitespace-pre-wrap break-words font-mono text-[11px] leading-[19px] [overflow-wrap:anywhere]"
+              class="max-h-[50vh] overflow-auto whitespace-pre-wrap break-words font-mono text-[11px] leading-[20px] [overflow-wrap:anywhere]"
               style={{ color: props.wake.outcome === "error" ? "var(--v2-state-fg-danger)" : "var(--answer-ink-secondary)" }}
             >
               {props.wake.output}
@@ -2746,7 +2746,7 @@ function ToolRow(props: {
               <div data-slot="answer-diff-file" class="flex min-w-0 flex-col">
                 <Show when={diffs().length > 1}>
                   <span
-                    class="truncate px-3 pt-[6px] font-mono text-[11px] leading-[19px]"
+                    class="truncate px-3 pt-[6px] font-mono text-[11px] leading-[20px]"
                     style={{ color: "var(--answer-ink-tertiary)" }}
                   >
                     {entry.file}
@@ -2773,13 +2773,13 @@ function ToolRow(props: {
         >
           <section class="flex flex-col gap-1">
             <span
-              class="font-mono text-[11px] leading-[19px]"
+              class="font-mono text-[11px] leading-[20px]"
               style={{ color: "var(--answer-ink-tertiary)" }}
             >
               {i18n.t("ui.answer.io.input")}
             </span>
             <pre
-              class="whitespace-pre-wrap break-words font-mono text-[11px] leading-[19px] [overflow-wrap:anywhere]"
+              class="whitespace-pre-wrap break-words font-mono text-[11px] leading-[20px] [overflow-wrap:anywhere]"
               style={{ color: "var(--answer-ink-secondary)" }}
             >
               {input()}
@@ -2789,7 +2789,7 @@ function ToolRow(props: {
           <section data-slot="answer-io-output" class="flex flex-col gap-1" data-error={failed() ? "" : undefined}>
             <div data-slot="answer-io-output-head" class="flex min-w-0 items-center justify-between gap-2">
               <span
-                class="font-mono text-[11px] leading-[19px]"
+                class="font-mono text-[11px] leading-[20px]"
                 style={{ color: "var(--answer-ink-tertiary)" }}
               >
                 {i18n.t("ui.answer.io.output")}
@@ -2797,7 +2797,7 @@ function ToolRow(props: {
               <button
                 type="button"
                 data-slot="answer-copy"
-                class="shrink-0 text-[11px] leading-[19px] hover:opacity-80 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-v2-border-border-focus"
+                class="shrink-0 text-[11px] leading-[20px] hover:opacity-80 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-v2-border-border-focus"
                 style={{ color: "var(--answer-ink-secondary)" }}
                 onClick={() => void copy(output())}
               >
@@ -2806,7 +2806,7 @@ function ToolRow(props: {
             </div>
             <pre
               data-slot="answer-io-output-text"
-              class="whitespace-pre-wrap break-words font-mono text-[11px] leading-[19px] [overflow-wrap:anywhere]"
+              class="whitespace-pre-wrap break-words font-mono text-[11px] leading-[20px] [overflow-wrap:anywhere]"
               style={{ color: failed() ? "var(--v2-state-fg-danger)" : "var(--answer-ink-secondary)" }}
             >
               {output()}
@@ -2836,7 +2836,7 @@ function ToolRow(props: {
           >
             <div class="flex flex-col gap-2">
               <span class="text-[13px] leading-[20px]">{i18n.t(TOOL_ACTIONS[actionKey(props.tool.name)])}</span>
-              <pre class="max-h-[50vh] overflow-auto whitespace-pre-wrap break-words font-mono text-[11px] leading-[19px] [overflow-wrap:anywhere]">
+              <pre class="max-h-[50vh] overflow-auto whitespace-pre-wrap break-words font-mono text-[11px] leading-[20px] [overflow-wrap:anywhere]">
                 {input()}
                 {"\n\n"}
                 {output()}
@@ -2886,7 +2886,7 @@ function ToolImage(props: { image: ReturnType<typeof toolImages>[number]; fallba
         fallback={
           <div
             data-slot="answer-tool-image-state"
-            class="flex h-[180px] w-[320px] items-center justify-center text-[11px] leading-[19px]"
+            class="flex h-[180px] w-[320px] items-center justify-center text-[11px] leading-[20px]"
             style={{ color: "var(--answer-ink-tertiary)" }}
           >
             {image.broken()

@@ -51,13 +51,15 @@
   --container-6xl: 72rem;
   --container-7xl: 80rem;
 
-  --radius-xs: 0.125rem;
-  --radius-sm: 0.25rem;
-  --radius-md: 0.375rem;
-  --radius-lg: 0.5rem;
-  --radius-xl: 0.625rem;
-  /* Popovers and menus use the 12px panel step from docs/standard/design/05-radius-elevation. */
+  --radius-xs: 4px;
+  --radius-sm: 6px;
+  --radius-md: 8px;
+  --radius-lg: 12px;
+  /* Tailwind's `rounded-xl` stays available, but it resolves to the same 12px panel step as `lg`. */
+  --radius-xl: 12px;
+  --radius-2xl: 24px;
   --radius-popover: 12px;
+  --radius-pill: 999px;
 
   --shadow-xs:
     0 1px 2px -0.5px light-dark(hsl(0 0% 0% / 0.04), hsl(0 0% 0% / 0.06)),

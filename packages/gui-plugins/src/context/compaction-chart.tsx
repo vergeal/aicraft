@@ -90,7 +90,7 @@ export function CompactionChart(props: {
     <Show when={geometry()}>
       {(g) => (
         <div ref={plot} class="flex flex-col gap-1.5 pt-1">
-          <div class="flex items-baseline gap-2 text-[11.5px] text-v2-text-text-faint">
+          <div class="flex items-baseline gap-2 text-[11px] text-v2-text-text-faint">
             <span>{ctx.t("window.history")}</span>
             <span class="text-v2-text-text-muted">
               {ctx.t("window.sinceCompaction", { count: String(props.turns) })}
@@ -156,7 +156,7 @@ export function CompactionChart(props: {
                   style={{ "pointer-events": "none" }}
                 >
                   <div class="flex h-full items-center justify-center">
-                    <span class="rounded-[5px] bg-v2-background-bg-layer-03 px-1.5 py-0.5 text-[10.5px] whitespace-nowrap text-v2-text-text-base shadow-[var(--v2-elevation-floating)]">
+                    <span class="rounded-[5px] bg-v2-background-bg-layer-03 px-1.5 py-0.5 text-[11px] whitespace-nowrap text-v2-text-text-base shadow-[var(--v2-elevation-floating)]">
                       {ctx.t("window.compactionRule", { count: String(mark().turns) })}
                     </span>
                   </div>

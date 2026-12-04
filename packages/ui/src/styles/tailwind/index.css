@@ -81,11 +81,14 @@
   --tracking-tight: var(--letter-spacing-tight);
   --tracking-tightest: var(--letter-spacing-tightest);
 
-  --radius-xs: 0.125rem;
-  --radius-sm: 0.25rem;
-  --radius-md: 0.375rem;
-  --radius-lg: 0.5rem;
-  --radius-xl: 0.625rem;
+  --radius-xs: 4px;
+  --radius-sm: 6px;
+  --radius-md: 8px;
+  --radius-lg: 12px;
+  /* Kept for `rounded-xl` callers; resolves to the same 12px panel step as `lg`. */
+  --radius-xl: 12px;
+  --radius-2xl: 24px;
+  --radius-pill: 999px;
 
   --shadow-xs: var(--shadow-xs);
   --shadow-md: var(--shadow-md);

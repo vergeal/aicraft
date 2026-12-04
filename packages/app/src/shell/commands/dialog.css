@@ -148,8 +148,8 @@
 [data-component="dialog-v2"]:has(.command-palette-compact) {
   /* One scale for the palette: row and the icon controls inside a row. Width, radius, material and elevation come
      from the shared `normal` size. */
-  --command-palette-radius-row: 8px;
-  --command-palette-radius-control: 8px;
+  --command-palette-radius-row: var(--radius-md);
+  --command-palette-radius-control: var(--radius-md);
   --command-palette-row-height: 36px;
   --command-palette-row-inset: 8px;
   --command-palette-panel-max-height: 520px;
@@ -182,7 +182,7 @@
     [data-component="text-input-v2"] {
       height: 36px;
       padding-inline-end: 8px;
-      border-radius: var(--command-palette-radius-control);
+      border-radius: var(--radius-lg);
       background: color-mix(in srgb, var(--v2-background-bg-layer-02) 55%, transparent);
     }
 
@@ -299,7 +299,7 @@
   }
 
   [data-component="keybind-v2"] [data-slot="keybind-v2-key"] {
-    border-radius: 4px;
+    border-radius: var(--radius-xs);
     background: var(--v2-background-bg-layer-02);
   }
 

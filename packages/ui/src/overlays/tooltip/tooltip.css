@@ -27,7 +27,7 @@
     0 4px 12px var(--v2-alpha-dark-20),
     0 0 0 0.5px var(--v2-alpha-light-16);
   /* A rounded bubble, not a capsule: long hints wrap inside a card corner instead of stretching into a pill. */
-  border-radius: var(--radius-lg);
+  border-radius: var(--radius-popover);
 
   font-style: normal;
   font-weight: 500;
@@ -45,7 +45,7 @@
   transform-origin: var(--kb-tooltip-content-transform-origin);
 
   &[data-closed] {
-    animation: tooltipV2Out 80ms ease-in forwards;
+    animation: tooltipV2Out 85ms ease-in forwards;
   }
 }
 
@@ -55,7 +55,7 @@
   padding: 8px 16px;
   border: none;
   /* 18px read as a pill on a single line; a card corner keeps the same bubble when a long path wraps. */
-  border-radius: var(--radius-lg);
+  border-radius: var(--radius-popover);
   background: color-mix(in srgb, var(--v2-grey-1200) 84%, transparent);
   backdrop-filter: var(--v2-material-blur-regular);
   color: var(--v2-grey-50);

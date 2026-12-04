@@ -5,7 +5,7 @@
   top: 0;
   left: 0;
   pointer-events: none;
-  border-radius: var(--radius-lg);
+  border-radius: var(--radius-md);
   background: var(--v2-overlay-simple-overlay-hover);
   opacity: 0;
 }
@@ -19,9 +19,9 @@
 /*
 [data-slot="selection-indicator"][data-animated] {
   transition:
-    transform 160ms ease-out,
-    width 160ms ease-out,
-    height 160ms ease-out;
+    transform 150ms ease-out,
+    width 150ms ease-out,
+    height 150ms ease-out;
 }
 
 :root[data-motion="reduce"] [data-slot="selection-indicator"] {

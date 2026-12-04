@@ -89,14 +89,14 @@
 
   [data-slot="collapsible-content"] {
     overflow: hidden;
-    /* animation: slideUp 250ms ease-out; */
+    /* animation: slideUp 240ms ease-out; */
 
     &[data-expanded] {
       overflow: visible;
     }
 
     /* &[data-expanded] { */
-    /*   animation: slideDown 250ms ease-out; */
+    /*   animation: slideDown 240ms ease-out; */
     /* } */
   }
 

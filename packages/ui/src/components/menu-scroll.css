@@ -42,7 +42,7 @@
     &::after {
       position: absolute;
       inset: 0 2px;
-      border-radius: 9999px;
+      border-radius: var(--radius-pill);
       background: var(--v2-border-border-muted);
       content: "";
     }

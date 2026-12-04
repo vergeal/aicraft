@@ -29,7 +29,7 @@
   --composer-max-width: 650px;
   --composer-height: 88px;
   --composer-bottom-gap: 14px;
-  --composer-radius: 19px;
+  --composer-radius: var(--radius-lg);
 
   --font-family-ui: -apple-system, BlinkMacSystemFont, "PingFang SC", "Hiragino Sans GB", sans-serif;
   --font-size-workspace-title: 19px;
@@ -85,14 +85,13 @@
      disagree. Every other page keeps the bar's flat canvas tone; the light there belongs to the page, not the chrome. */
   --replica-light-field-empty: radial-gradient(ellipse 86% 66% at 60% -6%, var(--replica-light-top), transparent 70%);
 
-  --radius-row: 8px;
-  --radius-control: 10px;
-  --radius-card: 12px;
-  --radius-popover: 12px;
-  --radius-message: 17px;
-  --radius-composer: 20px;
-  --radius-composer-single-line: 26px;
-  --radius-dialog: 18px;
+  --radius-row: var(--radius-md);
+  --radius-control: var(--radius-md);
+  --radius-card: var(--radius-lg);
+  --radius-message: var(--radius-lg);
+  --radius-composer: var(--radius-2xl);
+  --radius-composer-single-line: var(--radius-2xl);
+  --radius-dialog: var(--radius-popover);
 
   /* The draft scrolls inside the card once it outgrows this height. A single line already fills a short card, so
      the composer keeps this with the radius steps rather than with the fixed heights above. */
@@ -310,10 +309,10 @@ html[data-replica-window="translucent"][data-color-scheme="dark"] [data-slot="re
      is here for the same reason: the column below fades its whole surface out, so a segment that kept its solid fill
      read as the bar still closing for a few frames after the column had gone. */
   transition:
-    flex-basis 220ms cubic-bezier(0.2, 0, 0, 1),
-    padding-inline-start 220ms cubic-bezier(0.2, 0, 0, 1),
-    padding-inline-end 220ms cubic-bezier(0.2, 0, 0, 1),
-    opacity 220ms cubic-bezier(0.2, 0, 0, 1);
+    flex-basis 200ms cubic-bezier(0.2, 0, 0, 1),
+    padding-inline-start 200ms cubic-bezier(0.2, 0, 0, 1),
+    padding-inline-end 200ms cubic-bezier(0.2, 0, 0, 1),
+    opacity 200ms cubic-bezier(0.2, 0, 0, 1);
 }
 
 /* The column's hairline continues through its head, so the seam runs the whole window and the three columns read as
@@ -356,7 +355,7 @@ html[data-replica-window="translucent"][data-color-scheme="dark"] [data-slot="re
   box-shadow: none;
   /* macOS gives the floating traffic lights their room here while the column is gone. Without a transition that 72px
      landed in one frame and the title jumped sideways ahead of the column that was still closing. */
-  transition: padding-inline-start 220ms cubic-bezier(0.2, 0, 0, 1);
+  transition: padding-inline-start 200ms cubic-bezier(0.2, 0, 0, 1);
 }
 
 /* The collapsed way back into the column, measured as a track rather than inserted: 0fr → 1fr keeps the title's
@@ -365,7 +364,7 @@ html[data-replica-window="translucent"][data-color-scheme="dark"] [data-slot="re
   display: grid;
   flex: 0 0 auto;
   grid-template-columns: minmax(0, 0fr);
-  transition: grid-template-columns 220ms cubic-bezier(0.2, 0, 0, 1);
+  transition: grid-template-columns 200ms cubic-bezier(0.2, 0, 0, 1);
 }
 
 [data-slot="replica-titlebar-collapsed-slot"][data-shown] {
@@ -534,8 +533,8 @@ html[data-color-scheme="dark"] [data-slot="replica-sidebar"] {
   min-width: 0;
   min-height: 0;
   transition:
-    flex-basis 220ms cubic-bezier(0.2, 0, 0, 1),
-    opacity 220ms cubic-bezier(0.2, 0, 0, 1);
+    flex-basis 200ms cubic-bezier(0.2, 0, 0, 1),
+    opacity 200ms cubic-bezier(0.2, 0, 0, 1);
 }
 
 /* The dividing hairline is painted as an overlay rather than a border or an inset shadow: children paint their own
@@ -624,7 +623,7 @@ html[data-color-scheme="dark"] [data-slot="replica-sidebar"] {
   inset-block: 8px;
   inset-inline-start: 0;
   width: 2px;
-  border-radius: 9999px;
+  border-radius: var(--radius-pill);
   background: var(--color-text-primary);
   pointer-events: none;
 }
@@ -874,7 +873,7 @@ html[data-os="macos"] [data-slot="replica-titlebar-side"][data-collapsed] + [dat
   flex: none;
   align-items: center;
   justify-content: center;
-  border-radius: 10px;
+  border-radius: var(--radius-md);
   background: var(--v2-background-bg-layer-02);
   color: var(--v2-icon-icon-muted);
 }
@@ -990,8 +989,8 @@ html[data-os="macos"] [data-slot="replica-titlebar-side"][data-collapsed] + [dat
 /* The empty state's composer is the reference's 24px card; the docked composer in a conversation keeps 20px, so the
    two surfaces are tuned apart instead of sharing one radius. */
 [data-replica] [data-component="new-session"] {
-  --radius-composer: 20px;
-  --radius-composer-single-line: 24px;
+  --radius-composer: var(--radius-2xl);
+  --radius-composer-single-line: var(--radius-2xl);
 }
 
 /* The prompt card overhangs the content column by 16px a side, so its inner text still sits on the column's left
@@ -1053,7 +1052,7 @@ html[data-os="macos"] [data-slot="replica-titlebar-side"][data-collapsed] + [dat
   border: 0;
   border-radius: var(--radius-composer);
   box-shadow: var(--shadow-composer);
-  transition: border-radius 160ms ease;
+  transition: border-radius 150ms ease;
 }
 
 @media (prefers-reduced-motion: reduce) {
@@ -1195,7 +1194,7 @@ html:not([data-os="windows"]) [data-replica] [data-slot="replica-shell"]:has(#re
   border-color: transparent;
   /* The reference harness fills a selected tab with its markdown-tag step (#f1f3f5 / #2c2c2e) on an 8px corner,
      not a full capsule: the strip reads as tabs, not as pills. */
-  border-radius: 8px;
+  border-radius: var(--radius-md);
   background-color: var(--v2-background-bg-layer-02);
 }
 
@@ -1443,7 +1442,7 @@ html[data-replica-window="translucent"][data-os="windows"] [data-replica] {
 
 /* Windows draws its three caption buttons over the window's trailing edge, so the workspace bar keeps their width
    clear: the context, panel and FPS controls end flush against the native controls' hit area rather than under them.
-   The buttons are 46px each at 1x. Kept fixed rather than dropped while the side panel is open: the panel's 220ms
+   The buttons are 46px each at 1x. Kept fixed rather than dropped while the side panel is open: the panel's 200ms
    close animates its titlebar segment's width, and following that width made the actions trail the widening bar out
    to the caption buttons and snap back when the animation ended. */
 html[data-replica-window="translucent"][data-os="windows"] [data-slot="replica-titlebar-main"] {

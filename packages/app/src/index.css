@@ -257,7 +257,7 @@
     margin: 1px;
     width: 12px;
     height: 12px;
-    border-radius: 9999px;
+    border-radius: var(--radius-pill);
     border: 2px solid color-mix(in srgb, var(--v2-icon-icon-accent) 30%, transparent);
     border-top-color: var(--v2-icon-icon-accent);
     animation: titlebar-update-loader-spin 0.67s linear infinite;
@@ -399,7 +399,7 @@
    `[data-appearance="standard"]` row radius, so it outranks the component-layer rules under `.desktop-app-menu`
    above. Match that specificity plus the appearance attribute so a dropdown row keeps the same 8px row radius as
    the rest of the menu system. The portal sits outside `[data-replica]`, so the step is read from the shared
-   `--radius-lg` token rather than a replica-local one. */
+   `--radius-md` token rather than a replica-local one. */
 [data-component="menu-v2-content"][data-appearance].desktop-app-menu [data-component="menu-v2-item"] {
-  border-radius: var(--radius-lg);
+  border-radius: var(--radius-md);
 }

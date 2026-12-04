@@ -82,7 +82,7 @@
   padding: 14px;
   overflow: hidden;
   border: 0.5px solid var(--v2-border-border-muted);
-  border-radius: 12px;
+  border-radius: var(--radius-lg);
   text-align: start;
   background:
     linear-gradient(160deg, color-mix(in oklab, var(--knowledge-tone) 14%, transparent), transparent 60%),
@@ -100,7 +100,7 @@
   justify-content: center;
   width: 26px;
   height: 26px;
-  border-radius: 7px;
+  border-radius: var(--radius-md);
   color: var(--knowledge-tone);
   background: color-mix(in oklab, var(--knowledge-tone) 18%, transparent);
 }
@@ -113,7 +113,7 @@
   min-height: 128px;
   padding: 14px;
   border: 1px dashed var(--v2-border-border-muted);
-  border-radius: 12px;
+  border-radius: var(--radius-lg);
   color: var(--v2-text-text-faint);
 }
 
@@ -143,7 +143,7 @@
   align-items: center;
   gap: 6px;
   padding-inline-start: 6px;
-  border-radius: 6px;
+  border-radius: var(--radius-sm);
   color: var(--v2-text-text-muted);
 }
 
@@ -196,7 +196,7 @@
   gap: 12px;
   padding: 8px 12px;
   border: 0.5px solid var(--v2-state-fg-danger);
-  border-radius: 9px;
+  border-radius: var(--radius-md);
   color: var(--v2-state-fg-danger);
   font-size: 12px;
   line-height: var(--line-height-compact);
@@ -215,7 +215,7 @@
   align-items: center;
   gap: 6px;
   padding-inline: 8px;
-  border-radius: 9999px;
+  border-radius: var(--radius-md);
   color: var(--v2-text-text-muted);
   font-size: 13px;
   line-height: var(--line-height-compact);
@@ -243,7 +243,7 @@
   flex-shrink: 0;
   align-items: center;
   justify-content: center;
-  border-radius: 9999px;
+  border-radius: var(--radius-md);
   color: var(--v2-text-text-muted);
 }
 
@@ -254,7 +254,7 @@
 
 .knowledge-chip {
   flex-shrink: 0;
-  border-radius: 4px;
+  border-radius: var(--radius-xs);
   padding-inline: 4px;
   background: var(--v2-background-bg-layer-03);
   color: var(--v2-text-text-faint);
@@ -264,11 +264,11 @@
 
 .knowledge-ext-badge {
   flex-shrink: 0;
-  border-radius: 4px;
+  border-radius: var(--radius-xs);
   padding-inline: 4px;
   background: var(--v2-background-bg-layer-03);
   color: var(--v2-text-text-faint);
-  font-size: 10px;
+  font-size: 11px;
   line-height: 14px;
 }
 
@@ -276,7 +276,7 @@
 .knowledge-flag {
   flex-shrink: 0;
   border: 0;
-  border-radius: 4px;
+  border-radius: var(--radius-xs);
   padding-inline: 6px;
   padding-block: 2px;
   background: transparent;
@@ -313,7 +313,7 @@
   gap: 10px;
   padding: 16px;
   border: 0.5px solid var(--v2-border-border-muted);
-  border-radius: 12px;
+  border-radius: var(--radius-lg);
   background: var(--v2-background-bg-layer-01);
 }
 
@@ -321,7 +321,7 @@
   position: relative;
   height: 4px;
   overflow: hidden;
-  border-radius: 9999px;
+  border-radius: var(--radius-pill);
   background: var(--v2-background-bg-layer-03);
 }
 
@@ -329,7 +329,7 @@
   height: 100%;
   border-radius: inherit;
   background: var(--v2-icon-icon-base, currentColor);
-  transition: width 160ms ease-out;
+  transition: width 150ms ease-out;
 }
 
 /* While a folder is still being walked the total is unknown, so the bar sweeps instead. */
@@ -352,7 +352,7 @@
 /* A skipped-file chip becomes a button only when the library kept the matching detail list. */
 .knowledge-chip-button {
   border: 0;
-  border-radius: 9999px;
+  border-radius: var(--radius-pill);
   cursor: pointer;
 }
 

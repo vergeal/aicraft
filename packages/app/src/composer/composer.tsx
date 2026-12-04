@@ -229,7 +229,7 @@ function ComposerModelControl(props: {
                           <button
                             type="button"
                             data-slot="composer-model-row"
-                            class="flex h-7 w-full items-center gap-2 rounded-full px-1.5 text-[13px] leading-5 transition-colors hover:bg-v2-overlay-simple-overlay-hover focus-visible:outline-none"
+                            class="flex h-7 w-full items-center gap-2 rounded-md px-1.5 text-[13px] leading-5 transition-colors hover:bg-v2-overlay-simple-overlay-hover focus-visible:outline-none"
                             onClick={() => setStore("page", "models")}
                           >
                             {/* Mirrors the chevron's width so the label centers in the button itself, not in the space left of

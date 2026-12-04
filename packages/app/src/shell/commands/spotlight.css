@@ -2,9 +2,9 @@
 [data-component="dialog-v2"]:has(.spotlight) {
   --spotlight-width: min(calc(100vw - 48px), 680px);
   --spotlight-max-height: min(calc(100vh - 128px), 560px);
-  --spotlight-radius: 12px;
+  --spotlight-radius: var(--radius-popover);
   --spotlight-row-height: 44px;
-  --spotlight-row-radius: 10px;
+  --spotlight-row-radius: var(--radius-md);
 
   align-items: flex-start;
 }

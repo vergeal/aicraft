@@ -344,7 +344,7 @@
   height: 28px;
   min-width: 36px;
   min-height: 28px;
-  border-radius: 9999px;
+  border-radius: var(--radius-md);
   color: var(--v2-icon-icon-base);
 }
 
@@ -553,7 +553,7 @@
   flex: none;
   font-size: 14px;
   font-weight: 500;
-  line-height: 15px;
+  line-height: 16px;
   letter-spacing: -0.04px;
   color: var(--v2-text-text-base);
 }

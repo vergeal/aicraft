@@ -365,7 +365,7 @@ function FeaturePage(props: {
           </button>
         )}
       </Show>
-      <h3 classList={{ "px-4 text-[17px] font-semibold leading-5": true, "pt-3": !props.back }}>
+      <h3 classList={{ "px-4 text-[16px] font-semibold leading-5": true, "pt-3": !props.back }}>
         {props.feature.name}
       </h3>
       <Show when={props.feature.description}>

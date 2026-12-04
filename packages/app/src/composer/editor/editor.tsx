@@ -1666,7 +1666,7 @@ function ComposerEditorPopover(props: {
                     type="button"
                     data-suggestion-id={item.id}
                     data-active={props.activeID === item.id ? "" : undefined}
-                    class="flex h-[30px] w-full shrink-0 items-center gap-2 rounded-lg px-2 text-start text-[13px] leading-5"
+                    class="flex h-[30px] w-full shrink-0 items-center gap-2 rounded-md px-2 text-start text-[13px] leading-5"
                     onPointerMove={(event) => {
                       if (event.movementX || event.movementY) props.onActiveChange(item)
                     }}
@@ -1872,7 +1872,7 @@ function ComposerEditorTouchBar(props: { controller: ComposerEditorModel; docked
               data-action={key.action}
               variant="ghost-muted"
               class="size-11 rounded-full"
-              icon={<span class="font-mono text-[17px] leading-5">{key.glyph}</span>}
+              icon={<span class="font-mono text-[16px] leading-5">{key.glyph}</span>}
               aria-label={i18n.t(key.label)}
               disabled={view.draftOnly}
               onMouseDown={keep}

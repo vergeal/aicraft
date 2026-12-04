@@ -26,7 +26,7 @@ export default function WslRow(props: {
             <div class="settings-servers-copy">
               <span class="flex min-w-0 items-center gap-1">
                 <span class="settings-servers-name">{props.distro}</span>
-                <span class="shrink-0 rounded-[3px] border border-v2-border-border-base px-1 py-0.5 text-[9px] leading-none text-v2-text-text-muted">
+                <span class="shrink-0 rounded-[3px] border border-v2-border-border-base px-1 py-0.5 text-[11px] leading-none text-v2-text-text-muted">
                   {plugin.t("server.label")}
                 </span>
               </span>

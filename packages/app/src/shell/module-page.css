@@ -174,7 +174,7 @@
   margin-top: 1px;
   flex: none;
   place-items: center;
-  border-radius: 8px;
+  border-radius: var(--radius-md);
   background: var(--v2-background-bg-layer-02);
   color: var(--v2-icon-icon-muted);
 }
@@ -223,7 +223,7 @@
 .module-card-meta .sep {
   width: 2px;
   height: 2px;
-  border-radius: 999px;
+  border-radius: var(--radius-pill);
   background: var(--v2-text-text-faint);
 }
 
@@ -305,7 +305,7 @@
   max-height: min(480px, calc(100vh - 160px));
   flex-direction: column;
   overflow: hidden;
-  border-radius: 12px;
+  border-radius: var(--radius-lg);
   background: var(--v2-material-surface-strong);
   box-shadow: var(--v2-elevation-floating);
   backdrop-filter: var(--v2-material-blur-thick);
@@ -364,7 +364,7 @@
   align-items: center;
   gap: 8px;
   padding: 0 8px;
-  border-radius: 8px;
+  border-radius: var(--radius-md);
   background: none;
   color: var(--v2-text-text-muted);
   font: inherit;
@@ -414,7 +414,7 @@
   height: 18px;
   flex: none;
   align-items: center;
-  border-radius: 999px;
+  border-radius: var(--radius-pill);
   background: var(--v2-background-bg-layer-02);
   padding: 0 8px;
   color: var(--v2-text-text-muted);

@@ -26,8 +26,6 @@ export type Result =
   | { readonly _tag: "DecodeError" }
   | ({ readonly _tag: "SizeError" } & Size)
 
-const PNG_PASSTHROUGH_MAX_BASE64_BYTES = 384 * 1024
-const SMALL_PNG_MAX_PIXELS = 256 * 256
 const JPEG_QUALITIES = [80, 70, 55, 40]
 // WebP carries the same pixels in a fraction of the bytes PNG or JPEG need, and every protocol that
 // accepts an image part accepts `image/webp`, so it goes first: the smallest candidate that fits wins.
@@ -82,26 +80,10 @@ export function normalize(photon: Photon, content: Content, limits: Readonly<Lim
       maxBytes: limits.maxBase64Bytes,
     }
     const fits = width <= limits.maxWidth && height <= limits.maxHeight && bytes <= limits.maxBase64Bytes
-    const smallPng = bytes <= PNG_PASSTHROUGH_MAX_BASE64_BYTES || width * height <= SMALL_PNG_MAX_PIXELS
-    if (fits && (!limits.autoResize || content.mime !== "image/png" || smallPng)) return { _tag: "Unchanged" }
-    if (!limits.autoResize) return sizeError
+    // With resizing off the old contract holds: a fitting image passes through untouched, a larger one is
+    // refused rather than silently changed.
+    if (!limits.autoResize) return fits ? { _tag: "Unchanged" } : sizeError
     const transparent = content.mime !== "image/jpeg" && hasTransparency(decoded.get_raw_pixels(), width, height)
-    // An image that already fits only changes when JPEG makes it smaller.
-    if (fits) {
-      if (transparent) return { _tag: "Unchanged" }
-      const jpeg = decoded.get_bytes_jpeg(JPEG_QUALITIES[0]!)
-      return base64Length(jpeg) < bytes
-        ? {
-            _tag: "Content",
-            content: {
-              ...content,
-              content: Buffer.from(jpeg).toString("base64"),
-              encoding: "base64",
-              mime: "image/jpeg",
-            },
-          }
-        : { _tag: "Unchanged" }
-    }
     const scale = Math.min(1, limits.maxWidth / width, limits.maxHeight / height)
     const sizes = Array.from({ length: 32 }).reduce<Array<{ width: number; height: number }>>((acc) => {
       const previous = acc.at(-1) ?? {

@@ -3478,7 +3478,7 @@ describe("SessionRunnerLLM", () => {
     expect(s.requests).toHaveLength(6)
     expect(s.requests[0]?.messages.some((message) => message.content.some((part) => part.type === "media"))).toBeTrue()
     expect(s.requests[1]?.messages.every((message) => message.role === "user")).toBeTrue()
-    expect(userTexts(s.requests[1])[0]).toContain("[image/png omitted]")
+    expect(userTexts(s.requests[1])[0]).toContain("[image/webp omitted]")
     expect(userTexts(s.requests[1])[0]).not.toContain("older ")
     expect(userTexts(s.requests[2])[0].length).toBeLessThan(userTexts(s.requests[1])[0].length)
     expect(userTexts(s.requests[3])[0].length).toBeLessThan(userTexts(s.requests[2])[0].length)
@@ -3622,7 +3622,7 @@ describe("SessionRunnerLLM", () => {
     expect(s.requests).toHaveLength(2)
     expect(s.requests[0]?.messages.some((message) => message.content.some((part) => part.type === "media"))).toBeTrue()
     expect(s.requests[1]?.messages.every((message) => message.role === "user")).toBeTrue()
-    expect(userTexts(s.requests[1])[0]).toContain("[image/png omitted]")
+    expect(userTexts(s.requests[1])[0]).toContain("[image/webp omitted]")
     expect(userTexts(s.requests[1])[0]).toContain("[Tool result]: ")
     // Tool output is only cut when the transcript would not fit whole.
     expect(userTexts(s.requests[1])[0]).toContain("x".repeat(5_000))

@@ -174,6 +174,37 @@ describe("Image.Photon", () => {
     }),
   )
 
+  it.live("re-encodes an image that already fits instead of passing its original bytes through", () =>
+    Effect.gen(function* () {
+      const width = 120
+      const height = 90
+      const pixels = new Uint8Array(width * height * 4)
+      for (let y = 0; y < height; y++)
+        for (let x = 0; x < width; x++) {
+          const i = (y * width + x) * 4
+          pixels[i] = (x * 37 + y * 11) & 255
+          pixels[i + 1] = (x ^ y) & 255
+          pixels[i + 2] = (x * y) & 255
+          pixels[i + 3] = 255
+        }
+      const source = new photon.PhotonImage(pixels, width, height)
+      const png = source.get_bytes()
+      source.free()
+      const small = {
+        uri: "file:///small.png",
+        content: Buffer.from(png).toString("base64"),
+        encoding: "base64" as const,
+        mime: "image/png",
+      }
+      const normalize = Photon.makeWith(Photon.spawnWorker())
+      const result = yield* normalize("small.png", small, limits)
+      // Within every limit, so the old passthrough would have kept these exact bytes; every image is
+      // re-encoded now, and an opaque one lands on the smallest compressed candidate.
+      expect(result.content).not.toBe(small.content)
+      expect(result.mime).not.toBe("image/png")
+    }),
+  )
+
   it.live("picks the smallest candidate for an opaque image instead of the first that fits", () =>
     Effect.gen(function* () {
       // An opaque screenshot compresses far better than its source PNG; returning the first candidate

@@ -79,9 +79,14 @@ export function executeToolCallArgs(call: ExecuteToolCall) {
     .map(([key, value]) => `${key}=${String(value).replace(/\s+/g, " ")}`)
 }
 
+// A memory save gets its own step outside the script row, so naming it here would say the same
+// thing twice — and its input text is far longer than any command a subtitle expects.
+export const MEMORY_SAVE_CALL = "memory.save"
+
 // Collapsed rows name the failed call, or else the latest one.
 export function executeToolSubtitle(calls: readonly ExecuteToolCall[]) {
-  const call = calls.find((item) => item.status === "error") ?? calls.at(-1)
+  const own = calls.filter((item) => item.tool !== MEMORY_SAVE_CALL)
+  const call = own.find((item) => item.status === "error") ?? own.at(-1)
 
   if (!call) return undefined
   const args = executeToolCallArgs(call)

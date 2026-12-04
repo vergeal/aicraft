@@ -1,8 +1,9 @@
-import type { PromptAttachment, SessionMessageInfo } from "@aicraft/client/promise"
+import type { JsonValue, PromptAttachment, SessionMessageInfo } from "@aicraft/client/promise"
 import { Option, Schema } from "effect"
 import { changedFileDiff } from "../components/apply-patch-file"
+import { currentToolMetadata, executeToolCalls, MEMORY_SAVE_CALL, type ExecuteToolCall } from "../message/current-tool-state"
 import { isInterruptedError } from "../timeline/turn-phase-machine"
-import { toolActivity, toolDescription, toolLabel, toolMark, toolSummary } from "./tool"
+import { toolActivity, toolDescription, toolLabel, toolMark, toolSummary, type ToolPart } from "./tool"
 import type {
   ActivityCount,
   ChangedFile,
@@ -678,6 +679,40 @@ export function projectTimeline(
         continue
       }
 
+      if (content.name === "execute") {
+        const calls = executeToolCalls(currentToolMetadata(content))
+        let saves = 0
+        let script = false
+
+        // Rows keep the script's own order: a save between two shell calls stays between them.
+        for (const call of calls) {
+          if (call.tool === MEMORY_SAVE_CALL) {
+            push(
+              draft,
+              { kind: "tool", tool: memoryCallPart(content, call, saves) },
+              `tool:${message.id}:${content.id}:memory:${saves}`,
+              message.id,
+              "process",
+              content.id,
+            )
+            saves += 1
+
+            continue
+          }
+
+          if (script) continue
+          script = true
+          push(draft, { kind: "tool", tool: content }, `tool:${message.id}:${content.id}`, message.id, "process", content.id)
+        }
+
+        // A script whose only calls were memory saves is fully described by those rows; the script row
+        // would repeat the same work as one command step. A script that called nothing still shows.
+        if (!script && saves === 0)
+          push(draft, { kind: "tool", tool: content }, `tool:${message.id}:${content.id}`, message.id, "process", content.id)
+
+        continue
+      }
+
       push(draft, { kind: "tool", tool: content }, `tool:${message.id}:${content.id}`, message.id, "process", content.id)
     }
 
@@ -1199,4 +1234,22 @@ export function isWakeBanner(snapshot: Snapshot, entry: TimelineEntry) {
   const payload = entry.kind === "node" ? snapshot.nodes.get(entry.key)?.payload : undefined
 
   return payload?.kind === "notice" && payload.wake !== undefined
+}
+
+/**
+ * A script's `memory.save` call is its own step: it says what the session will remember, not what it
+ * ran. Left in the script's call list it hid among commands behind one `execute` row, so each save
+ * becomes the same two-state `memory_save` part a native call produces.
+ */
+function memoryCallPart(source: ToolPart, call: ExecuteToolCall, index: number): ToolPart {
+  const shared = { type: "tool" as const, id: `${source.id}:memory:${index}`, name: "memory_save", time: source.time }
+  // The call's input came out of the script's JSON, so it is already a JSON object.
+  const input = (call.input ?? {}) as Record<string, JsonValue>
+
+  if (call.status === "error")
+    return { ...shared, state: { status: "error", input, error: { type: MEMORY_SAVE_CALL, message: "保存记忆失败。" } } }
+
+  if (call.status === "running") return { ...shared, state: { status: "running", input, metadata: {} } }
+
+  return { ...shared, state: { status: "completed", input, content: [{ type: "text" as const, text: "" }] } }
 }

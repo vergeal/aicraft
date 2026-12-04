@@ -2708,6 +2708,13 @@ function ToolRow(props: {
   const summary = () => {
     if (failed()) return toolError(props.tool) ?? undefined
 
+    // A save's row is what it wrote: the text belongs beside the state, not only in the expanded body.
+    if (toolActivity(props.tool) === "memory") {
+      const input = toolInput(props.tool)
+
+      if (!Predicate.isString(input) && Predicate.isString(input.text)) return input.text
+    }
+
     return toolDescription(props.tool)
   }
 

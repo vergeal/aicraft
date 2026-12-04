@@ -188,7 +188,7 @@ const source = {
   "ui.answer.step.done.subagents": "Coordinated subagents",
   "ui.answer.step.done.plan": "Updated the plan",
   "ui.answer.step.done.questions": "Asked questions",
-  "ui.answer.step.done.memory": "Saved memories",
+  "ui.answer.step.done.memory": "Saved to memory",
   "ui.answer.step.done.tools": "Called tools",
   "ui.answer.step.done.named": "Called the {{tool}} tools",
   "ui.answer.step.done.context": "Injected context",

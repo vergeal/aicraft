@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test"
-import type { SessionMessageAssistant, SessionMessageInfo } from "@aicraft/client/promise"
+import type { JsonValue, SessionMessageAssistant, SessionMessageInfo } from "@aicraft/client/promise"
 import { flowGapPx, projectTimeline } from "./project"
 import type { Snapshot } from "./types"
 
@@ -1124,5 +1124,63 @@ describe("answer projection", () => {
 
     // The plain reply's reserved hover strip stays the only zero-gap case.
     expect(gapAboveWake(projectTimeline(mixed()))).toBe(0)
+  })
+})
+
+describe("memory steps", () => {
+  const script = (id: string, calls: JsonValue[]): Content => ({
+    type: "tool",
+    id,
+    name: "execute",
+    state: {
+      status: "completed",
+      input: { code: "await tools.memory.save({ text: '用 bun' })" },
+      content: [{ type: "text", text: "ok" }],
+      metadata: { toolCalls: calls },
+    },
+    time: { created: 2, completed: 3 },
+  })
+
+  const names = (snapshot: Snapshot) =>
+    [...snapshot.nodes.values()].flatMap((node) =>
+      node.payload.kind === "tool" ? [node.payload.tool.name] : [],
+    )
+
+  test("a save is its own step, and the script row disappears when it held nothing else", () => {
+    const snapshot = projectTimeline([
+      user("msg_1", "记住我用 bun", 1),
+      assistant(
+        "msg_2",
+        2,
+        [script("tool_1", [{ tool: "memory.save", status: "completed", input: { text: "用 bun", scope: "project" } }])],
+        10,
+      ),
+    ])
+
+    expect(names(snapshot)).toEqual(["memory_save"])
+    const saved = [...snapshot.nodes.values()].find((node) => node.payload.kind === "tool")
+    expect(saved?.payload.kind === "tool" && saved.payload.tool.state.status).toBe("completed")
+    expect(saved?.payload.kind === "tool" && saved.payload.tool.state.input).toMatchObject({ text: "用 bun" })
+    // One category, so the fold summarizes it as a memory step rather than a command.
+    expect([...snapshot.groups.values()].map((group) => group.counts)).toEqual([[{ kind: "memory", count: 1 }]])
+  })
+
+  test("a script that also ran other calls keeps its row beside the save", () => {
+    const snapshot = projectTimeline([
+      user("msg_1", "记住并跑一下", 1),
+      assistant(
+        "msg_2",
+        2,
+        [
+          script("tool_1", [
+            { tool: "shell", status: "completed", input: { command: "bun test" } },
+            { tool: "memory.save", status: "completed", input: { text: "用 bun" } },
+          ]),
+        ],
+        10,
+      ),
+    ])
+
+    expect(names(snapshot)).toEqual(["execute", "memory_save"])
   })
 })

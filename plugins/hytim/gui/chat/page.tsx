@@ -1,10 +1,10 @@
 import type { Context, IpcClient } from "@aicraft/aix/gui"
-import { Show, createEffect, createMemo, createSignal, onCleanup, onMount } from "solid-js"
-import { GroupMark, avatarOf } from "./avatar.js"
+import { For, Show, createEffect, createMemo, createSignal, onCleanup, onMount } from "solid-js"
+import { Face, GroupFace, GroupMark, avatarOf } from "./avatar.js"
 import { Blank } from "./blank.js"
 import { Composer } from "./composer.js"
 import { ChatIpc } from "./contract.js"
-import type { MergeItemRow, MessageRow, SessionRow } from "./contract.js"
+import type { ContactRow, MergeItemRow, MessageRow, PendingFile, SessionRow } from "./contract.js"
 import { text } from "./i18n.js"
 import { InfoPanel } from "./info.js"
 import { LoginPage } from "./login.js"
@@ -25,6 +25,8 @@ const POLL_MS = 4_000
  */
 const TYPING_POLL_MS = 1_500
 const WEEKDAYS = ["星期日", "星期一", "星期二", "星期三", "星期四", "星期五", "星期六"] as const
+/** 图片按钮的文件过滤；与主进程 fallback 的 IMAGE_EXTENSIONS 保持同一组。 */
+const IMAGE_EXTENSIONS = ["png", "jpg", "jpeg", "gif", "webp", "bmp", "heic", "heif", "tif", "tiff"] as const
 
 /**
  * 聊天主页。
@@ -44,6 +46,11 @@ export function ChatPage(props: {
   onListWidthEnd: () => void
   /** 是否处于整页视图（登录、空态、错误），外层据此把窗口顶栏换成纸张色。 */
   onFullPage: (value: boolean) => void
+  /**
+   * 窄版：只画当前会话，不画左栏。右侧边栏宽约三百多像素，摆不下会话列表，
+   * 切换会话靠标题旁的下拉。
+   */
+  compact?: boolean
 }) {
   const ctx = props.ctx
   const state = () => props.client.state()
@@ -114,10 +121,18 @@ export function ChatPage(props: {
   })
 
   const [query, setQuery] = createSignal("")
+  const [people, setPeople] = createSignal<readonly ContactRow[]>([])
   const [searching, setSearching] = createSignal(false)
   const [loadingMore, setLoadingMore] = createSignal(false)
   const [sending, setSending] = createSignal(false)
+  /** 粘贴进来、还没发出去的附件。和输入框里的文字一起构成「这条要发的东西」。 */
+  const [pending, setPending] = createSignal<readonly PendingFile[]>([])
   const [notice, setNotice] = createSignal<string | undefined>()
+  const [picking, setPicking] = createSignal(false)
+  const [picked, setPicked] = createSignal<ReadonlySet<number>>(new Set())
+  const [forwardOpen, setForwardOpen] = createSignal(false)
+  const [sendingMerge, setSendingMerge] = createSignal(false)
+  const [viewer, setViewer] = createSignal<{ src: string; name: string } | undefined>()
   const [focusId, setFocusId] = createSignal<number | undefined>()
   const [infoOpen, setInfoOpen] = createSignal(false)
   const [ignoredDraft, setIgnoredDraft] = createSignal("")
@@ -311,6 +326,8 @@ export function ChatPage(props: {
   }
 
   const select = (sessionId: string, messageId?: number) => {
+    // 附件属于当时的会话：换会话就丢掉，免得发到别人那里。
+    setPending([])
     if (searchTimer !== undefined) window.clearTimeout(searchTimer)
     setQuery("")
     setSearching(false)
@@ -397,9 +414,25 @@ export function ChatPage(props: {
     ])
   }
 
+  /** 窄版切换会话：没有左栏，就从标题旁下拉里挑。置顶与免打扰的会话排在前面。 */
+  const switchMenu = (target: MenuTarget) => {
+    menu.open(
+      target,
+      sessions().map((session) => ({ label: session.name, onSelect: () => select(session.id) })),
+    )
+  }
+
   const sessionMenu = (session: SessionRow, target: MenuTarget) => {
     const anchor = anchorOfTarget(target)
     menu.open(target, [
+      {
+        label: text(ctx, session.pinned ? "hytim.chat.menu.session.unpin" : "hytim.chat.menu.session.pin"),
+        onSelect: () => void props.client.pinSession({ sessionId: session.id, pinned: !session.pinned }).catch(fail),
+      },
+      {
+        label: text(ctx, session.muted ? "hytim.chat.menu.session.unmute" : "hytim.chat.menu.session.mute"),
+        onSelect: () => void props.client.muteSession({ sessionId: session.id, muted: !session.muted }).catch(fail),
+      },
       ...(session.unread > 0
         ? [
             {
@@ -461,6 +494,13 @@ export function ChatPage(props: {
         .then(() => {
           if (token === searchToken) setSearching(false)
         })
+      // 通讯录与消息是两套数据源，分开查：一个慢不会拖住另一个。
+      void props.client
+        .searchPeople({ query: value })
+        .catch(() => ({ people: [] }))
+        .then((result) => {
+          if (token === searchToken) setPeople(result.people)
+        })
     }, 180)
   }
 
@@ -479,11 +519,28 @@ export function ChatPage(props: {
   const send = (body: string, at: readonly string[]) => {
     const sessionId = selectedId()
     if (sessionId.length === 0) return
+    const files = pending()
+    const message = body.trim()
+    if (files.length === 0 && message.length === 0) return
     setSending(true)
     setNotice(undefined)
-    void props.client
-      .send({ sessionId, text: body, at: [...at] })
-      .then((result) => {
+    void (async () => {
+      try {
+        // 附件先走：客户端里一条文件消息就是一条，文字排在后面读起来才顺。
+        const sent: number[] = []
+        for (const file of files) {
+          const result = await props.client.sendPasted({ sessionId, name: file.name, data: file.data })
+          if (!result.ok) {
+            // 发出去的不再保留，没发的留在待发区，用户改完可以重试。
+            setPending((previous) => previous.filter((item) => !sent.includes(item.id)))
+            setNotice(text(ctx, "hytim.chat.composer.rejected", { reason: reasonLabel(ctx, result.reason) }))
+            return
+          }
+          sent.push(file.id)
+        }
+        setPending([])
+        if (message.length === 0) return
+        const result = await props.client.send({ sessionId, text: message, at: [...at] })
         if (!result.ok) {
           setNotice(text(ctx, "hytim.chat.composer.rejected", { reason: reasonLabel(ctx, result.reason) }))
           return
@@ -491,9 +548,76 @@ export function ChatPage(props: {
         localDrafts.delete(sessionId)
         setDraftText("")
         if (result.reason.length > 0) setNotice(result.reason)
+      } catch (cause) {
+        if (cause instanceof Error && cause.message.length > 0) {
+          setNotice(text(ctx, "hytim.chat.composer.rejected", { reason: cause.message }))
+          return
+        }
+        fail(cause)
+      } finally {
+        setSending(false)
+      }
+    })()
+  }
+
+  const togglePick = (message: MessageRow) => {
+    setPicked((previous) => {
+      const next = new Set(previous)
+      if (next.has(message.id)) next.delete(message.id)
+      else next.add(message.id)
+      return next
+    })
+  }
+
+  const startPicking = () => {
+    setPicking(true)
+    setPicked(new Set<number>())
+  }
+
+  const stopPicking = () => {
+    setPicking(false)
+    setPicked(new Set<number>())
+    setForwardOpen(false)
+  }
+
+  const forwardMerge = (target: SessionRow) => {
+    const chosen = (state()?.messages ?? []).filter((message) => picked().has(message.id))
+    if (chosen.length === 0) return
+    const source = selected()
+    const selfName = state()?.status.displayName ?? ""
+    const title = text(ctx, "hytim.chat.merge.title", {
+      left: selfName.length > 0 ? selfName : text(ctx, "hytim.chat.merge.me"),
+      right: source?.name ?? "",
+    })
+    setSendingMerge(true)
+    void props.client
+      .sendMerge({
+        sessionId: target.id,
+        title,
+        items: chosen.map((message) => ({
+          account: message.sender,
+          content: mergeContent(message),
+          msgId: message.msgId,
+          time: message.createdAt,
+          title: message.fileName || mergeContent(message),
+          type: mergeType(message),
+          url: message.fileUrl,
+          remoteUrl: message.fileUrl,
+          localPath: message.filePath,
+          userData: "",
+          sender: message.senderNick || message.sender,
+        })),
+      })
+      .then((result) => {
+        if (!result.ok) {
+          setNotice(text(ctx, "hytim.chat.composer.rejected", { reason: reasonLabel(ctx, result.reason) }))
+          return
+        }
+        ctx.toast.show({ variant: "success", title: text(ctx, "hytim.chat.merge.sent", { name: target.name }) })
+        stopPicking()
       })
       .catch(fail)
-      .then(() => setSending(false))
+      .then(() => setSendingMerge(false))
   }
 
   const recall = (message: MessageRow) => {
@@ -515,25 +639,70 @@ export function ChatPage(props: {
   const pickAndSend = (kind: "image" | "file") => {
     const sessionId = selectedId()
     if (sessionId.length === 0 || sending()) return
-    setSending(true)
     setNotice(undefined)
     void (async () => {
       try {
-        const picked = await props.client.pick({ kind })
-        if (picked.error.length > 0) {
-          setNotice(text(ctx, "hytim.chat.composer.rejected", { reason: picked.error }))
-          return
+        // 宿主有原生文件框时优先用它：插件主进程里 require("electron") 在多数宿主拿不到 dialog。
+        let path = ""
+        if (ctx.desktop !== undefined) {
+          const picked = await ctx.desktop.pick({
+            title: kind === "image" ? text(ctx, "hytim.chat.composer.image") : text(ctx, "hytim.chat.composer.attach"),
+            ...(kind === "image" ? { extensions: IMAGE_EXTENSIONS } : {}),
+          })
+          path = (picked[0] ?? "").trim()
+        } else {
+          const picked = await props.client.pick({ kind })
+          if (picked.error.length > 0) {
+            setNotice(text(ctx, "hytim.chat.composer.rejected", { reason: picked.error }))
+            return
+          }
+          path = picked.path
         }
-        // 取消选择是正常路径，不提示。
-        if (picked.path.length === 0) return
-        const result = await props.client.sendMedia({ sessionId, filePath: picked.path })
+        // 取消选择是正常路径，不提示；这里也不动 sending，避免刚点按钮时输入区闪一下。
+        if (path.length === 0) return
+        setSending(true)
+        const result = await props.client.sendMedia({ sessionId, filePath: path })
         if (!result.ok) setNotice(text(ctx, "hytim.chat.composer.rejected", { reason: result.reason }))
       } catch (cause) {
+        if (cause instanceof Error && cause.message.length > 0) {
+          setNotice(text(ctx, "hytim.chat.composer.rejected", { reason: cause.message }))
+          return
+        }
         fail(cause)
       } finally {
         setSending(false)
       }
     })()
+  }
+
+  /**
+   * 粘贴图片或文件：先挂到待发送区，和文字一起由用户自己按发送。
+   *
+   * 直接发出去不是 IM 的行为——粘贴是「准备发送」，不是「发送」。
+   */
+  const pasteFiles = (files: readonly File[]) => {
+    if (selectedId().length === 0 || files.length === 0) return
+    setNotice(undefined)
+    void (async () => {
+      const added: PendingFile[] = []
+      for (const file of files) {
+        const data = await readBase64(file)
+        if (data.length === 0) continue
+        added.push({
+          id: nextPendingId(),
+          name: pasteName(file),
+          data,
+          preview: file.type.startsWith("image/") ? `data:${file.type};base64,${data}` : "",
+          size: file.size,
+        })
+      }
+      if (added.length === 0) return
+      setPending((previous) => [...previous, ...added])
+    })().catch(fail)
+  }
+
+  const removePending = (id: number) => {
+    setPending((previous) => previous.filter((file) => file.id !== id))
   }
 
   const mediaCache = new Map<string, Promise<string>>()
@@ -601,9 +770,40 @@ export function ChatPage(props: {
     ctx.system.openExternal(fileUrl(path))
   }
 
+  /** 打开本地文件用系统默认程序；http(s) 地址（在线文档、转发的链接）交给浏览器。 */
+  const openFile = (target: string) => {
+    const path = target.trim()
+    if (path.length === 0) return
+    if (/^https?:\/\//i.test(path)) {
+      ctx.system.openExternal(path)
+      return
+    }
+    if (ctx.desktop !== undefined) {
+      void ctx.desktop.launch(path)
+      return
+    }
+    ctx.system.openExternal(fileUrl(path))
+  }
+
+  /** 浮层关掉后焦点还给打开它的缩略图，键盘用户不会掉到 body 上。 */
+  let viewerReturn: HTMLElement | undefined
+  const closeViewer = () => {
+    setViewer(undefined)
+    viewerReturn?.focus()
+    viewerReturn = undefined
+  }
+
+  /** 图片在插件内看：先取 data URL，再叠一层看图浮层，不用离开应用。 */
   const openImage = (path: string) => {
     if (path.length === 0) return
-    ctx.system.openExternal(fileUrl(path))
+    viewerReturn = document.activeElement instanceof HTMLElement ? document.activeElement : undefined
+    void onMedia(path, "").then((src) => {
+      if (src.length === 0) {
+        setNotice(text(ctx, "hytim.chat.msg.image.missing"))
+        return
+      }
+      setViewer({ src, name: path.split("/").pop() ?? "" })
+    })
   }
 
   const currentDraft = () => {
@@ -652,7 +852,8 @@ export function ChatPage(props: {
     <div
       class="hytim-shell"
       data-theme={ctx.appearance.mode()}
-      data-panel={infoOpen() && !blank() && !loginOpen() ? "open" : "closed"}
+      data-compact={props.compact ? "true" : undefined}
+      data-panel={!props.compact && infoOpen() && !blank() && !loginOpen() ? "open" : "closed"}
       data-blank={blank() || loginOpen() ? "true" : "false"}
       data-resizing={resizing() ? "true" : undefined}
       style={{ "--rail": `${props.listWidth()}px` }}
@@ -694,53 +895,69 @@ export function ChatPage(props: {
           </Show>
         }
       >
-        <Rail
-          ctx={ctx}
-          sessions={sessions()}
-          selected={selectedId()}
-          unread={state()?.unread ?? 0}
-          query={query()}
-          hits={state()?.search.hits ?? []}
-          searching={searching()}
-          drafts={state()?.drafts ?? []}
-          avatars={avatarMap()}
-          today={today()}
-          onSelect={select}
-          onSearch={search}
-          onMarkAllRead={() => void props.client.markAllRead().catch(fail)}
-          credential={state()?.status.credential ?? "missing"}
-          loggingOut={loggingOut()}
-          onLogin={() => setLoginOpen(true)}
-          onLogout={() => void logout()}
-          onProfile={(session, element) => profile.open(element, personOfSession(session))}
-          onPersonMenu={(session, event) => personMenu(personOfSession(session), event)}
-          onMenu={sessionMenu}
-          onEscape={() => {
-            setQuery("")
-            setSearching(false)
-            void props.client.search({ query: "" }).catch(() => undefined)
-          }}
-        />
+        <Show when={!props.compact}>
+          <Rail
+            ctx={ctx}
+            sessions={sessions()}
+            selected={selectedId()}
+            unread={state()?.unread ?? 0}
+            query={query()}
+            hits={state()?.search.hits ?? []}
+            people={people()}
+            searching={searching()}
+            drafts={state()?.drafts ?? []}
+            avatars={avatarMap()}
+            today={today()}
+            onSelect={select}
+            onSearch={search}
+            onMarkAllRead={() => void props.client.markAllRead().catch(fail)}
+            credential={state()?.status.credential ?? "missing"}
+            loggingOut={loggingOut()}
+            onLogin={() => setLoginOpen(true)}
+            onLogout={() => void logout()}
+            onProfile={(session, element) => profile.open(element, personOfSession(session))}
+            onPersonMenu={(session, event) => personMenu(personOfSession(session), event)}
+            onMenu={sessionMenu}
+            onEscape={() => {
+              setQuery("")
+              setSearching(false)
+              setPeople([])
+              void props.client.search({ query: "" }).catch(() => undefined)
+            }}
+          />
 
-        <div
-          class="splitter"
-          role="separator"
-          aria-orientation="vertical"
-          aria-label={text(ctx, "hytim.chat.rail.resize")}
-          aria-valuemin={RAIL_MIN}
-          aria-valuemax={RAIL_MAX}
-          aria-valuenow={Math.round(props.listWidth())}
-          data-dragging={resizing() ? "true" : undefined}
-          tabIndex={0}
-          onPointerDown={beginResize}
-          onPointerMove={moveResize}
-          onPointerUp={endResize}
-          onPointerCancel={endResize}
-          onKeyDown={nudgeResize}
-        />
+          <div
+            class="splitter"
+            role="separator"
+            aria-orientation="vertical"
+            aria-label={text(ctx, "hytim.chat.rail.resize")}
+            aria-valuemin={RAIL_MIN}
+            aria-valuemax={RAIL_MAX}
+            aria-valuenow={Math.round(props.listWidth())}
+            data-dragging={resizing() ? "true" : undefined}
+            tabIndex={0}
+            onPointerDown={beginResize}
+            onPointerMove={moveResize}
+            onPointerUp={endResize}
+            onPointerCancel={endResize}
+            onKeyDown={nudgeResize}
+          />
+        </Show>
 
         <section class="desk" aria-label={text(ctx, "hytim.chat.side.title")}>
           <header class="head">
+            <Show when={props.compact}>
+              <button
+                class="head-switch"
+                type="button"
+                aria-label={text(ctx, "hytim.chat.side.switch")}
+                onClick={(event) => switchMenu(event.currentTarget)}
+              >
+                <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" aria-hidden="true">
+                  <path d="M3 4.5h10M3 8h10M3 11.5h10" />
+                </svg>
+              </button>
+            </Show>
             <Show when={selected()}>
               <span class="head-face" aria-hidden="true">
                 {/* 群聊没有「脸」，固定用群头像；单聊才取对方的头像。 */}
@@ -767,6 +984,20 @@ export function ChatPage(props: {
               </div>
             </Show>
             <div class="head-actions">
+              <button
+                class="icon-btn"
+                type="button"
+                aria-label={text(ctx, picking() ? "hytim.chat.pick.stop" : "hytim.chat.pick.start")}
+                aria-pressed={picking()}
+                onClick={() => (picking() ? stopPicking() : startPicking())}
+              >
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true">
+                  <rect x="4" y="4" width="7" height="7" rx="1.6" />
+                  <rect x="13" y="4" width="7" height="7" rx="1.6" />
+                  <rect x="4" y="13" width="7" height="7" rx="1.6" />
+                  <path d="m13.5 16.5 2 2 3.5-4" />
+                </svg>
+              </button>
               <button class="icon-btn" type="button" aria-label={text(ctx, "hytim.chat.head.search")} onClick={focusSearch}>
                 <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true">
                   <circle cx="11" cy="11" r="6.5" />
@@ -820,18 +1051,34 @@ export function ChatPage(props: {
             onLoadMore={loadMore}
             avatars={avatarMap()}
             sessionId={selected()?.id ?? ""}
+            selfAccount={state()?.status.account ?? ""}
+            picking={picking()}
+            picked={picked()}
+            onPick={togglePick}
             receiptVersion={state()?.receiptsVersion ?? 0}
             onReceipts={(input) => props.client.receipts(input)}
             onAvatars={loadAvatars}
             onMedia={onMedia}
             onMerge={onMerge}
             onMergeMedia={onMergeMedia}
-            onOpenFile={reveal}
+            onOpenFile={openFile}
             onOpenImage={openImage}
             onMenu={messageMenu}
             onProfile={(message, element) => profile.open(element, personOfMessage(message))}
             onPersonMenu={(message, event) => personMenu(personOfMessage(message), event)}
           />
+
+          <Show when={picking()}>
+            <div class="pickbar" role="region" aria-label={text(ctx, "hytim.chat.pick.bar")}>
+              <span class="pickbar-count">{text(ctx, "hytim.chat.pick.count", { count: picked().size })}</span>
+              <button class="pickbar-go" type="button" disabled={picked().size === 0 || sendingMerge()} onClick={() => setForwardOpen(true)}>
+                {text(ctx, "hytim.chat.pick.forward")}
+              </button>
+              <button class="pickbar-cancel" type="button" onClick={stopPicking}>
+                {text(ctx, "hytim.chat.pick.cancel")}
+              </button>
+            </div>
+          </Show>
 
           <Composer
             ctx={ctx}
@@ -847,7 +1094,10 @@ export function ChatPage(props: {
             notice={notice()}
             onInput={writeDraft}
             onSend={send}
+            attachments={pending()}
+            onRemoveAttachment={removePending}
             onPickMedia={pickAndSend}
+            onPasteFiles={pasteFiles}
             onUseDraft={useDraft}
             onIgnoreDraft={() => {
               const draft = currentDraft()
@@ -858,20 +1108,80 @@ export function ChatPage(props: {
           />
         </section>
 
-        <InfoPanel
-          ctx={ctx}
-          session={selected()}
-          directory={state()?.members ?? []}
-          messages={messages()}
-          avatars={avatarMap()}
-          open={infoOpen()}
-          onClose={() => setInfoOpen(false)}
-          onOpenFile={reveal}
-        />
+        {/* 窄版没有第三栏：资料、成员与文件都在主界面上看，侧栏里只留对话。 */}
+        <Show when={!props.compact}>
+          <InfoPanel
+            ctx={ctx}
+            session={selected()}
+            directory={state()?.members ?? []}
+            messages={messages()}
+            avatars={avatarMap()}
+            open={infoOpen()}
+            onClose={() => setInfoOpen(false)}
+            onOpenFile={reveal}
+          />
+        </Show>
       </Show>
 
       <MenuLayer ctx={ctx} menu={menu} />
       <ProfileCard ctx={ctx} profile={profile} onOpenSession={openSession} onCopy={copy} />
+
+      <Show when={forwardOpen()}>
+        <div
+          class="receipt-veil"
+          onClick={(event) => {
+            if (event.target === event.currentTarget && !sendingMerge()) setForwardOpen(false)
+          }}
+        >
+          <div class="receipt forward-dialog" role="dialog" aria-modal="true" aria-label={text(ctx, "hytim.chat.pick.forward")} tabIndex={-1}>
+            <div class="receipt-head">
+              <strong>{text(ctx, "hytim.chat.pick.forward")}</strong>
+              <span class="sum">{text(ctx, "hytim.chat.pick.count", { count: picked().size })}</span>
+              <button class="x" type="button" aria-label={text(ctx, "hytim.chat.receipt.close")} onClick={() => setForwardOpen(false)}>
+                ×
+              </button>
+            </div>
+            <div class="forward-list">
+              <For each={sessions()}>
+                {(session) => (
+                  <button class="forward-target" type="button" disabled={sendingMerge()} onClick={() => forwardMerge(session)}>
+                    <Show
+                      when={session.group}
+                      fallback={<Face small name={session.name} src={avatarOf(avatarMap(), session.avatar)} />}
+                    >
+                      <GroupFace small />
+                    </Show>
+                    <span class="forward-name">{session.name}</span>
+                    <span class="forward-meta">{session.group ? text(ctx, "hytim.chat.sessions.group") : session.id}</span>
+                  </button>
+                )}
+              </For>
+            </div>
+          </div>
+        </div>
+      </Show>
+
+      <Show when={viewer()}>
+        {(image) => (
+          <div
+            class="viewer"
+            role="dialog"
+            aria-modal="true"
+            aria-label={image().name}
+            tabindex="-1"
+            ref={(element) => queueMicrotask(() => element.focus())}
+            onClick={closeViewer}
+            onKeyDown={(event) => {
+              if (event.key === "Escape") closeViewer()
+            }}
+          >
+            <img src={image().src} alt={image().name} />
+            <button class="viewer-close" type="button" aria-label={text(ctx, "hytim.chat.msg.image.close")} onClick={closeViewer}>
+              ×
+            </button>
+          </div>
+        )}
+      </Show>
     </div>
   )
 
@@ -928,6 +1238,74 @@ function sessionKey(session: SessionRow) {
     session.online ? 1 : 0,
     session.members.map((member) => `${member.name}\u0000${member.headPath}`).join("/"),
   ].join("\u0001")
+}
+
+/** 合并转发里一条消息的正文：媒体用客户端同样的占位标签。 */
+function mergeContent(message: MessageRow) {
+  if (message.text.trim().length > 0) return message.text.trim()
+  if (message.kind === "image") return "[图片]"
+  if (message.kind === "file") return message.fileName.length > 0 ? `[文件]${message.fileName}` : "[文件]"
+  if (message.kind === "merge") return "[聊天记录]"
+  if (message.kind === "app") return "[应用消息]"
+  if (message.kind === "voice") return "[语音]"
+  if (message.kind === "video") return "[视频]"
+  if (message.kind === "call") return "[通话]"
+  return "[消息]"
+}
+
+/** 消息类型编号，与客户端 `merge_type` 一致：1 文本、4 图片、7 文件。 */
+function mergeType(message: MessageRow) {
+  if (message.kind === "text") return 1
+  if (message.kind === "image") return 4
+  if (message.kind === "file") return 7
+  if (message.kind === "video") return 3
+  if (message.kind === "voice") return 2
+  return 6
+}
+
+/** 待发送附件的自增 id：只用于列表键与移除，不跨进程。 */
+let pendingSeq = 0
+function nextPendingId() {
+  pendingSeq += 1
+  return pendingSeq
+}
+
+/** 粘贴内容存成文件时的扩展名：类型对不上就从原文件名里取，取不到给 bin。 */
+const PASTE_EXT: Record<string, string> = {
+  "image/png": "png",
+  "image/jpeg": "jpg",
+  "image/gif": "gif",
+  "image/webp": "webp",
+  "image/bmp": "bmp",
+  "image/tiff": "tif",
+  "image/heic": "heic",
+  "image/heif": "heif",
+}
+
+/**
+ * 粘贴出来的文件名。
+ *
+ * 截图工具给的 `File` 常常没有扩展名，桥接靠扩展名推断消息类型，所以这里补一个；
+ * 从文件管理器复制过来的文件本来就带名字，原样保留。
+ */
+function pasteName(file: File) {
+  if (/\.[a-z0-9]{1,5}$/i.test(file.name)) return file.name
+  const stamp = new Date().toISOString().slice(0, 19).replace(/[-:]/g, "").replace("T", "-")
+  return `粘贴-${stamp}.${PASTE_EXT[file.type] ?? "bin"}`
+}
+
+/** 读成 base64（去掉 data URL 的前缀）。图片一般几 MB，FileReader 一步到位。 */
+function readBase64(file: File) {
+  return new Promise<string>((resolve, reject) => {
+    const reader = new FileReader()
+    reader.onload = () => {
+      const value = typeof reader.result === "string" ? reader.result : ""
+      const comma = value.indexOf(",")
+      resolve(comma >= 0 ? value.slice(comma + 1) : "")
+    }
+    reader.onerror = () => reject(reader.error ?? new Error("读取粘贴内容失败"))
+    reader.readAsDataURL(file)
+  })
 }
 
 function reasonLabel(ctx: Context, reason: string) {

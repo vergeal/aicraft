@@ -94,17 +94,29 @@ export const KIND_BY_TYPE: Readonly<Record<number, MessageKind>> = {
   246: "notice",
 }
 
-/** 应用消息卡片：`UserData` 里的 `icon` / `agentName` / `title` / `fields`。 */
+/** 应用消息卡片：`UserData` 里的 `icon` / `agentName` / `title` / `fields` / `actions`。 */
 export interface AppCardField {
+  /** 组的标题，例如 TEXTAREA 组的「内容」；没有组标题时为空。 */
+  readonly label: string
   readonly key: string
   readonly value: string
+}
+
+export interface AppCardAction {
+  readonly name: string
+  readonly url: string
 }
 
 export interface AppCard {
   readonly icon: string
   readonly name: string
   readonly title: string
+  /** 邮件通知的主标题（`main_title.title`）；普通服务卡为空。 */
+  readonly headline: string
+  /** 主标题下的描述（`main_title.desc`）。 */
+  readonly summary: string
   readonly fields: readonly AppCardField[]
+  readonly actions: readonly AppCardAction[]
 }
 
 
@@ -120,33 +132,98 @@ export function kindOf(msgType: number | null | undefined): MessageKind {
 /**
  * 应用消息的卡片内容。
  *
- * `fields` 是二次编码的 JSON 字符串，里面 `TEXTAREA` 的 `value` 又是一组 `{key, value}`。
+ * 两种格式都要认：
+ * - 服务卡（观测服务）：`fields` 是二次编码的 JSON，`TEXTAREA` 的 `value` 又是一组
+ *   `{key, value}`；按钮在 `actions`，按 `order_index` 排序。
+ * - 邮件通知（`card_type: "email_notice"`）：正文在 `main_title`（JSON），按钮在
+ *   `card_action`（`pc_url` 优先）+ `sub_title` 的按钮名。
+ *
  * 解析失败就只留能读到的标题，卡片退化成一则普通通知，不能让整条消息消失。
  */
 export function parseAppCard(userData: string | null | undefined, fallbackTitle = ""): AppCard {
   const parsed = parseJson(userData)
-  if (!isRecord(parsed)) return { icon: "", name: "", title: fallbackTitle, fields: [] }
+  if (!isRecord(parsed)) {
+    return { icon: "", name: "", title: fallbackTitle, headline: "", summary: "", fields: [], actions: [] }
+  }
   const fields = typeof parsed.fields === "string" ? parseJson(parsed.fields) : parsed.fields
+  const main = parseLoose(parsed.main_title)
+  const sub = parseLoose(parsed.sub_title)
+  const action = parseLoose(parsed.card_action)
+  const title = typeof parsed.title === "string" && parsed.title.trim().length > 0 ? parsed.title.trim() : fallbackTitle
   return {
     icon: typeof parsed.icon === "string" ? parsed.icon.trim() : "",
     name: typeof parsed.agentName === "string" ? parsed.agentName.trim() : "",
-    title: typeof parsed.title === "string" && parsed.title.trim().length > 0 ? parsed.title.trim() : fallbackTitle,
+    title,
+    headline: field(main, "title"),
+    summary: field(main, "desc"),
     fields: appFields(fields),
+    actions: appActions(parsed.actions, { action, sub }),
   }
+}
+
+function field(value: unknown, key: string): string {
+  if (!isRecord(value)) return ""
+  const cell = value[key]
+  return typeof cell === "string" ? cell.trim() : ""
+}
+
+function parseLoose(value: unknown): unknown {
+  if (typeof value === "string") return parseJson(value)
+  return value
+}
+
+function appActions(raw: unknown, email: { action: unknown; sub: unknown }): readonly AppCardAction[] {
+  const list: AppCardAction[] = []
+  const source = typeof raw === "string" ? parseJson(raw) : raw
+  if (Array.isArray(source)) {
+    const sorted = [...source].filter(isRecord).sort((left, right) => order(left) - order(right))
+    for (const item of sorted) {
+      const name = typeof item.name === "string" ? item.name.trim() : ""
+      const url = text(item.url_pc) || text(item.url_mobile) || text(item.url)
+      if (name.length === 0 && url.length === 0) continue
+      list.push({ name, url })
+    }
+  }
+  if (list.length > 0) return list
+  // 邮件通知把按钮拆成了两段：sub_title 给名字，card_action 给地址。
+  const url = text(email.action, "pc_url") || text(email.action, "app_url")
+  const name = text(email.sub, "title") || "查看详情"
+  return url.length === 0 ? [] : [{ name, url }]
+}
+
+function order(item: Record<string, unknown>) {
+  const value = item.order_index
+  return typeof value === "number" ? value : 0
+}
+
+function text(value: unknown, key?: string) {
+  const source = key === undefined ? value : isRecord(value) ? value[key] : undefined
+  return typeof source === "string" ? source.trim() : ""
 }
 
 function appFields(value: unknown): readonly AppCardField[] {
   if (!Array.isArray(value)) return []
-  return value.flatMap((group) => {
-    if (!isRecord(group) || !Array.isArray(group.value)) return []
-    return group.value.flatMap((item) => {
-      if (!isRecord(item)) return []
-      const key = typeof item.key === "string" ? item.key.trim() : ""
-      const text = typeof item.value === "string" ? item.value.trim() : ""
-      if (key.length === 0 || text.length === 0) return []
-      return [{ key, value: text }]
+  return [...value]
+    .filter(isRecord)
+    .sort((left, right) => order(left) - order(right))
+    .flatMap((group) => {
+      const label = typeof group.label === "string" ? group.label.trim() : ""
+      const items = Array.isArray(group.value) ? group.value : []
+      if (items.length > 0) {
+        return items.flatMap((item) => {
+          if (!isRecord(item)) return []
+          const key = typeof item.key === "string" ? item.key.trim() : ""
+          const body = typeof item.value === "string" ? item.value.trim() : ""
+          if (key.length === 0 || body.length === 0) return []
+          return [{ label, key, value: body }]
+        })
+      }
+      // 普通 TEXT / IMAGE 字段：一个组就是一行。
+      const body = typeof group.value === "string" ? group.value.trim() : ""
+      const key = typeof group.key === "string" ? group.key.trim() : ""
+      if (body.length === 0) return []
+      return [{ label, key: label || key, value: body }]
     })
-  })
 }
 
 export function parseAt(userData: string | null | undefined): AtRef[] {
@@ -166,14 +243,29 @@ export function mentionsAll(at: readonly AtRef[], sessionId: string) {
   return at.some((item) => item.account === sessionId || item.name === "所有人" || item.name === "@所有人")
 }
 
+/** 客户端给媒体消息写的正文占位，没有信息量。 */
+function placeholderText(value: string | null | undefined) {
+  const text = (value ?? "").trim()
+  return (
+    text === "发来一个文件" ||
+    text === "发来一张图片" ||
+    text === "发来一个图片" ||
+    text === "发来一段语音" ||
+    text === "发来一段视频"
+  )
+}
+
 export function toMessage(row: ChatRow): ChatMessage {
   const createdAt = epoch(row.CreatedTime)
+  const kind = kindOf(row.MsgType)
+  // 客户端给媒体消息写的占位正文（「发来一个文件」）只说明类型，下面已经有文件卡，正文不再重复。
+  const text = placeholderText(row.Msg) ? "" : (row.Msg ?? "")
   return {
     id: row.Id ?? 0,
     msgId: row.MsgId ?? "",
     msgType: row.MsgType ?? 0,
-    kind: kindOf(row.MsgType),
-    text: row.Msg ?? "",
+    kind,
+    text,
     sender: row.Sender ?? "",
     senderNick: row.SenderNick ?? (row.Sender ?? ""),
     receiver: row.Receiver ?? "",

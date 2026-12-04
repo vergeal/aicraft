@@ -41,6 +41,10 @@ export const SessionRow = Schema.Struct({
   unread: Schema.Number,
   /** 会话里有人 @ 我（或 @所有人）。 */
   atMe: Schema.Boolean,
+  /** 置顶：列表里排在普通会话之前。 */
+  pinned: Schema.Boolean,
+  /** 免打扰：不显示未读徽标，也不计入全局未读。 */
+  muted: Schema.Boolean,
   /** 群聊。 */
   group: Schema.Boolean,
   /** 对方的在线快照（本地库 `OnLineState = 1`）；群聊恒为 false。 */
@@ -78,12 +82,16 @@ export const MessageRow = Schema.Struct({
   atMe: Schema.Boolean,
   /** @ 到的名字，用于正文高亮。 */
   atNames: Schema.Array(Schema.String),
+  /** 真实的 @ 列表；正文里手打的 `@某某` 不在里面，因此不会被当成提醒。 */
+  at: Schema.Array(Schema.Struct({ account: Schema.String, name: Schema.String })),
   /** 文件名；合并转发的正文文件名也在里面。 */
   fileName: Schema.String,
   /** 文件大小，字节；未知为 0。 */
   fileSize: Schema.Number,
   /** 本地绝对路径：图片读取、合并转发解码、打开文件都用它。 */
   filePath: Schema.String,
+  /** 服务端下载地址：本地没有副本时用它在线打开（在线文档、转发的文件）。 */
+  fileUrl: Schema.String,
   /** 应用消息的卡片：图标、应用名、标题与字段列表；普通消息没有这个字段。 */
   app: Schema.optional(
     Schema.Struct({
@@ -93,8 +101,14 @@ export const MessageRow = Schema.Struct({
       name: Schema.String,
       /** 卡片标题。 */
       title: Schema.String,
-      /** 卡片字段，按服务端给定顺序。 */
-      fields: Schema.Array(Schema.Struct({ key: Schema.String, value: Schema.String })),
+      /** 邮件通知的主标题；普通服务卡为空串。 */
+      headline: Schema.String,
+      /** 主标题下的描述。 */
+      summary: Schema.String,
+      /** 卡片字段，按服务端给定顺序；`label` 是所在组的标题。 */
+      fields: Schema.Array(Schema.Struct({ label: Schema.String, key: Schema.String, value: Schema.String })),
+      /** 卡片按钮：名字 + 打开的地址（可能是 http 链接）。 */
+      actions: Schema.Array(Schema.Struct({ name: Schema.String, url: Schema.String })),
     }),
   ),
   /**
@@ -141,6 +155,23 @@ export const MergeItemRow = Schema.Struct({
   time: Schema.Number,
   /** 媒体在文件服务器上的下载地址；图片用它内联显示，没有则回落到 [图片] 占位。 */
   remoteUrl: Schema.String,
+  /** 条目自身的地址（在线文档、文件）：http(s) 的交给浏览器打开。 */
+  url: Schema.String,
+})
+
+/** 合并转发要发出去的一条：由界面从选中的消息拼好。 */
+export const MergeSend = Schema.Struct({
+  account: Schema.String,
+  content: Schema.String,
+  msgId: Schema.String,
+  time: Schema.Number,
+  title: Schema.String,
+  type: Schema.Number,
+  url: Schema.String,
+  remoteUrl: Schema.String,
+  localPath: Schema.String,
+  userData: Schema.String,
+  sender: Schema.String,
 })
 
 /** 一条 AI 草稿。文件由另一个会话写入，这里只读。 */
@@ -195,6 +226,18 @@ export const SearchHit = Schema.Struct({
   sessionName: Schema.String,
   /** 命中的消息。 */
   message: MessageRow,
+})
+
+/** 通讯录里搜到的人：点一下就能开聊。 */
+export const ContactRow = Schema.Struct({
+  /** 工号（登录账号）。 */
+  account: Schema.String,
+  /** 备注优先、其次姓名。 */
+  name: Schema.String,
+  /** 部门全名；没有则空串。 */
+  department: Schema.String,
+  /** 本地头像绝对路径；没有则空串。 */
+  head: Schema.String,
 })
 
 /** 已读回执里的一个人。 */
@@ -309,8 +352,23 @@ export const ChatIpc = Ipc.define({
     loadMore: {},
     /** 跨会话搜索消息正文、发送人、文件名。空查询清空结果。 */
     search: { input: Schema.Struct({ query: Schema.String }) },
+    /** 按工号/姓名/部门搜索整个通讯录；空查询返回空列表。 */
+    searchPeople: {
+      input: Schema.Struct({ query: Schema.String }),
+      output: Schema.Struct({ people: Schema.Array(ContactRow) }),
+    },
     /** 本地标记已读：只改本窗口的未读显示，不回写客户端库。 */
     markRead: { input: Schema.Struct({ sessionId: Schema.String }) },
+    /** 置顶或取消置顶一个会话。 */
+    pinSession: {
+      input: Schema.Struct({ sessionId: Schema.String, pinned: Schema.Boolean }),
+      output: Schema.Struct({ ok: Schema.Boolean }),
+    },
+    /** 开启或关闭一个会话的免打扰。 */
+    muteSession: {
+      input: Schema.Struct({ sessionId: Schema.String, muted: Schema.Boolean }),
+      output: Schema.Struct({ ok: Schema.Boolean }),
+    },
     /** 一键阅读：把所有会话的未读都标为已读，并写回客户端库。 */
     markAllRead: {},
     /** 发送消息：直接走客户端消息通道，成功后写回本地库并刷新。 */
@@ -331,6 +389,27 @@ export const ChatIpc = Ipc.define({
     /** 发送图片/文件/文档：走桥接 `im.sendMedia`，成功后写回本地库并刷新。 */
     sendMedia: {
       input: Schema.Struct({ sessionId: Schema.String, filePath: Schema.String }),
+      output: Schema.Struct({ ok: Schema.Boolean, reason: Schema.String }),
+    },
+    /**
+     * 粘贴进来的图片或文件。
+     *
+     * 窗口只有 `File`，拿不到磁盘路径（Electron 的 `webUtils` 不在插件模块白名单里），
+     * 所以把字节交过来，主进程写进发送目录再走同一条发送链路。
+     */
+    sendPasted: {
+      input: Schema.Struct({
+        sessionId: Schema.String,
+        /** 文件名，带扩展名；桥接靠它推断消息类型。 */
+        name: Schema.String,
+        /** 文件字节的 base64，不带 data: 前缀。 */
+        data: Schema.String,
+      }),
+      output: Schema.Struct({ ok: Schema.Boolean, reason: Schema.String }),
+    },
+    /** 把多条消息合并成一条聊天记录发出去。 */
+    sendMerge: {
+      input: Schema.Struct({ sessionId: Schema.String, title: Schema.String, items: Schema.Array(MergeSend) }),
       output: Schema.Struct({ ok: Schema.Boolean, reason: Schema.String }),
     },
     /** 用账号密码登录消息通道，成功后把凭据存进插件数据目录。 */
@@ -385,14 +464,32 @@ export type MessageKind = typeof MessageKind.Type
 export type SessionRow = typeof SessionRow.Type
 export type MessageRow = typeof MessageRow.Type
 export type MergeItemRow = typeof MergeItemRow.Type
+export type MergeSend = typeof MergeSend.Type
 export type AvatarEntry = typeof AvatarEntry.Type
 export type DraftRow = typeof DraftRow.Type
 export type MemberRow = typeof MemberRow.Type
 export type KnowledgeHit = typeof KnowledgeHit.Type
 export type SearchHit = typeof SearchHit.Type
+export type ContactRow = typeof ContactRow.Type
 export type ReceiptPerson = typeof ReceiptPerson.Type
 export type ReceiptView = typeof ReceiptView.Type
 export type Phase = typeof Phase.Type
 export type ChatStatus = typeof ChatStatus.Type
 export type SendState = typeof SendState.Type
 export type ChatState = typeof ChatState.Type
+
+/**
+ * 一条待发送的附件：粘贴进来的图片或文件先挂在这里，用户点发送才真的发出去。
+ * 只在窗口里存在，不走 IPC，所以是普通类型而不是 Schema。
+ */
+export interface PendingFile {
+  readonly id: number
+  /** 文件名，带扩展名；桥接靠它推断消息类型。 */
+  readonly name: string
+  /** 文件字节的 base64。 */
+  readonly data: string
+  /** 图片的 data URL 预览；非图片为空串。 */
+  readonly preview: string
+  /** 字节数，界面上显示大小。 */
+  readonly size: number
+}

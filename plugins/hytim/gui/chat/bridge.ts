@@ -16,6 +16,23 @@ import type { BridgeSupervisor } from "../../src/bridge/supervisor.js"
 
 export type SendOutcome = { ok: true; msgId?: string } | { ok: false; reason: string }
 
+/** 合并转发的一条：与客户端 txt 里的 `merge_*` 字段一一对应。 */
+export interface MergeSendItem {
+  readonly account: string
+  readonly content: string
+  readonly msgId: string
+  readonly time: number
+  readonly title: string
+  /** 1 文本、4 图片、6 文件… */
+  readonly type: number
+  readonly url: string
+  readonly remoteUrl: string
+  readonly localPath: string
+  readonly userData: string
+  /** 预览行里的发送人显示名。 */
+  readonly sender: string
+}
+
 export interface LoginOutcome {
   readonly ok: boolean
   /** 账号密码已被服务端接受，但连接回调没在等待时间内到达；凭据仍应保存。 */
@@ -48,6 +65,8 @@ export interface MessageSender {
   send(sessionId: string, text: string): Promise<SendOutcome>
   /** 发送图片/文件/文档：桥接按扩展名推断消息类型（图片 4、音视频 2/3、其他 6）。 */
   sendMedia(sessionId: string, filePath: string): Promise<SendResult>
+  /** 发送合并转发：桥接把条目写成 txt，按文件消息 + sMsgType=14 发出。 */
+  sendMerge(sessionId: string, title: string, items: readonly MergeSendItem[]): Promise<SendResult>
   /** 拉群成员，用来算「未读」；单聊不需要。 */
   members(groupId: string): Promise<MembersResult>
   /** 把「我已经读过这条」上报给服务端。 */
@@ -139,6 +158,15 @@ export function createSender(options: SenderOptions): MessageSender {
         return parseSendResult(
           await client.request(METHODS.sendMedia, { sessionId, filePath, fileName: basename(filePath) }),
         )
+      } catch (cause) {
+        return { ok: false, error: cause instanceof Error ? cause.message : String(cause) }
+      }
+    },
+
+    async sendMerge(sessionId, title, items) {
+      try {
+        const client = await channel()
+        return parseSendResult(await client.request(METHODS.sendMerge, { sessionId, title, items }))
       } catch (cause) {
         return { ok: false, error: cause instanceof Error ? cause.message : String(cause) }
       }

@@ -4,7 +4,7 @@ import { DatabaseSync } from "node:sqlite"
 import { noticeNames, resolveGroupNames } from "../../src/chat/groups.js"
 import { PRESENCE_MSGTYPE, kindOf, parseAppCard, toMessage } from "../../src/chat/message.js"
 import type { ChatRow } from "../../src/chat/message.js"
-import type { MessageRow, SessionRow } from "./contract.js"
+import type { ContactRow, MessageRow, SessionRow } from "./contract.js"
 
 /**
  * 主进程侧对客户端本地的只读访问。
@@ -51,7 +51,7 @@ export function bridgeRunning(root: string) {
 }
 
 /** 会话列表：消息表聚合 + 群名 + lastmsg 未读 + 通讯录显示名。 */
-export function readSessions(root: string, account: string, marked: ReadonlyMap<string, number>): SessionRow[] {
+export function readSessions(root: string, account: string, marked: ReadonlyMap<string, number>): Omit<SessionRow, "pinned" | "muted">[] {
   const path = chatDbPath(root, account)
   if (!existsSync(path)) return []
   const db = open(path)
@@ -100,7 +100,7 @@ export function readSessions(root: string, account: string, marked: ReadonlyMap<
           preview: previewOf(detail),
           lastAt: item.lastAt ?? 0,
           unread: markedAt(item, marked, unread),
-          atMe: item.atMe === 1,
+          atMe: item.atMeAt > (marked.get(item.sessionId) ?? 0),
           group,
           online: group ? false : (person?.online ?? false),
           avatar,
@@ -396,7 +396,7 @@ function readAggregates(db: DatabaseSync) {
         sessionId,
         lastId,
         total: numberOf(row.total) ?? 0,
-        atMe: numberOf(row.atMe),
+        atMeAt: numberOf(row.atMeAt) ?? 0,
         lastAt: numberOf(row.lastAt),
       },
     ]
@@ -404,8 +404,11 @@ function readAggregates(db: DatabaseSync) {
 }
 
 function aggregatesSql() {
+  // @我 取最近一条的时间而不是 max(isAt)：界面需要「看过之后就不再提示」，
+  // 所以要把 @ 的时刻和标记已读的时刻比一比；只看有没有过，永远为真。
   return `select SessionId as sessionId, max(Id) as lastId, count(*) as total,
-                 max(isAt) as atMe, max(cast(CreatedTime as integer)) as lastAt
+                 max(case when coalesce(isAt, 0) = 1 then cast(CreatedTime as integer) else 0 end) as atMeAt,
+                 max(cast(CreatedTime as integer)) as lastAt
           from chatmsg where MsgType <> ${PRESENCE_MSGTYPE} group by SessionId order by lastAt desc limit ?`
 }
 
@@ -550,6 +553,45 @@ export function readPersonHeads(root: string, account: string) {
 }
 
 /**
+ * 按工号、姓名或部门搜索整个通讯录。
+ *
+ * 通讯录是 `Person` 全表，不只是有聊天记录的会话；用户找同事时正是按工号/姓名搜。
+ * `LIKE` 里的 `%`/`_` 用 ESCAPE 转义，避免输入被当成通配符。
+ */
+export function searchPeople(root: string, account: string, term: string, limit = 30): ContactRow[] {
+  const needle = term.trim()
+  if (needle.length === 0) return []
+  const path = addressDbPath(root, account)
+  if (!existsSync(path)) return []
+  const like = `%${needle.replace(/[\\%_]/g, "\\$&")}%`
+  const db = open(path)
+  try {
+    return query(
+      db,
+      `select Account, Name, Remark, DptFullName, LocalHeadUrl, Url from Person
+       where Account is not null and Account <> ''
+         and (Account like ?1 escape '\\' or Name like ?1 escape '\\' or Remark like ?1 escape '\\' or DptFullName like ?1 escape '\\')
+       order by case when Account like ?2 escape '\\' then 0 else 1 end, Name
+       limit ?3`,
+      [like, `${needle.replace(/[\\%_]/g, "\\$&")}%`, limit],
+    ).flatMap((row) => {
+      const id = text(row.Account)
+      if (id.length === 0) return []
+      return [
+        {
+          account: id,
+          name: text(row.Remark) || text(row.Name) || id,
+          department: text(row.DptFullName),
+          head: localHeadFile(root, text(row.LocalHeadUrl), text(row.Url)),
+        },
+      ]
+    })
+  } finally {
+    db.close()
+  }
+}
+
+/**
  * 本地头像文件。`LocalHeadUrl` 有文件就直接用；否则按 `Url` 最后一段首个 `.` 之前的部分去 `HeadFiles` 找。
  * 客户端下载头像时就是用这个文件名，所以远程地址与本地文件能对得上。
  */
@@ -639,9 +681,11 @@ function messageRow(row: ChatRow, account: string, people: Map<string, PersonEnt
     createdAt: message.createdAt,
     atMe: message.isAt,
     atNames: message.at.map((item) => item.name).filter((name) => name.length > 0),
+    at: message.at.map((item) => ({ account: item.account, name: item.name })),
     fileName: message.fileName,
     fileSize: numberOf(row.FileSize) ?? 0,
     filePath: message.fileFullPath,
+    fileUrl: message.fileUrl,
     ...(app === undefined ? {} : { app }),
     ...(merge === undefined ? {} : { merge }),
   }

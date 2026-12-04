@@ -1,7 +1,7 @@
 import type { Context } from "@aicraft/aix/gui"
 import { For, Show, createEffect, createMemo, createSignal, onMount } from "solid-js"
 import { Face, avatarOf } from "./avatar.js"
-import type { DraftRow, MemberRow, SendState } from "./contract.js"
+import type { DraftRow, MemberRow, PendingFile, SendState } from "./contract.js"
 import { text } from "./i18n.js"
 
 /**
@@ -27,6 +27,11 @@ export function Composer(props: {
   onSend: (body: string, at: readonly string[]) => void
   /** 挑一个本地文件直接发出：图片按钮走 image（带扩展名过滤），回形针走 file（不过滤）。 */
   onPickMedia: (kind: "image" | "file") => void
+  /** 粘贴进来的图片或文件；文字粘贴仍交给浏览器。 */
+  onPasteFiles: (files: readonly File[]) => void
+  /** 待发送的附件：粘贴进来先挂在这里，随输入框一起发。 */
+  attachments: readonly PendingFile[]
+  onRemoveAttachment: (id: number) => void
   onUseDraft: (value: string) => void
   onIgnoreDraft: () => void
   onRefresh: () => void
@@ -40,7 +45,9 @@ export function Composer(props: {
   const mentioned = new Map<string, string>()
 
   const locked = () => !props.send.enabled
-  const canSend = () => props.send.enabled && !props.sending && props.value.trim().length > 0
+  // 只有附件、没有文字也要能发：和微信里先粘一张图再点发送一样。
+  const canSend = () =>
+    props.send.enabled && !props.sending && (props.value.trim().length > 0 || props.attachments.length > 0)
 
   const candidates = createMemo(() => {
     const query = mentionQuery().trim().toLowerCase()
@@ -166,6 +173,30 @@ export function Composer(props: {
         <div class="send-note">{props.notice}</div>
       </Show>
 
+      <Show when={props.attachments.length > 0}>
+        <div class="attachments" role="list" aria-label={text(props.ctx, "hytim.chat.composer.attachments")}>
+          <For each={props.attachments}>
+            {(file) => (
+              <div class="attachment" role="listitem">
+                <Show when={file.preview.length > 0} fallback={<span class="attachment-file" aria-hidden="true">{extOf(file.name)}</span>}>
+                  <img class="attachment-thumb" src={file.preview} alt="" />
+                </Show>
+                <span class="attachment-name" title={file.name}>{file.name}</span>
+                <span class="attachment-size">{sizeOf(file.size)}</span>
+                <button
+                  class="attachment-remove"
+                  type="button"
+                  aria-label={text(props.ctx, "hytim.chat.composer.attach.remove")}
+                  onClick={() => props.onRemoveAttachment(file.id)}
+                >
+                  ×
+                </button>
+              </div>
+            )}
+          </For>
+        </div>
+      </Show>
+
       <div class="box" data-locked={locked() ? "true" : undefined}>
         <Show when={mentionOpen()}>
           <div class="mention-pop" role="listbox" aria-label={text(props.ctx, "hytim.chat.ai.members")}>
@@ -208,6 +239,13 @@ export function Composer(props: {
             props.onInput(event.currentTarget.value)
             syncMention()
             resize()
+          }}
+          onPaste={(event) => {
+            // 剪贴板里只有文字时照常粘贴；带文件就接管，否则 Chromium 会把文件名的文本也插进来。
+            const files = Array.from(event.clipboardData?.files ?? [])
+            if (files.length === 0) return
+            event.preventDefault()
+            props.onPasteFiles(files)
           }}
           onKeyDown={(event) => {
             if (mentionOpen() && candidates().length > 0) {
@@ -288,4 +326,17 @@ export function Composer(props: {
       </div>
     </div>
   )
+}
+
+/** 附件块上的扩展名标：没有扩展名就画一个问号，不猜。 */
+function extOf(name: string) {
+  const match = /\.([a-z0-9]{1,5})$/i.exec(name)
+  return match ? match[1].toUpperCase() : "?"
+}
+
+/** 附件大小：按 IM 的习惯用 KB/MB 一位小数，单位不进 i18n。 */
+function sizeOf(bytes: number) {
+  if (bytes < 1024) return `${bytes} B`
+  if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(1)} KB`
+  return `${(bytes / 1024 / 1024).toFixed(1)} MB`
 }

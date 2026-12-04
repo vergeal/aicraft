@@ -14,6 +14,7 @@ export const METHODS = {
   state: "auth.state",
   sendMessage: "im.sendMessage",
   sendMedia: "im.sendMedia",
+  sendMerge: "im.sendMerge",
   sessions: "im.sessions",
   members: "im.members",
   markRead: "im.markRead",

@@ -47,6 +47,8 @@ export function MessageStream(props: {
   avatars: Record<string, string>
   /** 当前会话 id：取回执名单要用。 */
   sessionId: string
+  /** 本人的账号：区分「@我」和「@别人」。 */
+  selfAccount: string
   /** 回执版本号：收到新回执就变，弹窗据此重新取名单。 */
   receiptVersion: number
   onReceipts: (input: { sessionId: string; msgId: string; createdAt: number; retry?: boolean }) => Promise<ReceiptView>
@@ -63,6 +65,10 @@ export function MessageStream(props: {
   onProfile: (message: MessageRow, element: HTMLElement) => void
   /** 右键发送者头像：资料 / 发消息 / 复制账号。 */
   onPersonMenu: (message: MessageRow, target: MenuTarget) => void
+  /** 多选合并转发。 */
+  picking: boolean
+  picked: ReadonlySet<number>
+  onPick: (message: MessageRow) => void
 }) {
   let stream: HTMLDivElement | undefined
   const [atBottom, setAtBottom] = createSignal(true)
@@ -216,6 +222,7 @@ export function MessageStream(props: {
                     message={row.message}
                     grouped={row.grouped}
                     self={row.self}
+                    selfAccount={props.selfAccount}
                     avatars={props.avatars}
                     onMedia={props.onMedia}
                     onMerge={props.onMerge}
@@ -226,6 +233,9 @@ export function MessageStream(props: {
                     onProfile={props.onProfile}
                     onPersonMenu={props.onPersonMenu}
                     onReceipt={() => setReceiptOf(row.message)}
+                    picking={props.picking}
+                    picked={props.picked.has(row.message.id)}
+                    onPick={props.onPick}
                   />
                 )
               }}
@@ -282,6 +292,7 @@ function Message(props: {
   message: MessageRow
   grouped: boolean
   self: boolean
+  selfAccount: string
   avatars: Record<string, string>
   onMedia: (path: string, msgId: string) => Promise<string>
   onMerge: (input: { path: string; msgId: string }) => Promise<{ items: readonly MergeItemRow[]; error: string }>
@@ -294,6 +305,10 @@ function Message(props: {
   onPersonMenu: (message: MessageRow, target: MenuTarget) => void
   /** 打开这条消息的已读回执弹窗。 */
   onReceipt: () => void
+  /** 多选合并转发：选中模式与已选消息。 */
+  picking: boolean
+  picked: boolean
+  onPick: (message: MessageRow) => void
 }) {
   const [expanded, setExpanded] = createSignal(false)
   /** 应用卡片字段较多（告警常带十几项）：默认只列前几条，其余展开看。 */
@@ -322,6 +337,8 @@ function Message(props: {
       data-mid={props.message.id}
       data-grouped={props.grouped ? "true" : undefined}
       data-self={props.self ? "true" : undefined}
+      data-picking={props.picking ? "true" : undefined}
+      data-picked={props.picked ? "true" : undefined}
       tabIndex={0}
       onContextMenu={(event) => props.onMenu(props.message, event)}
       onKeyDown={(event) => {
@@ -331,6 +348,15 @@ function Message(props: {
         }
       }}
     >
+      <Show when={props.picking}>
+        <input
+          class="pick"
+          type="checkbox"
+          checked={props.picked}
+          aria-label={props.message.senderNick || props.message.sender}
+          onChange={() => props.onPick(props.message)}
+        />
+      </Show>
       <Show when={!props.self}>
         {/* 头像单独响应点击与右键；键盘用户先聚焦它，再按 Shift+F10。 */}
         <button
@@ -377,7 +403,7 @@ function Message(props: {
             classList={{ "bubble--block": long(), "bubble--prose": long() }}
           >
             <span class="bubble-text" data-clamped={clamped() ? "true" : undefined}>
-              <Rich ctx={props.ctx} body={body()} names={props.message.atNames} atMe={props.message.atMe} />
+              <Rich ctx={props.ctx} body={body()} at={props.message.at} selfAccount={props.selfAccount} />
             </span>
             <Show when={long()}>
               <button class="expand" type="button" onClick={() => setExpanded(!expanded())}>
@@ -392,7 +418,7 @@ function Message(props: {
         <Show when={props.message.kind === "image"}>
           <div class="bubble bubble--block bubble--w">
             <Show when={body().length > 0}>
-              <Rich ctx={props.ctx} body={body()} names={props.message.atNames} atMe={props.message.atMe} />
+              <Rich ctx={props.ctx} body={body()} at={props.message.at} selfAccount={props.selfAccount} />
             </Show>
             <div class="shots">
               <Shot
@@ -409,9 +435,14 @@ function Message(props: {
         <Show when={props.message.kind === "file"}>
           <div class="bubble bubble--block bubble--w">
             <Show when={body().length > 0}>
-              <Rich ctx={props.ctx} body={body()} names={props.message.atNames} atMe={props.message.atMe} />
+              <Rich ctx={props.ctx} body={body()} at={props.message.at} selfAccount={props.selfAccount} />
             </Show>
-            <div class="file">
+            <button
+              class="file"
+              type="button"
+              title={text(props.ctx, "hytim.chat.msg.file.open")}
+              onClick={() => props.onOpenFile(props.message.filePath || props.message.fileUrl)}
+            >
               <span class="file-mark" aria-hidden="true">
                 {fileMark(props.message.fileName)}
               </span>
@@ -419,7 +450,7 @@ function Message(props: {
                 <span class="file-name">{props.message.fileName || body() || text(props.ctx, "hytim.chat.msg.file.open")}</span>
                 <span class="file-size">{fileMeta(props.ctx, props.message)}</span>
               </span>
-            </div>
+            </button>
           </div>
         </Show>
 
@@ -427,20 +458,34 @@ function Message(props: {
           {(app) => (
             <div class="app-card">
               <div class="app-card-head">
+                <Show when={app().icon.length > 0}>
+                  <img class="app-card-icon" src={app().icon} alt="" />
+                </Show>
                 <span class="app-card-name">{app().name || props.message.senderNick}</span>
                 <span class="app-card-tag">{text(props.ctx, "hytim.chat.msg.app.tag")}</span>
               </div>
               <Show when={app().title.length > 0}>
                 <p class="app-card-title">{app().title}</p>
               </Show>
+              <Show when={app().headline.length > 0}>
+                <p class="app-card-headline">{app().headline}</p>
+              </Show>
+              <Show when={app().summary.length > 0}>
+                <p class="app-card-summary">{app().summary}</p>
+              </Show>
               <Show when={app().fields.length > 0}>
                 <dl class="app-card-fields">
                   <For each={cardFields(app().fields, cardOpen())}>
-                    {(field) => (
-                      <div class="app-card-field">
-                        <dt>{field.key}</dt>
-                        <dd>{field.value}</dd>
-                      </div>
+                    {(item) => (
+                      <>
+                        <Show when={item.group.length > 0}>
+                          <div class="app-card-group">{item.group}</div>
+                        </Show>
+                        <div class="app-card-field">
+                          <dt>{item.field.key}</dt>
+                          <dd>{item.field.value}</dd>
+                        </div>
+                      </>
                     )}
                   </For>
                 </dl>
@@ -451,6 +496,22 @@ function Message(props: {
                       : text(props.ctx, "hytim.chat.msg.app.more", { count: app().fields.length - CARD_FIELDS })}
                   </button>
                 </Show>
+              </Show>
+              <Show when={app().actions.length > 0}>
+                <div class="app-card-actions">
+                  <For each={app().actions}>
+                    {(action) => (
+                      <button
+                        class="app-card-action"
+                        type="button"
+                        disabled={action.url.length === 0}
+                        onClick={() => props.onOpenFile(action.url)}
+                      >
+                        {action.name || text(props.ctx, "hytim.chat.msg.app.open")}
+                      </button>
+                    )}
+                  </For>
+                </div>
               </Show>
             </div>
           )}
@@ -498,6 +559,7 @@ function Message(props: {
               message={props.message}
               result={merge()!}
               onMedia={props.onMergeMedia}
+              onOpenFile={props.onOpenFile}
               onClose={() => setMergeOpen(false)}
             />
           </Show>
@@ -586,6 +648,7 @@ function MergeDialog(props: {
   message: MessageRow
   result: { items: readonly MergeItemRow[]; error: string }
   onMedia: (url: string) => Promise<string>
+  onOpenFile: (path: string) => void
   onClose: () => void
 }) {
   let dialog: HTMLDivElement | undefined
@@ -642,7 +705,22 @@ function MergeDialog(props: {
                         <span class="md-time">{clockOf(item.time)}</span>
                       </Show>
                     </div>
-                    <Show when={item.kind === "image"} fallback={<p class="md-text">{item.content || item.title}</p>}>
+                    <Show
+                      when={item.kind === "image"}
+                      fallback={
+                        <Show
+                          when={item.url.length > 0}
+                          fallback={<p class="md-text">{item.content || item.title}</p>}
+                        >
+                          <button class="file md-file" type="button" onClick={() => props.onOpenFile(item.url)}>
+                            <span class="file-mark" aria-hidden="true">{fileMark(item.title)}</span>
+                            <span class="file-text">
+                              <span class="file-name">{item.title || item.content || text(props.ctx, "hytim.chat.msg.file.open")}</span>
+                            </span>
+                          </button>
+                        </Show>
+                      }
+                    >
                       <MergeShot ctx={props.ctx} url={item.remoteUrl} onMedia={props.onMedia} />
                       <Show when={item.content.length > 0}>
                         <p class="md-text">{item.content}</p>
@@ -875,24 +953,37 @@ function ReceiptDialog(props: {
   )
 }
 
-/** 正文里的 @ 高亮：@我 的整块先涂红，其余按 atNames 逐个匹配。 */
-function Rich(props: { ctx: Context; body: string; names: readonly string[]; atMe: boolean }) {
+/** 正文里的 @：只认 UserData 里的真实提醒。自己的（含所有人）用底色，别人的用蓝字。 */
+function Rich(props: { ctx: Context; body: string; at: readonly { account: string; name: string }[]; selfAccount: string }) {
   const parts = createMemo(() => {
-    const names = props.names.filter((name) => name.length > 0)
-    const needles = names.map((name) => `@${name}`)
-    if (props.atMe && !needles.some((needle) => props.body.includes(needle))) needles.push("@所有人")
-    if (needles.length === 0) return [{ body: props.body, at: false }]
-    const pattern = new RegExp(`(${needles.map(escapeRegExp).join("|")})`, "g")
+    const refs = props.at.filter((ref) => ref.name.length > 0 || ref.account.length > 0)
+    if (refs.length === 0) return [{ body: props.body, kind: "text" as const }]
+    const accounts = new Map<string, string>()
+    for (const ref of refs) accounts.set(`@${ref.name || ref.account}`, ref.account)
+    const pattern = new RegExp(`(${[...accounts.keys()].map(escapeRegExp).join("|")})`, "g")
     return props.body
       .split(pattern)
       .filter((part) => part.length > 0)
-      .map((part) => ({ body: part, at: needles.includes(part) }))
+      .map((part) => {
+        const account = accounts.get(part)
+        if (account === undefined) return { body: part, kind: "text" as const }
+        const mine = part === "@所有人" || (props.selfAccount.length > 0 && account === props.selfAccount)
+        return { body: part, kind: mine ? ("me" as const) : ("other" as const) }
+      })
   })
 
   return (
     <>
       <For each={parts()}>
-        {(part) => (part.at ? <span class="at">{part.body}</span> : <>{part.body}</>)}
+        {(part) =>
+          part.kind === "text" ? (
+            <>{part.body}</>
+          ) : (
+            <span class="at" data-me={part.kind === "me" ? "true" : undefined}>
+              {part.body}
+            </span>
+          )
+        }
       </For>
     </>
   )
@@ -940,7 +1031,12 @@ function Shot(props: {
 const CARD_FIELDS = 4
 
 function cardFields(fields: readonly AppCardField[], open: boolean) {
-  return open ? fields : fields.slice(0, CARD_FIELDS)
+  const list = open ? fields : fields.slice(0, CARD_FIELDS)
+  // 同一个组的标题只印一次；字段按服务端 order_index 排好序，相邻即同组。
+  return list.map((field, index) => ({
+    field,
+    group: field.label.length > 0 && field.label !== (list[index - 1]?.label ?? "") ? field.label : "",
+  }))
 }
 
 

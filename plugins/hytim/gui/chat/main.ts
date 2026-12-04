@@ -23,6 +23,7 @@ import type {
   ReceiptPerson,
   SearchHit,
   SendState,
+  SessionRow,
 } from "./contract.js"
 import * as Db from "./db.js"
 import { createReceiptLedger } from "./receipts.js"
@@ -105,6 +106,41 @@ export function provideChatIpc(ctx: MainContext): IpcProvider<typeof ChatIpc.spe
     schema: Schema.Struct({ chfileRoot: Schema.String, bridgePath: Schema.String }),
     initial: { chfileRoot: "", bridgePath: "" },
   })
+  /**
+   * 会话偏好：置顶与免打扰。单独一个键，不去动 `gui` 的 schema，
+   * 老配置解码不会因为多出/缺少字段而失败。
+   */
+  const prefs = ctx.storage.store("prefs", {
+    schema: Schema.Struct({
+      pinned: Schema.Array(Schema.String),
+      muted: Schema.Array(Schema.String),
+    }),
+    initial: { pinned: [], muted: [] },
+  })
+
+  /** 置顶在前；同组按最后一条消息时间倒序。偏好只影响展示，不改客户端库。 */
+  const decorateSessions = (
+    rows: readonly Omit<SessionRow, "pinned" | "muted">[],
+    prefsValue = prefs.value,
+  ): SessionRow[] => {
+    const pinned = new Set(prefsValue.pinned)
+    const muted = new Set(prefsValue.muted)
+    return rows
+      .map((row) => ({ ...row, pinned: pinned.has(row.id), muted: muted.has(row.id) }))
+      .sort((left, right) => Number(right.pinned) - Number(left.pinned) || right.lastAt - left.lastAt)
+  }
+
+  /**
+   * 写一份新的偏好并立刻用它重排，不等下一次读盘。
+   * 返回值是写进去的值，调用方拿它算未读，避免「刚 set 完读回来还是旧的」。
+   */
+  const setPref = (key: "pinned" | "muted", id: string, on: boolean) => {
+    const before = prefs.value
+    const rest = before[key].filter((item) => item !== id)
+    const next = { ...before, [key]: on ? [...rest, id] : rest }
+    prefs.set(next)
+    return next
+  }
   // 插件自带的桥接安装在 exc 下；打包布局与版本无关，路径固定。
   const pluginRoot = join(homedir(), ".aicraft", "aix", "changhong.aicraft.hytim")
 
@@ -355,7 +391,7 @@ export function provideChatIpc(ctx: MainContext): IpcProvider<typeof ChatIpc.spe
         return current
       }
 
-      const sessions = Db.readSessions(root, login.account, markedRead)
+      const sessions = decorateSessions(Db.readSessions(root, login.account, markedRead))
       const wanted = options.target ?? selected
       const chosen = sessions.find((item) => item.id === wanted) ?? sessions[0]
       // 先算在局部变量里，全部成功后才提交到模块状态。
@@ -410,7 +446,8 @@ export function provideChatIpc(ctx: MainContext): IpcProvider<typeof ChatIpc.spe
         })
       }
       const drafts = readDrafts(dataDir, nextSelected)
-      const unread = sessions.reduce((total, item) => total + item.unread, 0)
+      // 免打扰的会话不计入全局未读角标：不然「已经静音」和「还在提醒」看起来没区别。
+      const unread = sessions.reduce((total, item) => total + (item.muted ? 0 : item.unread), 0)
       // 输入状态只在单聊显示：群聊里多个人同时打字，提示只会变成噪音。
       const presence =
         chosen === undefined || group ? { active: false, at: 0 } : Db.readTyping(root, login.account, nextSelected)
@@ -602,6 +639,12 @@ export function provideChatIpc(ctx: MainContext): IpcProvider<typeof ChatIpc.spe
       })
     },
 
+    async searchPeople(input) {
+      const account = current.status.account
+      if (input.query.trim().length === 0 || account.length === 0) return { people: [] }
+      return { people: Db.searchPeople(rootOf(), account, input.query) }
+    },
+
     async markRead(input) {
       await serial(async () => {
         // 先落库再改内存：只改内存的话重启后未读会复活，桥写进来的角标也降不下来。
@@ -611,13 +654,33 @@ export function provideChatIpc(ctx: MainContext): IpcProvider<typeof ChatIpc.spe
           console.warn("[hytim] 标记已读失败：", cause instanceof Error ? cause.message : String(cause))
         }
         markedRead.set(input.sessionId, Date.now())
+        const sessions = current.sessions.map((item) => (item.id === input.sessionId ? { ...item, unread: 0 } : item))
         current = {
           ...current,
-          sessions: current.sessions.map((item) => (item.id === input.sessionId ? { ...item, unread: 0 } : item)),
-          unread: current.sessions.reduce((total, item) => total + (item.id === input.sessionId ? 0 : item.unread), 0),
+          sessions,
+          unread: sessions.reduce((total, item) => total + (item.muted || item.id === input.sessionId ? 0 : item.unread), 0),
         }
         report()
       })
+    },
+
+    async pinSession(input) {
+      const next = setPref("pinned", input.sessionId, input.pinned)
+      current = { ...current, sessions: decorateSessions(current.sessions, next) }
+      report()
+      return { ok: true }
+    },
+
+    async muteSession(input) {
+      const next = setPref("muted", input.sessionId, input.muted)
+      const sessions = decorateSessions(current.sessions, next)
+      current = {
+        ...current,
+        sessions,
+        unread: sessions.reduce((total, item) => total + (item.muted ? 0 : item.unread), 0),
+      }
+      report()
+      return { ok: true }
     },
 
     async markAllRead() {
@@ -773,6 +836,38 @@ export function provideChatIpc(ctx: MainContext): IpcProvider<typeof ChatIpc.spe
       return { ok: true, reason: "" }
     },
 
+    async sendPasted(input) {
+      const sessionId = input.sessionId.trim()
+      if (sessionId.length === 0) return { ok: false, reason: "没有选中的会话" }
+      // 64MB 上限：再大就不该走粘贴，让用户用回形针挑文件，省得把 IPC 通道撑住。
+      if (input.data.length > 90_000_000) return { ok: false, reason: "文件太大，请用回形针选择" }
+      const bytes = Buffer.from(input.data, "base64")
+      if (bytes.length === 0) return { ok: false, reason: "粘贴的内容是空的" }
+      // 每次粘贴单独一个目录：文件名保持原样（客户端显示的就是它），又不会互相覆盖。
+      const dir = join(rootOf(), "SendFiles", String(Date.now()))
+      mkdirSync(dir, { recursive: true })
+      const path = join(dir, safeFileName(input.name))
+      writeFileSync(path, bytes)
+      const result = await sender.sendMedia(sessionId, path)
+      if (!result.ok) return { ok: false, reason: result.error.length > 0 ? result.error : "发送没有成功" }
+      await serial(async () => {
+        await load(true)
+        report()
+      })
+      return { ok: true, reason: "" }
+    },
+
+    async sendMerge(input) {
+      if (input.items.length === 0) return { ok: false, reason: "没有选中任何消息" }
+      const result = await sender.sendMerge(input.sessionId, input.title, input.items)
+      if (!result.ok) return { ok: false, reason: result.error.length > 0 ? result.error : "发送没有成功" }
+      await serial(async () => {
+        await load(true)
+        report()
+      })
+      return { ok: true, reason: "" }
+    },
+
     async receipts(input) {
       const root = rootOf()
       const account = current.status.account
@@ -915,10 +1010,11 @@ function mergeRow(item: MergeItem, names: ReadonlyMap<string, string>): MergeIte
     kind: item.kind,
     time: item.time,
     remoteUrl: item.remoteUrl,
+    url: item.url,
   }
 }
 
-const IMAGE_EXTENSIONS = ["png", "jpg", "jpeg", "gif", "bmp", "webp"]
+const IMAGE_EXTENSIONS = ["png", "jpg", "jpeg", "gif", "bmp", "webp", "heic", "heif", "tif", "tiff"]
 
 interface OpenDialogResult {
   readonly canceled: boolean
@@ -1119,4 +1215,14 @@ function avatarMime(bytes: Buffer) {
   if (bytes.length >= 8 && bytes[0] === 0x89 && bytes[1] === 0x50 && bytes[2] === 0x4e && bytes[3] === 0x47) return "image/png"
   if (bytes.subarray(0, 5).toString().startsWith("<")) return ""
   return "image/png"
+}
+
+/** 粘贴过来的文件名只留最后一段：去掉路径分隔符与文件名非法字符，空名给个默认值。 */
+function safeFileName(name: string) {
+  const base = name.split(/[\\/]/).pop() ?? ""
+  const cleaned = base
+    .replace(/[\\/:*?"<>|]/g, "_")
+    .replace(/[\u0000-\u001f]/g, "")
+    .trim()
+  return cleaned.length > 0 ? cleaned : "粘贴文件"
 }

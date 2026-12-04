@@ -1,5 +1,5 @@
-import { MainSurface, Style } from "@aicraft/aix/gui"
-import type { Context } from "@aicraft/aix/gui"
+import { MainSurface, MenuItem, Panel, Style } from "@aicraft/aix/gui"
+import type { Context, PanelTab } from "@aicraft/aix/gui"
 import { Schema } from "effect"
 import { createSignal } from "solid-js"
 import { ChatIpc } from "./contract.js"
@@ -10,6 +10,9 @@ import { RAIL_DEFAULT } from "./util.js"
 
 /** 左栏宽度：拖动分隔线改，窗口记住上次的值。 */
 const Layout = Schema.Struct({ listWidth: Schema.Number })
+
+/** 右栏标签 id；宿主侧键是 `${ctx.id}:${PANEL_TAB}`。 */
+const PANEL_TAB = "chat"
 
 /**
  * 聊天主界面：注册为一级导航页 `/plugins/<plugin>/chat`。
@@ -60,5 +63,51 @@ export function registerChat(ctx: Context) {
         onFullPage={(value) => setFullPage(value)}
       />
     ),
+  })
+
+  /*
+   * 同一份聊天界面的窄版：放在会话右侧边栏里，可以一直开着，一边跟 AI 对话一边看虹云通。
+   * 侧栏摆不下左栏会话列表，所以 `compact` 只画当前会话，切换靠标题旁的下拉。
+   */
+  const panelKey = `${ctx.id}:${PANEL_TAB}`
+  const panelTab: PanelTab = {
+    id: PANEL_TAB,
+    get title() {
+      return text(ctx, "hytim.chat.nav")
+    },
+    closable: "compact",
+  }
+
+  ctx.add(Panel, {
+    id: PANEL_TAB,
+    region: "side",
+    width: "narrow",
+    list: (input) => (input.open.includes(PANEL_TAB) ? [panelTab] : []),
+    render: () => (
+      <ChatPage
+        ctx={ctx}
+        client={client}
+        compact
+        listWidth={() => RAIL_DEFAULT}
+        onListWidth={() => undefined}
+        onListWidthEnd={() => undefined}
+        onFullPage={() => undefined}
+      />
+    ),
+  })
+
+  ctx.add(MenuItem, (): MenuItem | undefined => {
+    const session = ctx.sessions.current()
+    if (session === undefined) return undefined
+    const state = ctx.layout.state(panelKey, session)
+    return {
+      menu: "session.panel",
+      id: PANEL_TAB,
+      title: text(ctx, "hytim.chat.nav"),
+      icon: "bubble-5",
+      order: 90,
+      opened: state === "open" || state === "active" || state === "visible",
+      run: () => ctx.layout.toggle(panelKey, session),
+    }
   })
 }

@@ -1,6 +1,6 @@
 import type { Context } from "@aicraft/aix/gui"
 import { For, Show, createMemo } from "solid-js"
-import type { DraftRow, SearchHit, SessionRow } from "./contract.js"
+import type { ContactRow, DraftRow, SearchHit, SessionRow } from "./contract.js"
 import { text } from "./i18n.js"
 import type { MenuTarget } from "./menu.js"
 import { Face, GroupFace, avatarOf } from "./avatar.js"
@@ -19,6 +19,8 @@ export function Rail(props: {
   unread: number
   query: string
   hits: readonly SearchHit[]
+  /** 通讯录命中的同事。 */
+  people: readonly ContactRow[]
   searching: boolean
   drafts: readonly DraftRow[]
   avatars: Record<string, string>
@@ -113,6 +115,21 @@ export function Rail(props: {
         </div>
 
         <Show when={!props.searching}>
+          <Show when={props.people.length > 0}>
+            <div class="hits-section">{text(props.ctx, "hytim.chat.search.contacts", { count: props.people.length })}</div>
+            <For each={props.people}>
+              {(person) => (
+                <button class="hit hit--person" type="button" onClick={() => props.onSelect(person.account)}>
+                  <Face small name={person.name} src={avatarOf(props.avatars, person.head)} />
+                  <span class="hit-person">
+                    <span class="hit-name">{person.name}</span>
+                    <span class="hit-meta">{[person.account, person.department].filter((part) => part.length > 0).join(" · ")}</span>
+                  </span>
+                </button>
+              )}
+            </For>
+          </Show>
+
           <For each={props.hits}>
             {(hit) => (
               <button class="hit" type="button" onClick={() => props.onSelect(hit.sessionId, hit.message.id)}>
@@ -127,7 +144,7 @@ export function Rail(props: {
             )}
           </For>
 
-          <Show when={props.hits.length === 0 && props.query.trim().length > 0}>
+          <Show when={props.hits.length === 0 && props.people.length === 0 && props.query.trim().length > 0}>
             <div class="search-empty">
               <strong>{text(props.ctx, "hytim.chat.search.empty")}</strong>
               {text(props.ctx, "hytim.chat.search.noMore.hint")}
@@ -200,6 +217,16 @@ export function Rail(props: {
                     <span class="entry-head">
                       {row.session.group ? <GroupGlyph /> : <DirectGlyph />}
                       <span class="entry-name">{row.session.name}</span>
+                      <Show when={row.session.pinned}>
+                        <span class="entry-mark" title={text(props.ctx, "hytim.chat.entry.pinned")} aria-hidden="true">
+                          <PinGlyph />
+                        </span>
+                      </Show>
+                      <Show when={row.session.muted}>
+                        <span class="entry-mark" title={text(props.ctx, "hytim.chat.entry.muted")} aria-hidden="true">
+                          <MuteGlyph />
+                        </span>
+                      </Show>
                       <span class="entry-time">{rowTime(props.ctx, row.session.lastAt)}</span>
                     </span>
                     <span class="entry-line">
@@ -207,7 +234,7 @@ export function Rail(props: {
                         <Show when={draftSessions().has(row.session.id)}>
                           <span class="draft-mark">{text(props.ctx, "hytim.chat.ai.drafts")}</span>
                         </Show>
-                        <Show when={row.session.unread > 0} fallback={row.session.preview}>
+                        <Show when={row.session.unread > 0 && !row.session.muted} fallback={row.session.preview}>
                           <span class="hl">{row.session.preview}</span>
                         </Show>
                       </span>
@@ -216,7 +243,7 @@ export function Rail(props: {
                           @
                         </span>
                       </Show>
-                      <Show when={!row.session.atMe && row.session.unread > 0}>
+                      <Show when={!row.session.atMe && row.session.unread > 0 && !row.session.muted}>
                         <span class="badge badge--count" aria-hidden="true">
                           {row.session.unread > 99 ? "99+" : row.session.unread}
                         </span>
@@ -327,6 +354,27 @@ function DirectGlyph() {
     <svg class="entry-kind" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4" aria-hidden="true">
       <circle cx="8" cy="5.5" r="2.6" />
       <path d="M3.2 13.5c0-2.6 2.1-4.2 4.8-4.2s4.8 1.6 4.8 4.2" />
+    </svg>
+  )
+}
+
+/** 置顶的小图钉。 */
+function PinGlyph() {
+  return (
+    <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" aria-hidden="true">
+      <path d="M6 2.5h4l-.6 3.4 2.1 2.1H4.5l2.1-2.1z" />
+      <path d="M8 8v5" />
+    </svg>
+  )
+}
+
+/** 免打扰的斜线铃铛。 */
+function MuteGlyph() {
+  return (
+    <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" aria-hidden="true">
+      <path d="M4 10.5V7a4 4 0 0 1 7.4-2.1" />
+      <path d="M12 8v2.5l1.2 1.2H3.2L4.4 10.5" />
+      <path d="M2.6 2.6 13.4 13.4" />
     </svg>
   )
 }

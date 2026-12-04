@@ -266,7 +266,8 @@ int inferMsgType(const std::string& path) {
            name.compare(name.size() - suffix.size(), suffix.size(), suffix) == 0;
   };
   if (ends(".jpg") || ends(".jpeg") || ends(".png") || ends(".gif") ||
-      ends(".bmp") || ends(".webp")) {
+      ends(".bmp") || ends(".webp") || ends(".heic") || ends(".heif") ||
+      ends(".tif") || ends(".tiff")) {
     return 4;
   }
   if (ends(".mp3") || ends(".wav") || ends(".amr") || ends(".aac") ||
@@ -561,6 +562,88 @@ Value rpcSendMedia(const Value& params) {
   return v;
 }
 
+/**
+ * 发送合并转发。
+ *
+ * 与客户端同一种做法：把选中的消息按 `merge_*` 字段序列化成 JSON，base64 后写成 txt 文件，
+ * 用文件消息（`Msg_Type_File`）发出，userData 里带 `sMsgType: 14` 与标题/预览；
+ * 服务端据此把它存成 245（合并转发）。文件留在本机发送目录，不删，重试与本地库都还要用。
+ */
+Value rpcSendMerge(const Value& params) {
+  Value v = Value::object();
+  const std::string sessionId = paramString(params, "sessionId");
+  if (sessionId.empty()) {
+    v.set("ok", Value::boolean(false));
+    v.set("error", Value::string("缺少 sessionId"));
+    return v;
+  }
+  const Value* items = params.find("items");
+  if (items == nullptr || items->type != Value::ARR || items->arr.empty()) {
+    v.set("ok", Value::boolean(false));
+    v.set("error", Value::string("没有选中任何消息"));
+    return v;
+  }
+
+  Value list = Value::array();
+  std::string previews;
+  int previewCount = 0;
+  for (const auto& item : items->arr) {
+    Value entry = Value::object();
+    const std::string content = item.getString("content");
+    const std::string title = item.getString("title");
+    entry.set("merge_account", Value::string(item.getString("account")));
+    entry.set("merge_content", Value::string(content));
+    entry.set("merge_messageId", Value::string(item.getString("msgId")));
+    entry.set("merge_time", Value::string(std::to_string((long long)item.getInt("time", 0))));
+    entry.set("merge_title", Value::string(title.empty() ? content : title));
+    entry.set("merge_type", Value::string(std::to_string(item.getInt("type", 1))));
+    entry.set("merge_url", Value::string(item.getString("url")));
+    entry.set("merge_remote_url", Value::string(item.getString("remoteUrl")));
+    entry.set("merge_fileLocalPath", Value::string(item.getString("localPath")));
+    entry.set("merge_userData", Value::string(item.getString("userData")));
+    list.arr.push_back(entry);
+
+    if (previewCount < 4) {
+      const std::string name = item.getString("sender");
+      std::string line = name.empty() ? content : name + ":" + content;
+      if (!line.empty()) {
+        if (!previews.empty()) previews += "[rx_str_merge_des]";
+        previews += line;
+        ++previewCount;
+      }
+    }
+  }
+
+  const std::string encoded = hyt::base64Encode(list.dump());
+  const std::string dir = hyt::joinPath(hyt::chRootDir(), "SendFiles");
+  hyt::ensureDir(dir);
+  const std::string stamp = std::to_string(hyt::nowMs());
+  const std::string path = hyt::joinPath(dir, stamp + "_multi" + stamp + ".txt");
+  if (!hyt::writeFileAtomic(path, encoded)) {
+    v.set("ok", Value::boolean(false));
+    v.set("error", Value::string("写入合并记录文件失败"));
+    return v;
+  }
+
+  Value userData = Value::object();
+  userData.set("sMsgType", Value::number(14));
+  userData.set("title", Value::string(paramString(params, "title")));
+  userData.set("msgDesc", Value::string(previews));
+
+  hyt::SendRequest request;
+  request.sessionId = sessionId;
+  request.filePath = path;
+  request.displayName = hyt::fileNameOf(path);
+  request.msgType = 6;
+  request.userData = userData.dump();
+  hyt::SendResult result = hyt::SdkHost::instance().sendMedia(request);
+  v.set("ok", Value::boolean(result.ok));
+  v.set("msgId", Value::string(result.msgId));
+  v.set("ret", Value::number(result.ret));
+  v.set("error", Value::string(result.error));
+  return v;
+}
+
 Value rpcDownload(const Value& params) {
   Value v = Value::object();
   std::string msgId = paramString(params, "msgId");
@@ -679,6 +762,8 @@ void handleRequest(hyt_socket fd, const Value& req) {
     respond(fd, id, rpcSendMessage(params));
   } else if (method == "im.sendMedia") {
     respond(fd, id, rpcSendMedia(params));
+  } else if (method == "im.sendMerge") {
+    respond(fd, id, rpcSendMerge(params));
   } else if (method == "im.download") {
     respond(fd, id, rpcDownload(params));
   } else if (method == "im.mergeContent") {

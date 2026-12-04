@@ -91,6 +91,36 @@ export const css = `
 .hytim-shell[data-blank="true"] > .desk,
 .hytim-shell[data-blank="true"] > .panel { display: none; }
 
+/* 窄版（右侧边栏）：只有对话一栏，左栏与资料栏都不在，纸的边缘也不需要再抬起来。 */
+.hytim-shell[data-compact="true"] { grid-template-columns: minmax(0, 1fr); }
+.hytim-shell[data-compact="true"] .desk { border-top-left-radius: 0; box-shadow: none; }
+.hytim-shell[data-compact="true"] .head { padding: 0 12px; }
+.hytim-shell[data-compact="true"] .stream { padding-inline: 14px; }
+.hytim-shell[data-compact="true"] .composer { padding: 8px 14px 12px; }
+/* 窄版标题行放不下分类标签：让名字自己截断，按钮一个不少。 */
+.hytim-shell[data-compact="true"] .head .pill { display: none; }
+.hytim-shell[data-compact="true"] .head-text { min-width: 0; }
+.hytim-shell[data-compact="true"] .head-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.hytim-shell[data-compact="true"] .head-meta { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
+/* 窄版切换会话：标题旁的下拉按钮。 */
+.hytim-shell .head-switch {
+  display: grid;
+  place-items: center;
+  flex: 0 0 auto;
+  width: 28px;
+  height: 28px;
+  padding: 0;
+  border: 1px solid var(--line);
+  border-radius: var(--r-row);
+  background: transparent;
+  color: var(--muted);
+  cursor: pointer;
+}
+
+.hytim-shell .head-switch:hover { background: var(--hover); color: var(--ink); }
+.hytim-shell .head-switch svg { width: 16px; height: 16px; }
+
 /* 夜间值班室：不是纯黑，是低亮度的纸灰；红色提亮，荧光笔换成暗金笔迹 */
 .hytim-shell[data-theme="dark"] {
   color-scheme: dark;
@@ -439,6 +469,18 @@ export const css = `
   color: var(--muted);
 }
 
+/* 置顶 / 免打扰：只在会话头上放一个小标记，不占摘要行。 */
+.hytim-shell .entry-mark {
+  display: inline-grid;
+  place-items: center;
+  flex: 0 0 auto;
+  width: 12px;
+  height: 12px;
+  color: var(--muted);
+}
+
+.hytim-shell .entry-mark svg { width: 12px; height: 12px; }
+
 .hytim-shell .entry-name {
   flex: 1 1 auto;
   min-width: 0;
@@ -552,6 +594,34 @@ export const css = `
 }
 
 .hytim-shell .hit mark { padding: 0 2px; background: var(--mark); color: var(--ink); }
+
+/* 通讯录命中：头像 + 姓名 + 工号/部门，与消息命中同一种行。 */
+.hytim-shell .hit--person {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+}
+
+.hytim-shell .hit-person {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+  min-width: 0;
+}
+
+.hytim-shell .hit-meta {
+  overflow: hidden;
+  color: var(--muted);
+  font-size: 12px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.hytim-shell .hits-section {
+  padding: 8px 8px 2px;
+  color: var(--muted);
+  font-size: 12px;
+}
 
 .hytim-shell .hits-head {
   display: flex;
@@ -778,6 +848,17 @@ export const css = `
 /* 新的一组：换人，或者距上一条超过 5 分钟。 */
 .hytim-shell .msg:not([data-grouped="true"]) { margin-top: 8px; }
 
+/* 多选：行首插一列复选框，不盖住头像与正文。 */
+.hytim-shell .msg[data-picking="true"] { grid-template-columns: 16px 32px minmax(0, 1fr); }
+.hytim-shell .msg[data-picking="true"][data-self="true"] { grid-template-columns: 16px minmax(0, 1fr); }
+.hytim-shell .msg .pick {
+  align-self: start;
+  margin-top: 8px;
+  accent-color: var(--accent);
+  cursor: pointer;
+}
+.hytim-shell .msg[data-picked="true"] { background: color-mix(in srgb, var(--accent) 6%, transparent); }
+
 /* 组内：同人连续的文字、文件、图片之间留一道缝，不能贴成一块。
    组头自带 24px 的 meta，所以组间看起来约 32px，这里 12px 仍紧于换人。 */
 .hytim-shell .msg[data-grouped="true"] { margin-top: 12px; }
@@ -852,11 +933,18 @@ export const css = `
 .hytim-shell .bubble a { color: var(--link); text-underline-offset: 2px; }
 
 .hytim-shell .at {
+  padding: 0;
+  border-radius: 0;
+  background: none;
+  color: var(--accent);
+  font-weight: 500;
+}
+
+.hytim-shell .at[data-me="true"] {
   padding: 0 4px;
   border-radius: var(--r-tip);
   background: var(--seal-bg);
   color: var(--seal-ink);
-  font-weight: 500;
 }
 
 .hytim-shell .msg[data-self="true"] {
@@ -1064,9 +1152,23 @@ export const css = `
   display: flex;
   align-items: center;
   gap: 10px;
+  width: 100%;
   margin-top: 9px;
   padding-top: 9px;
+  border: 0;
   border-top: 1px solid color-mix(in srgb, var(--ink) 9%, transparent);
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.hytim-shell .file:hover .file-name { color: var(--accent); }
+.hytim-shell .file:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+  border-radius: 6px;
 }
 
 .hytim-shell .file-mark {
@@ -1098,6 +1200,43 @@ export const css = `
   font-size: 12px;
   font-variant-numeric: tabular-nums;
 }
+
+/* 内置看图：一层压暗的浮层，图按屏幕铺满，点击任意处关闭。 */
+.hytim-shell .viewer {
+  position: fixed;
+  inset: 0;
+  z-index: 80;
+  display: grid;
+  place-items: center;
+  padding: 40px;
+  background: color-mix(in srgb, var(--ink) 78%, transparent);
+  backdrop-filter: blur(6px);
+  cursor: zoom-out;
+}
+.hytim-shell .viewer img {
+  max-width: 100%;
+  max-height: 100%;
+  border-radius: 10px;
+  box-shadow: 0 24px 80px #00000055;
+  object-fit: contain;
+}
+.hytim-shell .viewer-close {
+  position: absolute;
+  top: 16px;
+  right: 16px;
+  display: grid;
+  place-items: center;
+  width: 32px;
+  height: 32px;
+  border: 1px solid color-mix(in srgb, var(--paper) 32%, transparent);
+  border-radius: 50%;
+  background: color-mix(in srgb, var(--ink) 40%, transparent);
+  color: var(--paper);
+  font-size: 18px;
+  line-height: 1;
+  cursor: pointer;
+}
+.hytim-shell .viewer-close:hover { background: color-mix(in srgb, var(--ink) 60%, transparent); }
 
 /* 图片 */
 .hytim-shell .shots {
@@ -1190,6 +1329,13 @@ export const css = `
 
 .hytim-shell .app-card-name { color: var(--muted); font-size: 12px; }
 
+.hytim-shell .app-card-icon {
+  width: 18px;
+  height: 18px;
+  border-radius: 4px;
+  object-fit: cover;
+}
+
 .hytim-shell .app-card-tag {
   padding: 0 6px;
   border: 1px solid var(--line);
@@ -1213,6 +1359,55 @@ export const css = `
   gap: 6px;
   margin: 0;
 }
+
+.hytim-shell .app-card-headline {
+  margin: 0 0 4px;
+  color: var(--ink);
+  font-size: 14px;
+  font-weight: 500;
+  line-height: 1.6;
+  word-break: break-word;
+}
+
+.hytim-shell .app-card-summary {
+  margin: 0 0 10px;
+  color: var(--muted);
+  font-size: 13px;
+  line-height: 1.7;
+  word-break: break-word;
+}
+
+.hytim-shell .app-card-group {
+  margin-top: 4px;
+  color: var(--muted);
+  font-size: 12px;
+  font-weight: 500;
+}
+
+.hytim-shell .app-card-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 12px;
+}
+
+.hytim-shell .app-card-action {
+  padding: 5px 14px;
+  border: 1px solid var(--line);
+  border-radius: var(--r-tip);
+  background: var(--paper);
+  color: var(--link);
+  font-family: inherit;
+  font-size: 12px;
+  cursor: pointer;
+}
+
+.hytim-shell .app-card-action:hover:not(:disabled) {
+  border-color: var(--link);
+  background: color-mix(in srgb, var(--link) 8%, var(--paper));
+}
+
+.hytim-shell .app-card-action:disabled { color: var(--muted); cursor: default; }
 
 .hytim-shell .app-card-field {
   display: grid;
@@ -1292,6 +1487,68 @@ export const css = `
   background: var(--paper);
 }
 
+/* 多选条：贴在输入区上方，与输入区同底色。 */
+.hytim-shell .pickbar {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex: 0 0 auto;
+  padding: 8px 20px;
+  border-top: 1px solid var(--line);
+  background: var(--tint);
+}
+
+.hytim-shell .pickbar-count { flex: 1 1 auto; color: var(--muted); font-size: 13px; }
+
+.hytim-shell .pickbar-go,
+.hytim-shell .pickbar-cancel {
+  padding: 4px 12px;
+  border: 1px solid var(--line);
+  border-radius: var(--r-tip);
+  background: var(--paper);
+  color: var(--ink);
+  font-family: inherit;
+  font-size: 12px;
+  cursor: pointer;
+}
+
+.hytim-shell .pickbar-go {
+  border-color: var(--accent);
+  background: var(--accent);
+  color: #fff;
+}
+
+.hytim-shell .pickbar-go:disabled { opacity: .5; cursor: default; }
+
+/* 合并转发：选目标会话。 */
+.hytim-shell .forward-dialog { max-height: min(70vh, 560px); }
+
+.hytim-shell .forward-list {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  overflow: auto;
+  padding: 4px 6px 10px;
+}
+
+.hytim-shell .forward-target {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 8px;
+  border: 0;
+  border-radius: var(--r-row);
+  background: transparent;
+  color: var(--ink);
+  font-family: inherit;
+  text-align: start;
+  cursor: pointer;
+}
+
+.hytim-shell .forward-target:hover { background: var(--hover); }
+.hytim-shell .forward-name { flex: 1 1 auto; font-size: 13px; }
+.hytim-shell .forward-meta { color: var(--muted); font-size: 12px; }
+
 .hytim-shell .ai-draft {
   margin-bottom: 8px;
   padding: 10px 12px;
@@ -1359,6 +1616,81 @@ export const css = `
 }
 
 .hytim-shell .send-note-extra { margin-left: auto; opacity: 0.85; }
+
+/* 待发送的附件：粘贴进来先挂在这，按发送才随文字一起出去。 */
+.hytim-shell .attachments {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-bottom: 8px;
+}
+
+.hytim-shell .attachment {
+  display: grid;
+  grid-template-columns: 40px minmax(0, 1fr) auto;
+  grid-template-rows: auto auto;
+  align-items: center;
+  column-gap: 8px;
+  max-width: 260px;
+  padding: 6px 8px;
+  border: 1px solid var(--line);
+  border-radius: var(--r-row);
+  background: var(--chrome);
+}
+
+.hytim-shell .attachment-thumb,
+.hytim-shell .attachment-file {
+  grid-column: 1;
+  grid-row: 1 / span 2;
+  width: 40px;
+  height: 40px;
+  border-radius: 4px;
+  object-fit: cover;
+  background: var(--paper);
+}
+
+.hytim-shell .attachment-file {
+  display: grid;
+  place-items: center;
+  color: var(--muted);
+  font-size: 10px;
+  font-weight: 600;
+  letter-spacing: 0.02em;
+}
+
+.hytim-shell .attachment-name {
+  grid-column: 2;
+  grid-row: 1;
+  overflow: hidden;
+  font-size: 13px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.hytim-shell .attachment-size {
+  grid-column: 2;
+  grid-row: 2;
+  color: var(--muted);
+  font-size: 11px;
+}
+
+.hytim-shell .attachment-remove {
+  grid-column: 3;
+  grid-row: 1 / span 2;
+  display: grid;
+  place-items: center;
+  width: 20px;
+  height: 20px;
+  border: 0;
+  border-radius: 4px;
+  background: transparent;
+  color: var(--muted);
+  font-size: 16px;
+  line-height: 1;
+  cursor: pointer;
+}
+
+.hytim-shell .attachment-remove:hover { color: var(--ink); }
 
 .hytim-shell .box {
   position: relative;

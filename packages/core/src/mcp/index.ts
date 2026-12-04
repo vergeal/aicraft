@@ -292,7 +292,7 @@ export const layer = (options?: Options) =>
       // pass the result along, so anything keyed on it and the provider it builds agree on the account.
       const selectCredential = (entry: ServerEntry) =>
         entry.config.type === "remote" && entry.integrationID
-          ? credentials.list(entry.integrationID).pipe(Effect.map((rows) => rows.at(-1)))
+          ? credentials.selected(entry.integrationID)
           : Effect.succeed(undefined)
 
       const connectProvider = Effect.fnUntraced(function* (

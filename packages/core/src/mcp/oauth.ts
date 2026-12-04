@@ -362,7 +362,7 @@ export const authorize = (input: {
     const oauth = input.config.oauth || undefined
     const store = memoryStore()
     // Reuse the client registered by an earlier login; the SDK discards it if the issuer changed.
-    const previous = (yield* credentials.list(input.integrationID)).at(-1)?.value
+    const previous = (yield* credentials.selected(input.integrationID))?.value
     if (previous?.type === "oauth") {
       const client = clientFromCredential(previous)
       if (client) yield* Effect.promise(() => store.saveClientInformation(client))

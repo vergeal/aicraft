@@ -449,6 +449,15 @@ describe("Config", () => {
                   value: Credential.Key.make({ type: "key", key: "secret" }),
                 }),
               ]),
+            selected: () =>
+              Effect.succeed(
+                new Credential.Info({
+                  id: Credential.ID.create(),
+                  integrationID,
+                  label: "default",
+                  value: Credential.Key.make({ type: "key", key: "secret" }),
+                }),
+              ),
           }),
           deps: [],
         })
@@ -575,6 +584,7 @@ describe("Config", () => {
           service: Credential.Service,
           layer: Layer.mock(Credential.Service)({
             list: () => Effect.succeed([]),
+            selected: () => Effect.succeed(undefined),
             get: (id) =>
               Effect.succeed(
                 new Credential.Info({
@@ -909,6 +919,15 @@ describe("Config", () => {
                     value: Credential.Key.make({ type: "key", key }),
                   }),
                 ]),
+              selected: () =>
+                Effect.succeed(
+                  new Credential.Info({
+                    id: Credential.ID.create(),
+                    integrationID,
+                    label: "default",
+                    value: Credential.Key.make({ type: "key", key }),
+                  }),
+                ),
               get: () => Effect.die("unused Credential.get"),
               create: () => Effect.die("unused Credential.create"),
               activate: () => Effect.die("unused Credential.activate"),
@@ -1015,6 +1034,17 @@ describe("Config", () => {
                       value: Credential.Key.make({ type: "key", key }),
                     }),
                   ],
+            ),
+          selected: () =>
+            Effect.succeed(
+              key === undefined
+                ? undefined
+                : new Credential.Info({
+                    id: Credential.ID.create(),
+                    integrationID,
+                    label: "default",
+                    value: Credential.Key.make({ type: "key", key }),
+                  }),
             ),
         }),
         deps: [],
@@ -1145,6 +1175,15 @@ describe("Config", () => {
                     value: Credential.Key.make({ type: "key", key: "wellknown-secret" }),
                   }),
                 ]),
+              selected: () =>
+                Effect.succeed(
+                  new Credential.Info({
+                    id: Credential.ID.create(),
+                    integrationID,
+                    label: "default",
+                    value: Credential.Key.make({ type: "key", key: "wellknown-secret" }),
+                  }),
+                ),
               get: () => Effect.die("unused Credential.get"),
               create: () => Effect.die("unused Credential.create"),
               activate: () => Effect.die("unused Credential.activate"),

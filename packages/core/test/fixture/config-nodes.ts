@@ -11,6 +11,7 @@ export const emptyCredentialNode = makeGlobalNode({
       lock: () => Effect.die("unused Credential.lock"),
       all: () => Effect.succeed([]),
       list: () => Effect.succeed([]),
+      selected: () => Effect.undefined,
       get: () => Effect.undefined,
       create: () => Effect.die("unused Credential.create"),
       activate: () => Effect.die("unused Credential.activate"),

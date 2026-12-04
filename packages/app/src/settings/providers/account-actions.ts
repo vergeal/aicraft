@@ -54,20 +54,31 @@ export function useProviderAccountActions(directory: () => string | undefined) {
 
   const fail = (message: string) => showToast({ title: language.t("common.requestFailed"), description: message })
 
+  // 换一把 key 只决定用哪把钥匙，provider 与 model 目录不变；重读这几个列表会让已经渲染的账户行整批拆掉重建，
+  // 界面上看就是闪一下。控制台的 Zen key 与 OAuth 登录会改写目录，这两种仍然要重读。
+  const reloadCatalog = (input: { integrationID: string; account: ProviderAccount }) =>
+    input.integrationID === CONSOLE_INTEGRATION || input.account.method === "oauth" ? refresh() : undefined
+
   const activate = (input: { integrationID: string; provider: string; account: ProviderAccount }) =>
     sdk.api.credential
       .activate({ credentialID: input.account.id })
-      .then(refresh)
+      .then(() => reloadCatalog(input))
       .then(() => settle(input.integrationID))
-      .then(() =>
+      .then(() => {
         showToast({
           variant: "success",
           icon: "circle-check",
           title: language.t("settings.providers.account.switched.title", { provider: input.provider }),
           description: language.t("settings.providers.account.switched.description", { account: input.account.label }),
-        }),
-      )
-      .catch((error) => fail(formatServerError(error, language.t)))
+        })
+
+        return true
+      })
+      .catch((error) => {
+        fail(formatServerError(error, language.t))
+
+        return false
+      })
 
   const remove = (input: { integrationID: string; provider: string; account: ProviderAccount; final: boolean }) =>
     sdk.api.credential

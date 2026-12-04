@@ -452,7 +452,11 @@ function resourceMcpLayer(
             cancel: unusedIntegration,
           },
         }),
-        Layer.mock(Credential.Service, { list: () => Effect.succeed([]), ...overrides?.credentials }),
+        Layer.mock(Credential.Service, {
+          list: () => Effect.succeed([]),
+          selected: () => Effect.succeed(undefined),
+          ...overrides?.credentials,
+        }),
         overrides?.environment ?? hostEnvironmentLayer,
       ),
     ),
@@ -3625,6 +3629,13 @@ describe("MCP pool", () => {
             if (integrationID !== signed) return []
             reads += 1
             return reads > 1 ? [row(integrationID)] : []
+          }),
+        selected: (integrationID) =>
+          Effect.sync(() => {
+            signed ??= integrationID
+            if (integrationID !== signed) return undefined
+            reads += 1
+            return reads > 1 ? row(integrationID) : undefined
           }),
         get: () => Effect.sync(() => (signed ? row(signed) : undefined)),
       }

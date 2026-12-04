@@ -186,7 +186,7 @@ const encodeMemoryInfo = Schema.encodeSync(ConfigMemory.Info)
 
       const loadWellknownEntry = Effect.fnUntraced(function* (entry: WellKnown.Entry) {
         const auth = entry.manifest.auth
-        const credential = (yield* credentials.list(entry.integrationID)).at(-1)
+        const credential = yield* credentials.selected(entry.integrationID)
         const variables = auth && credential?.value.type === "key" ? { [auth.env]: credential.value.key } : undefined
         // A failed refresh, including a missing credential, keeps the last resolved config so remote providers
         // and allowlists do not disappear; only removing the source clears it.

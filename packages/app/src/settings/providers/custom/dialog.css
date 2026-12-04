@@ -328,8 +328,8 @@
   white-space: nowrap;
 }
 
-/* The model list is the sheet's one bordered block, and the manual-add row is its last row. Both are fixed to
-   172px of list plus a 48px add row, so switching filter, search or a failed read never resizes the sheet. */
+/* 列表直接铺在弹窗表面上，不再叠一块更暗的底板：弹窗、卡片、菜单是同一张浮起表面，嵌套底色会让两者看起来
+   不是一套。手动添加行仍固定在列表底部，所以切换筛选、搜索或失败态都不会改变弹窗尺寸。 */
 .settings-provider-dialog-models-surface {
   display: flex;
   min-height: 0;
@@ -338,8 +338,7 @@
   flex-direction: column;
   overflow: hidden;
   border-radius: var(--settings-radius-md);
-  background: var(--v2-background-bg-layer-01);
-  box-shadow: inset 0 0 0 var(--settings-hairline) var(--v2-border-border-base);
+  background: transparent;
 }
 
 .settings-provider-dialog-models-list {

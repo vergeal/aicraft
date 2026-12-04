@@ -310,12 +310,26 @@ export function DialogCustomProvider(props: {
     if (!props.accounts || props.accounts.items.length === 0) closeSheet()
   })
 
+  // 勾选等服务器回话才更新的话，会先弹回旧账户再跳过去；点下就先记下目标，服务器确认后再放开。
+  const [pendingActive, setPendingActive] = createSignal<string>()
+  createEffect(() => {
+    const active = props.accounts?.activeID
+    if (active && active === pendingActive()) setPendingActive(undefined)
+  })
+
   const switchAccount = async (account: ProviderAccount) => {
     const accounts = props.accounts
 
     if (!accounts || accounts.activeID === account.id || accountBusy()) return
     setAccountBusy(account.id)
-    await accountActions.activate({ integrationID: accounts.integrationID, provider: providerName(), account })
+    setPendingActive(account.id)
+    const switched = await accountActions.activate({
+      integrationID: accounts.integrationID,
+      provider: providerName(),
+      account,
+    })
+    // 失败时收回乐观值，勾选回到服务器上的真实账户；activate 自己已经弹过提示。
+    if (!switched) setPendingActive(undefined)
     props.onAccountChanged?.()
     setAccountBusy(undefined)
   }
@@ -484,7 +498,7 @@ export function DialogCustomProvider(props: {
                           </div>
                           <ProviderAccountList
                             accounts={accounts().items}
-                            activeID={accounts().activeID}
+                            activeID={pendingActive() ?? accounts().activeID}
                             size="compact"
                             disabled={accountBusy() !== undefined}
                             removeConfirm={(account, final) =>

@@ -385,14 +385,13 @@ const layer = Layer.effect(
     })
 
     const resolveConnections = (entry: Entry | undefined, saved: readonly Credential.Info[]) => {
-      const credentials = saved
-        .map((credential) => ({
-          type: "credential" as const,
-          id: credential.id,
-          label: credential.label,
-          method: credential.value.type,
-        }))
-        .toReversed()
+      // 顺序只由创建时间决定：哪一把被选中不能改变列表的排列，否则切换账户时整行会跳位置。
+      const credentials = saved.map((credential) => ({
+        type: "credential" as const,
+        id: credential.id,
+        label: credential.label,
+        method: credential.value.type,
+      }))
       const env = (entry?.methods ?? [])
         .filter((method) => method.type === "env")
         .flatMap((method) => method.names.filter((name) => process.env[name]))
@@ -694,7 +693,14 @@ const layer = Layer.effect(
       connection: {
         active: Effect.fn("Integration.connection.active")(function* (id) {
           const entry = state.get().integrations.get(id)
-          return resolveConnections(entry, yield* credentials.list(id))[0]
+          const selected = yield* credentials.selected(id)
+          const connections = resolveConnections(entry, yield* credentials.list(id))
+          // The list is in creation order, so the selection is found by id instead of by its place in the list.
+          return connections.find((connection) =>
+            selected
+              ? connection.type === "credential" && connection.id === selected.id
+              : connection.type === "env",
+          )
         }),
         resolve: Effect.fn("Integration.connection.resolve")(function* (connection) {
           if (connection.type === "env") {

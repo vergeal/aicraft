@@ -23,6 +23,7 @@ const failingCredentialNode = makeGlobalNode({
       lock: () => Effect.die("unused Credential.lock"),
       all: () => Effect.succeed([]),
       list: () => Effect.succeed([]),
+      selected: () => Effect.undefined,
       get: () => Effect.undefined,
       create: () => Effect.die(new Error("credential persistence failed")),
       activate: () => Effect.void,
@@ -582,13 +583,13 @@ describe("Integration", () => {
           value: Credential.Key.make({ type: "key", key: "b" }),
         })
 
-        // Stored credentials and detected env vars appear as connections.
+        // Stored credentials and detected env vars appear as connections, oldest first: the selection never reorders them.
         expect((yield* integrations.get(integrationID))?.connections).toEqual([
           {
             type: "credential",
             method: "key",
-            id: personal.id,
-            label: "Personal",
+            id: archived.id,
+            label: "Archived",
           },
           {
             type: "credential",
@@ -599,8 +600,8 @@ describe("Integration", () => {
           {
             type: "credential",
             method: "key",
-            id: archived.id,
-            label: "Archived",
+            id: personal.id,
+            label: "Personal",
           },
           { type: "env", name: "INTEGRATION_TEST_ACME_KEY" },
         ])

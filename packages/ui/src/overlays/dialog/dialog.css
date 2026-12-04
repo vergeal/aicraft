@@ -40,7 +40,10 @@
     min-height: 0;
     max-height: calc(100vh - 48px);
     background: transparent;
-    box-shadow: var(--v2-elevation-sheet);
+    /* 弹窗与卡片、菜单共用同一张浮起表面：同一套材质、同一条描边、同一个投影。 */
+    box-shadow:
+      0 0 0 0.5px var(--v2-border-border-base),
+      var(--v2-elevation-floating);
     border-radius: var(--radius-popover);
     overflow: hidden;
     pointer-events: auto;
@@ -55,8 +58,8 @@
       inset: -4px;
       z-index: -1;
       border-radius: calc(var(--radius-popover) + 4px);
-      background: var(--v2-material-surface-sheet);
-      backdrop-filter: var(--v2-material-blur-sheet);
+      background: var(--v2-material-surface-strong);
+      backdrop-filter: var(--v2-material-blur-thick);
     }
 
     [data-slot="dialog-content"] {

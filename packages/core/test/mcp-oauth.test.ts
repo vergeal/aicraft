@@ -42,6 +42,8 @@ const memoryCredentials = (initial: Credential.Info[]) => {
     create: unused,
     activate: unused,
     list: (id) => Effect.sync(() => Array.from(rows.values()).filter((row) => row.integrationID === id)),
+    selected: (id) =>
+      Effect.sync(() => Array.from(rows.values()).filter((row) => row.integrationID === id).at(-1)),
     get: (id) => Effect.sync(() => rows.get(id)),
     update: (id, updates) =>
       Effect.sync(() => {

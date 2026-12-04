@@ -39,8 +39,10 @@ export class Info extends Schema.Class<Info>("Credential.Info")({
 export interface Interface {
   /** Returns every stored credential. */
   readonly all: () => Effect.Effect<Info[]>
-  /** Returns stored credentials belonging to one integration. */
+  /** Returns stored credentials belonging to one integration, oldest first. */
   readonly list: (integrationID: Integration.ID) => Effect.Effect<Info[]>
+  /** Returns the credential one integration currently selects, if it has any. */
+  readonly selected: (integrationID: Integration.ID) => Effect.Effect<Info | undefined>
   /** Returns one stored credential by ID. */
   readonly get: (id: ID) => Effect.Effect<Info | undefined>
   /** Concurrent callers for the same credential share the running operation's result, including failures. */
@@ -98,7 +100,8 @@ const layer = Layer.effect(
         .select()
         .from(CredentialTable)
         .where(where)
-        .orderBy(asc(CredentialTable.active), asc(CredentialTable.time_created), asc(CredentialTable.id))
+        // Creation order only: which credential is selected must not reorder the list the UI shows.
+        .orderBy(asc(CredentialTable.time_created), asc(CredentialTable.id))
         .all()
         .pipe(Effect.orDie, Effect.map(storedRows))
     type Transaction = Parameters<Parameters<typeof db.transaction>[0]>[0]
@@ -146,6 +149,18 @@ const layer = Layer.effect(
       ),
       all: () => rows(),
       list: Effect.fn("Credential.list")((integrationID) => rows(eq(CredentialTable.integration_id, integrationID))),
+      selected: Effect.fn("Credential.selected")(function* (integrationID) {
+        // The same precedence the list used to encode by ordering the selection last: a selected row wins, then a
+        // disabled one, then a row written before the flag existed, newest first within each.
+        const row = yield* db
+          .select()
+          .from(CredentialTable)
+          .where(eq(CredentialTable.integration_id, integrationID))
+          .orderBy(desc(CredentialTable.active), desc(CredentialTable.time_created), desc(CredentialTable.id))
+          .get()
+          .pipe(Effect.orDie)
+        return row ? stored(row) : undefined
+      }),
       get: Effect.fn("Credential.get")(function* (id) {
         const row = yield* db.select().from(CredentialTable).where(eq(CredentialTable.id, id)).get().pipe(Effect.orDie)
         return row ? stored(row) : undefined

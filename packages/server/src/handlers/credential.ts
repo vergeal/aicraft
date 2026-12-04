@@ -22,7 +22,8 @@ export const CredentialHandler = HttpApiBuilder.group(Api, "server.credential", 
         "credential.list",
         Effect.fn(function* () {
           const credential = yield* Credential.Service
-          return { data: entries(yield* credential.all()) }
+          const rows = yield* credential.all()
+          return { data: entries(rows, yield* selectedIDs(credential, rows)) }
         }),
       )
       .handle(
@@ -40,7 +41,8 @@ export const CredentialHandler = HttpApiBuilder.group(Api, "server.credential", 
               message: `Credential already exists: ${ctx.payload.id}`,
             })
           const created = yield* credential.create(ctx.payload)
-          const entry = entries(yield* credential.list(created.integrationID)).find((item) => item.id === created.id)
+          const rows = yield* credential.list(created.integrationID)
+          const entry = entries(rows, yield* selectedIDs(credential, rows)).find((item) => item.id === created.id)
           return { data: entry ?? { ...created, active: false } }
         }),
       )
@@ -71,9 +73,11 @@ export const CredentialHandler = HttpApiBuilder.group(Api, "server.credential", 
   }),
 )
 
-// Credential listings order each integration's selected credential last.
-function entries(credentials: Credential.Info[]) {
-  const selected = new Map(credentials.map((item) => [item.integrationID, item.id]))
+// Listings keep creation order, which never moves a row when another credential is selected.
+function entries(
+  credentials: readonly Credential.Info[],
+  selected: ReadonlyMap<Credential.Info["integrationID"], Credential.ID | undefined>,
+) {
   return credentials.map((item) => ({
     id: item.id,
     integrationID: item.integrationID,
@@ -81,4 +85,12 @@ function entries(credentials: Credential.Info[]) {
     active: selected.get(item.integrationID) === item.id,
     value: item.value,
   }))
+}
+
+function selectedIDs(credential: Credential.Interface, credentials: readonly Credential.Info[]) {
+  return Effect.forEach(
+    [...new Set(credentials.map((item) => item.integrationID))],
+    (integrationID) => credential.selected(integrationID).pipe(Effect.map((row) => [integrationID, row?.id] as const)),
+    { concurrency: "unbounded" },
+  ).pipe(Effect.map((pairs) => new Map(pairs)))
 }

@@ -107,14 +107,14 @@ describe("Credential", () => {
       yield* credentials.remove(Credential.ID.create())
       yield* credentials.remove(newer.id)
       yield* credentials.remove(newer.id)
-      expect((yield* credentials.list(integrationID)).at(-1)?.id).toBe(older.id)
+      expect((yield* credentials.selected(integrationID))?.id).toBe(older.id)
 
       const replacement = yield* credentials.create({
         integrationID,
         value: Credential.Key.make({ type: "key", key: "replacement" }),
       })
       yield* credentials.remove(replacement.id)
-      expect((yield* credentials.list(integrationID)).at(-1)?.id).toBe(older.id)
+      expect((yield* credentials.selected(integrationID))?.id).toBe(older.id)
       yield* credentials.remove(older.id)
       expect(yield* credentials.list(integrationID)).toEqual([])
 
@@ -208,19 +208,19 @@ describe("Credential", () => {
       })
 
       yield* credentials.activate(older.id)
-      expect(yield* credentials.list(integrationID)).toEqual([newer, older])
+      expect(yield* credentials.list(integrationID)).toEqual([older, newer])
       expect(yield* credentials.list(otherIntegrationID)).toEqual([otherOlder, otherNewer])
 
       yield* credentials.activate(Credential.ID.create())
-      expect((yield* credentials.list(integrationID)).at(-1)).toEqual(older)
+      expect(yield* credentials.selected(integrationID)).toEqual(older)
 
       yield* credentials.activate(otherOlder.id)
-      expect(yield* credentials.list(otherIntegrationID)).toEqual([otherNewer, otherOlder])
-      expect((yield* credentials.list(integrationID)).at(-1)).toEqual(older)
+      expect(yield* credentials.list(otherIntegrationID)).toEqual([otherOlder, otherNewer])
+      expect(yield* credentials.selected(integrationID)).toEqual(older)
 
       yield* credentials.remove(older.id)
-      expect((yield* credentials.list(integrationID)).at(-1)).toEqual(newer)
-      expect((yield* credentials.list(otherIntegrationID)).at(-1)).toEqual(otherOlder)
+      expect(yield* credentials.selected(integrationID)).toEqual(newer)
+      expect(yield* credentials.selected(otherIntegrationID)).toEqual(otherOlder)
     }),
   )
 
@@ -240,7 +240,7 @@ describe("Credential", () => {
         activate: false,
       })
       expect(first.id).toBe(Credential.ID.make("cred_0000imported"))
-      expect((yield* credentials.list(integrationID)).at(-1)).toEqual(first)
+      expect(yield* credentials.selected(integrationID)).toEqual(first)
 
       const legacy = yield* credentials.create({
         integrationID,
@@ -258,7 +258,7 @@ describe("Credential", () => {
         activate: false,
       })
 
-      expect(yield* credentials.list(integrationID)).toEqual([first, imported, legacy])
+      expect(yield* credentials.list(integrationID)).toEqual([first, legacy, imported])
       expect(events.map((event) => ({ type: event.type, data: event.data }))).toEqual([
         { type: Credential.Event.Updated.type, data: {} },
         { type: Credential.Event.Switched.type, data: { integrationID, credentialID: first.id } },

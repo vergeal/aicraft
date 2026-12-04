@@ -1361,20 +1361,8 @@ export function createData(config: CreateDataInput) {
           refreshLocation("integration", result.location.integration, location)
           return
         }
-        if (store.location[key]?.integration)
-          setStore("location", key, (data) => ({
-            integration: data?.integration?.map((integration) => {
-              if (integration.id !== event.data.integrationID) return integration
-              const active = integration.connections.find(
-                (connection) => connection.type === "credential" && connection.id === event.data.credentialID,
-              )
-              if (!active) return integration
-              return {
-                ...integration,
-                connections: [active, ...integration.connections.filter((connection) => connection !== active)],
-              }
-            }),
-          }))
+        // 哪一把被选中由凭据列表的 `active` 说明，connections 的排列只由创建时间决定。在这里把选中项挪到
+        // 队首会让账户行在切换时整批跳位置，界面上看就是闪一下。
         const active =
           hasLocation("integration", location) || hasLocation("model", location) || hasLocation("provider", location)
         result.location.model.invalidate(location)

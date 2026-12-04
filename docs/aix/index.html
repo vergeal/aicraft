@@ -361,7 +361,7 @@
     <div class="manhead">
       <span>AICRAFT(7)</span>
       <span>AI Craft Plugin Manual</span>
-      <span class="ver">apiVersion 1 &middot; 2026-11-13</span>
+      <span class="ver">apiVersion 1 &middot; 2026-12-04</span>
     </div>
 
     <div class="layout">
@@ -1077,7 +1077,7 @@ expected: "server/main"                             # 应该改成的路径</cod
           <td><code>display.name</code></td>
           <td>string</td>
           <td>否</td>
-          <td>安装时校验 <code>name</code>、<code>description</code> 必填，<code>category</code> 为字符串，<code>tools</code> 为字符串数组。</td>
+          <td>安装时校验 <code>name</code>、<code>description</code> 必填，<code>category</code> 为字符串，<code>tools</code> 为字符串数组。<code>display</code> 不含技能字段，技能写在顶层 <code>skills</code>。</td>
         </tr>
         <tr>
           <td><code>display.description</code></td>
@@ -1107,16 +1107,10 @@ expected: "server/main"                             # 应该改成的路径</cod
           <td>工具名前缀，如 <code>echo</code>、<code>acme.*</code>。</td>
         </tr>
         <tr>
-          <td><code>display.skills</code></td>
-          <td>array</td>
-          <td>否</td>
-          <td>展示用技能列表，字段 <code>id</code>、<code>name</code>、<code>description</code>。</td>
-        </tr>
-        <tr>
           <td><code>skills</code></td>
           <td>array</td>
           <td>否</td>
-          <td>技能清单，额外带 <code>path</code>。安装时校验 <code>id</code>/<code>name</code>/<code>description</code>/<code>path</code> 齐全，且 <code>path</code> 在包内存在；不自动注册。</td>
+          <td>技能清单，字段 <code>id</code>、<code>name</code>、<code>description</code>、<code>path</code>，可选 <code>icon</code>（内联 SVG）。安装时校验前四项齐全，且 <code>path</code> 在包内存在；不自动注册。</td>
         </tr>
         <tr>
           <td><code>assets</code></td>
@@ -1224,6 +1218,8 @@ expected: "server/main"                             # 应该改成的路径</cod
       <p>
         默认导出一个 <code>Plugin.define</code>。<code>id</code> 必须与清单一致；<code>activate</code> 在插件加载时执行
         （旧名 <code>setup</code> 仍可用，等价于 <code>activate</code>，下一个 minor 移除）。
+        <code>defaultEnabled</code> 可选，默认 <code>true</code>；设为 <code>false</code> 时内置插件安装后保持停用，
+        等用户从插件浏览器里启用。
       </p>
 
       <pre><span class="path">echo-plugin/server/main.ts</span><code>import { Plugin } from "@aicraft/aix"
@@ -1769,7 +1765,8 @@ Content-Type: application/json
         <tr><td><code>ctx.config</code></td><td><code>get</code>、<code>update</code>、<code>onChange</code></td><td>清单声明的用户级配置，见下文「声明式配置」。</td></tr>
         <tr><td><code>ctx.credential</code></td><td><code>activate</code></td><td>激活凭据。</td></tr>
         <tr><td><code>ctx.event</code></td><td><code>subscribe</code></td><td>订阅服务端事件。只用 <code>types</code> 过滤后的事件，见 <a href="#s4-15">4.15</a>。</td></tr>
-        <tr><td><code>ctx.experimental</code></td><td><code>terminal.read</code>、<code>generate.text</code>、<code>artifact</code></td><td>实验性能力。</td></tr>
+        <tr><td><code>ctx.generate</code></td><td><code>text</code></td><td>已废弃，等价于 <code>ctx.experimental.generate.text</code>；新代码直接用 <code>ctx.experimental.generate</code>。</td></tr>
+        <tr><td><code>ctx.experimental</code></td><td><code>terminal.read</code>、<code>generate</code>（<code>text</code>、<code>image</code>、<code>decisions</code>）、<code>artifact</code></td><td>实验性能力。</td></tr>
         <tr><td><code>ctx.inbox</code></td><td><code>publish</code>、<code>publishMany</code>、<code>list</code>、<code>update</code>、<code>remove</code>、<code>markSeen</code>、<code>onSeen</code></td><td>往应用收件箱投递给用户看的事项，只作用于本插件自己的消息，见 <a href="#s4-18">4.18</a>。</td></tr>
         <tr><td><code>ctx.integration</code></td><td><code>transform</code>、<code>reload</code>、<code>connection</code></td><td>外部集成。</td></tr>
         <tr><td><code>ctx.mcp</code></td><td><code>transform</code>、<code>reload</code></td><td>MCP 服务器。</td></tr>
@@ -1777,6 +1774,7 @@ Content-Type: application/json
         <tr><td><code>ctx.model</code></td><td><code>transform</code>、<code>reload</code></td><td>模型列表与限制。</td></tr>
         <tr><td><code>ctx.permission</code></td><td><code>list</code>、<code>get</code>、<code>reply</code>、<code>assert</code>、<code>hook</code></td><td>权限规则与询问。</td></tr>
         <tr><td><code>ctx.paths</code></td><td><code>data</code>、<code>cache</code>、<code>log</code></td><td>插件专属目录，见下文「插件目录」。</td></tr>
+        <tr><td><code>ctx.runtime</code></td><td><code>python</code></td><td>宿主按清单 <code>runtime</code> 准备好的解释器绝对路径；未声明运行时或尚未就绪时为 <code>undefined</code>。见 <a href="#s2-1">2.1</a>。</td></tr>
         <tr><td><code>ctx.plugin</code></td><td><code>list</code></td><td>已加载插件列表。</td></tr>
         <tr><td><code>ctx.provider</code></td><td><code>transform</code>、<code>reload</code></td><td>模型提供商。</td></tr>
         <tr><td><code>ctx.reference</code></td><td><code>transform</code>、<code>reload</code></td><td>引用源。</td></tr>
@@ -1964,6 +1962,7 @@ await ctx.tool.reload()</code></pre>
         <tr><td><code>autoinvoke</code></td><td>boolean</td><td>是否允许自动加载。</td></tr>
         <tr><td><code>path</code></td><td><code>AbsolutePath</code></td><td>技能文件绝对路径。</td></tr>
         <tr><td><code>content</code></td><td>string</td><td>Markdown 正文。</td></tr>
+        <tr><td><code>icon</code></td><td>string</td><td>可选，技能自己的内联 SVG 标记，替代生成的彩色方块。</td></tr>
       </table>
 
       <h3 id="s4-4">4.4 会话与 hooks</h3>
@@ -1973,6 +1972,8 @@ await ctx.tool.reload()</code></pre>
         <tr><th>方法</th><th>说明</th></tr>
         <tr><td><code>list</code> / <code>get</code> / <code>create</code> / <code>remove</code></td><td>会话基础操作。</td></tr>
         <tr><td><code>prompt</code> / <code>generate</code> / <code>command</code> / <code>synthetic</code></td><td>发送提示、生成、执行命令、注入合成消息。</td></tr>
+        <tr><td><code>inbox</code></td><td>读取、取消、修改排队中的输入。</td></tr>
+        <tr><td><code>fork</code></td><td>在指定消息边界复制出一个新会话。</td></tr>
         <tr><td><code>compact</code></td><td>压缩上下文。</td></tr>
         <tr><td><code>interrupt</code></td><td>中断当前执行。</td></tr>
         <tr><td><code>update</code> / <code>move</code> / <code>context</code></td><td>修改标题、移动位置、读取上下文。</td></tr>
@@ -2019,8 +2020,8 @@ await ctx.session.hook("retry", (event) =&gt; {
         </tr>
         <tr>
           <td><code>context</code></td>
-          <td><code>sessionID</code>、<code>model</code>、<code>agent</code>、<code>system</code>、<code>messages</code>、<code>options</code>、<code>tools</code></td>
-          <td><code>system</code>、<code>messages</code>、<code>options</code>、<code>tools</code></td>
+          <td><code>sessionID</code>、<code>model</code>、<code>agent</code>、<code>system</code>、<code>messages</code>、<code>options</code>、<code>tools</code>、<code>injected?</code></td>
+          <td><code>system</code>、<code>messages</code>、<code>options</code>、<code>tools</code>、<code>injected</code>（每项是 <code>{ key, text, layer?, items? }</code>，注入内容会作为 injected 来源出现在对话记录里）</td>
         </tr>
         <tr>
           <td><code>compaction</code></td>
@@ -2154,6 +2155,7 @@ await ctx.session.hook("retry", (event) =&gt; {
         <tr><td><code>ctx.storage</code></td><td><code>store</code>、<code>memory</code>、<code>remove</code></td></tr>
         <tr><td><code>ctx.system</code></td><td><code>copy</code>、<code>save</code>、<code>openExternal</code></td></tr>
         <tr><td><code>ctx.desktop</code></td><td><code>os</code>、<code>zoom</code>、<code>launch</code>、<code>reveal</code>、<code>installed</code>、<code>pick</code>（仅桌面）</td></tr>
+        <tr><td><code>ctx.inbox</code></td><td><code>publish</code></td></tr>
         <tr><td><code>ctx.dialogs</code></td><td><code>open</code>、<code>active</code>、<code>confirm</code>、<code>alert</code>、<code>prompt</code>、<code>select</code></td></tr>
         <tr><td><code>ctx.toast</code></td><td><code>show</code>、<code>progress</code></td></tr>
         <tr><td><code>ctx.tabs</code></td><td><code>list</code>、<code>open</code>、<code>focus</code>、<code>move</code>、<code>close</code></td></tr>
@@ -2499,13 +2501,14 @@ await ctx.session.hook("retry", (event) =&gt; {
 
       <table>
         <tr><th>API</th><th>常用方法</th><th>说明</th></tr>
-        <tr><td><code>ctx.layout</code></td><td><code>open(id, session, options?)</code>、<code>close</code>、<code>toggle</code>、<code>state</code></td><td>打开侧面板、设置页、项目对话框。</td></tr>
+        <tr><td><code>ctx.layout</code></td><td><code>open(id, session, options?)</code>、<code>close</code>、<code>toggle</code>、<code>hide</code>、<code>state</code>、<code>stored</code>、<code>side</code>、<code>sidebar</code>、<code>scroll</code>、<code>settings</code>、<code>project</code>、<code>draft</code></td><td>打开侧面板、设置页、项目对话框。<code>side.menu()</code> 列出所有侧面板菜单项，<code>side.width(panel)</code> / <code>side.resize(panel, width)</code> 读写侧栏宽度，<code>draft({ server, directory, prompt })</code> 用给定提示开一个新草稿标签。</td></tr>
         <tr><td><code>ctx.tabs</code></td><td><code>open</code>、<code>focus</code>、<code>move</code>、<code>close</code></td><td>会话标签。</td></tr>
-        <tr><td><code>ctx.dialogs</code></td><td><code>open(render)</code>、<code>confirm</code>、<code>alert</code>、<code>prompt</code>、<code>select</code></td><td>对话框。</td></tr>
+        <tr><td><code>ctx.dialogs</code></td><td><code>open(render, { replace? })</code>、<code>active</code>、<code>confirm</code>、<code>alert</code>、<code>prompt</code>、<code>select</code></td><td>对话框；<code>replace: true</code> 先关掉所有已打开的对话框（含其他插件的）。</td></tr>
         <tr><td><code>ctx.toast</code></td><td><code>show({ title, variant, persistent })</code>、<code>progress({ title, current, total })</code></td><td>角落提示，返回可关闭句柄。确定性进度用 <code>progress</code>，返回 <code>update(current, total?)</code> 与 <code>done()</code>。<br />已知限制：<code>update</code> 内部是关掉旧 toast 再重建同位置的新 toast，会<b>重播入场动画</b>；它不显示百分比进度条，只显示 <code>current / total</code> 文本。插件卸载时自动关闭。</td></tr>
         <tr><td><code>ctx.storage</code></td><td><code>store(key, { schema, initial, scope, from })</code>、<code>memory</code>、<code>remove</code></td><td>响应式持久化存储；与声明式 <code>ctx.stores</code> 的取舍见 <a href="#s4-14">4.14</a>。</td></tr>
         <tr><td><code>ctx.system</code></td><td><code>copy</code>、<code>save</code>、<code>openExternal</code></td><td>剪贴板、保存文件、打开浏览器。</td></tr>
         <tr><td><code>ctx.sessions</code></td><td><code>current</code>、<code>list</code></td><td>打开中的会话。</td></tr>
+        <tr><td><code>ctx.attention</code></td><td><code>notify({ title, message?, variant?, session?, sound?, id? })</code></td><td>系统通知；<code>id</code> 用于跨窗口去重，<code>sound</code> 控制提示音。</td></tr>
         <tr><td><code>ctx.commands</code></td><td><code>run(id)</code>、<code>list()</code></td><td>执行命令；<code>list()</code> 返回与 <code>run</code> 可见范围一致的 <code>{ id, title, enabled }[]</code>（有 <code>run</code> 且未 <code>hidden</code>，<code>enabled</code> 与能否执行一致）。<br />返回里<b>包含应用自身的命令</b>，其 id 不是稳定 API，可能随版本变化；界面挂载前返回空数组。</td></tr>
         <tr><td><code>ctx.links</code></td><td><code>open({ href, base, session })</code>、<code>exists</code></td><td>链接解析与打开。</td></tr>
         <tr><td><code>ctx.embeds</code></td><td><code>View</code>、<code>capture</code></td><td>嵌入网页视图。</td></tr>
@@ -2553,6 +2556,20 @@ task.done()</code></pre>
         <li>标题、说明、变体、时长、持久化与按钮标签都相同的卡片会<b>替换</b>正在显示的那张，不会堆叠。</li>
         <li>插件被停用、重载或移除时，它弹出的卡片自动关闭；<code>show</code> 返回的句柄可以提前关掉。</li>
         <li><code>progress.update</code> 目前是关闭旧卡再在原位重建，会重播入场动画，不显示百分比进度条。</li>
+      </ul>
+
+      <h4 id="s4-12-image">4.12.2 内置看图</h4>
+
+      <p>
+        图片消息用<b>插件自己的看图浮层</b>打开，不要用 <code>ctx.desktop.launch</code> 交给系统看图工具：
+        系统工具会抢焦点、跳到另一个窗口，用户回来时已经找不到刚才看到哪。
+      </p>
+
+      <ul>
+        <li>点击图片时先经 IPC 取回字节（主进程读本地文件并转成 data URL），窗口侧只负责画。</li>
+        <li>浮层铺满窗口（<code>position: fixed</code> + <code>inset: 0</code>），图片按 <code>max-width</code>/<code>max-height: 100%</code> 缩放，不放大到超过原图。</li>
+        <li>关闭按钮是无障碍名明确的按钮，再补 <code>Esc</code> 与点遮罩关闭；关闭后把焦点还给触发它的缩略图。</li>
+        <li>浮层只在图片解码完成后出现，取字节失败时报错并保持原页面，不要先开一个空浮层。</li>
       </ul>
 
       <h3 id="s4-13">4.13 可加载模块白名单</h3>
@@ -2792,7 +2809,7 @@ task.done()</code></pre>
       <h4>durable 与 ephemeral</h4>
       <p>
         下表按持久性分列。<b>durable</b> 写入事件日志，可被回放；<b>ephemeral</b> 不落盘，断开即丢，
-        只能靠重新拉快照补齐。ephemeral 列共 7 个在用事件，另有已废弃的 <code>session.idle</code>。
+        只能靠重新拉快照补齐。ephemeral 列共 8 个在用事件，另有已废弃的 <code>session.idle</code>。
       </p>
 
       <table>
@@ -2839,7 +2856,7 @@ task.done()</code></pre>
         </tr>
         <tr>
           <td>生命周期</td>
-          <td><code>session.created</code>、<code>session.deleted</code>、<code>session.archived</code>、<code>session.unarchived</code>、<code>session.moved</code>、<code>session.renamed</code>、<code>session.forked</code>、<code>session.viewed</code></td>
+          <td><code>session.created</code>、<code>session.deleted</code>、<code>session.archived</code>、<code>session.unarchived</code>、<code>session.moved</code>、<code>session.renamed</code>、<code>session.forked</code>、<code>session.viewed</code>、<code>session.pinned</code>、<code>session.unpinned</code></td>
           <td>—</td>
         </tr>
         <tr>
@@ -2860,7 +2877,7 @@ task.done()</code></pre>
         <tr>
           <td>用量</td>
           <td><code>session.usage.recorded</code></td>
-          <td><code>session.usage.updated</code></td>
+          <td><code>session.usage.updated</code>、<code>session.stats.updated</code></td>
         </tr>
         <tr>
           <td>重试与合成</td>
@@ -2875,7 +2892,7 @@ task.done()</code></pre>
       </table>
 
       <p>
-        <code>session.*</code> 共 56 个。其他域的公开事件同样在这条流里：<code>permission.*</code>、
+        <code>session.*</code> 共 59 个。其他域的公开事件同样在这条流里：<code>permission.*</code>、
         <code>filesystem.*</code>、<code>project.*</code>、<code>worktree.*</code>、<code>workspace.*</code>、
         <code>mcp.*</code>、<code>lsp.*</code>、<code>pty.*</code>、<code>shell.*</code>、<code>plugin.*</code>、
         <code>credential.*</code>、<code>provider.*</code>、<code>model.*</code>、<code>agent.*</code>、

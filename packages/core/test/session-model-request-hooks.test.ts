@@ -12,7 +12,7 @@ import { AbsolutePath } from "@aicraft/core/schema"
 import { SessionModelRequest } from "@aicraft/core/session/model-request"
 import { SessionModelTransport } from "@aicraft/core/session/model-transport"
 import { SessionRunnerModel } from "@aicraft/core/session/runner/model"
-import { LayerViolation } from "@aicraft/context"
+import { ContextViolation } from "@aicraft/context"
 import { DateTime, Cause, Effect, Exit, Stream } from "effect"
 import { HttpClientRequest, HttpClientResponse } from "effect/http"
 import { testEffect } from "./lib/effect"
@@ -68,7 +68,7 @@ describe("SessionModelRequest HTTP hooks", () => {
       const refusal = (effect: Effect.Effect<unknown>) =>
         effect.pipe(
           Effect.exit,
-          Effect.map((exit) => Exit.isFailure(exit) && Cause.squash(exit.cause) instanceof LayerViolation),
+          Effect.map((exit) => Exit.isFailure(exit) && Cause.squash(exit.cause) instanceof ContextViolation),
         )
 
       expect(yield* refusal(requests.primary(input))).toBe(true)

@@ -202,8 +202,8 @@ describe("SessionContextSnapshot", () => {
             time: { created: 1, completed: 2 },
             metadata: {
               context: [
-                { key: "core/memory", layer: "L6", chars: 5, text: "hello" },
-                { key: "memory/protocol", layer: "L8", chars: 3, text: "abc" },
+                { key: "core/memory", chars: 5, text: "hello" },
+                { key: "memory/protocol", chars: 3, text: "abc" },
               ],
             },
           },
@@ -213,22 +213,21 @@ describe("SessionContextSnapshot", () => {
 
       const inspected = yield* SessionContextSnapshot.inspect(db, sessionID)
       expect(inspected.dynamic).toEqual([
-        { layer: "L6", source: "core/memory", bytes: 5, text: "hello" },
-        { layer: "L8", source: "memory/protocol", bytes: 3, text: "abc" },
+        { source: "core/memory", bytes: 5, text: "hello" },
+        { source: "memory/protocol", bytes: 3, text: "abc" },
       ])
     }),
   )
 
-  it.effect("lists the epoch baseline as L1 and L2 rows beside the volatile parts", () =>
+  it.effect("lists the epoch baseline rows beside the volatile parts", () =>
     Effect.gen(function* () {
       const sessionID = SessionSchema.ID.make("ses_snapshot_baseline_rows")
       const { db } = yield* setup(sessionID)
       // The baseline is the content a compaction rebakes. It has no volatile part to live in, so a
       // panel reading `parts` alone showed L1 as two rows; freezing it with the snapshot is what
       // makes a rebake visible without replaying every instruction source on read.
-      const rendered = (key: string, layer: "L1" | "L2" | "L5", text: string) => ({
+      const rendered = (key: string, text: string) => ({
         key: Instructions.Key.make(key),
-        layer,
         text,
       })
       yield* SessionContextSnapshot.resolve(db, {
@@ -239,17 +238,18 @@ describe("SessionContextSnapshot", () => {
         tools: [],
         live: live("project instructions"),
         baseline: [
-          rendered("core/instructions", "L1", "project rules"),
-          rendered("core/codemode", "L2", "catalog"),
-          rendered("core/environment", "L5", "env"),
+          rendered("core/instructions", "project rules"),
+          rendered("core/codemode", "catalog"),
+          rendered("core/environment", "env"),
         ],
       })
 
       const inspected = yield* SessionContextSnapshot.inspect(db, sessionID)
 
-      expect(inspected.snapshot?.baseline.map((row) => [row.layer, row.source, row.bytes, row.text])).toEqual([
-        ["L1", "core/instructions", 13, "project rules"],
-        ["L2", "core/codemode", 7, "catalog"],
+      expect(inspected.snapshot?.baseline.map((row) => [row.source, row.bytes, row.text])).toEqual([
+        ["core/instructions", 13, "project rules"],
+        ["core/codemode", 7, "catalog"],
+        ["core/environment", 3, "env"],
       ])
       // The volatile parts are still reported separately from the baseline.
       expect(inspected.snapshot?.layers.map((part) => part.kind)).toEqual(["agent", "project", "session"])

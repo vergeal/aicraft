@@ -1,7 +1,5 @@
 import { describe, expect, test } from "bun:test"
-import { bumpLineage, initialLineage, type ContextEntry, type Lineage } from "@aicraft/context"
-
-const foldEntry = (id: string): ContextEntry => ({ id, layer: "L3", text: `fold ${id}`, source: "compaction" })
+import { bumpLineage, initialLineage, type Lineage } from "@aicraft/context"
 
 describe("lineage", () => {
   test("initial starts at epoch 1, version 1", () => {
@@ -39,6 +37,5 @@ describe("lineage", () => {
     expect(chain.map((item) => item.parentVersion)).toEqual([undefined, 1, 2])
     expect(chain.map((item) => item.epoch)).toEqual([1, 1, 2])
     expect(chain.map((item) => item.prefixVersion)).toEqual([1, 2, 3])
-    expect(foldEntry("summary").layer).toBe("L3")
   })
 })

@@ -159,6 +159,14 @@ export const current = Effect.fn("InstructionState.current")(function* (
   return (yield* find(db, sessionID))?.current_values
 })
 
+/** A rendered notice, keyed and sequenced so the model can tell which statement for that key is newest. */
+export interface Notice {
+  readonly key: Instructions.Key
+  readonly text: string
+  /** The `seq` this notice will carry once shipped; undefined for a preview that never reaches a provider. */
+  readonly seq?: number
+}
+
 /**
  * L4 notices for the in-flight version, as the diff between what the model has already been told and the
  * current instruction values.
@@ -199,20 +207,21 @@ export const notices = Effect.fn("InstructionState.notices")(function* (
   }
   // Per-source rendering (mirroring `Instructions.renderUpdate`, which joins to one string):
   // each notice keeps its key so the assembly can tag the request's context metadata. A notice is
-  // an L4 state declaration even when the source it restates belongs to another layer (DESIGN §1):
-  // it carries the net change, and the assembly trails it after the frozen baseline.
+  // a state declaration that carries the net change, and the assembly appends it to the conversation.
+  // `seq` is per key and never resets, so the model reads the newest statement for a key by number.
+  const seq = state.notice_seq ?? {}
   return instructions.flatMap((source) => {
     if (!Object.hasOwn(delta, source.key)) return []
     const current = delta[source.key]
     if (current === undefined || Option.isNone(current)) {
       if (!Object.hasOwn(previous, source.key)) return []
       const text = source.removed(previous[source.key])
-      return text === undefined ? [] : [{ key: source.key, layer: "L4" as const, text }]
+      return text === undefined ? [] : [{ key: source.key, text, seq: (seq[source.key] ?? 0) + 1 }]
     }
     const text = Object.hasOwn(previous, source.key)
       ? source.changed(previous[source.key], current.value)
       : source.initial(current.value)
-    return text === undefined ? [] : [{ key: source.key, layer: "L4" as const, text }]
+    return text === undefined ? [] : [{ key: source.key, text, seq: (seq[source.key] ?? 0) + 1 }]
   })
 })
 
@@ -220,16 +229,22 @@ export const notices = Effect.fn("InstructionState.notices")(function* (
  * Records that the current instruction values have been announced, so the next assembly's notice diff
  * starts from them. Called by the step that actually ships the notices: a step that fails before its
  * request reaches the provider must not consume them, or the model never learns what changed.
+ *
+ * `keys` are the notices that actually reached history; each one advances its own sequence. A key whose
+ * source rendered no text consumes nothing.
  */
 export const markNotified = Effect.fn("InstructionState.markNotified")(function* (
   db: DatabaseService,
   sessionID: SessionSchema.ID,
+  keys: ReadonlyArray<string>,
 ) {
   const state = yield* find(db, sessionID)
   if (!state) return
+  const seq = { ...state.notice_seq }
+  for (const key of keys) seq[key] = (seq[key] ?? 0) + 1
   yield* db
     .update(InstructionStateTable)
-    .set({ notified_values: state.current_values })
+    .set({ notified_values: state.current_values, notice_seq: seq })
     .where(eq(InstructionStateTable.session_id, sessionID))
     .run()
     .pipe(Effect.orDie)

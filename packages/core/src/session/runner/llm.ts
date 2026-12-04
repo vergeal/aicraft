@@ -327,12 +327,23 @@ const layer = Layer.effect(
               injected: prepared.event.injected,
             })),
           )
-        // The L4 notices are now part of the request that is about to stream, so the ledger can record them
-        // as delivered: without this the same diff against the epoch baseline was re-rendered on every step
-        // until the next compaction (measured: a 9.3 KB Code Mode catalog restated on 10 steps in a row).
-        // A step that fails after this point still consumed them, which is correct — the request was built
-        // with the notice in it, and the retry rebuilds from `loaded` and would otherwise send it twice.
-        if (loaded.l4 !== undefined && loaded.l4.length > 0) yield* InstructionState.markNotified(db, sessionID)
+        // The notices ride the request that is about to stream, and they are also appended to the transcript:
+        // the frozen system prefix keeps the old value until the next compaction, so a notice that only rode
+        // this one request would be forgotten the moment the step ends. The durable row is what makes the
+        // statement part of history, which is where a runtime change belongs.
+        if (loaded.l4 !== undefined && loaded.l4.length > 0) {
+          yield* bus.publish(SessionEvent.Synthetic, {
+            sessionID,
+            text: SessionModelRequest.renderNotices(loaded.l4),
+            description: "context",
+            metadata: { notice: "context" },
+          })
+          yield* InstructionState.markNotified(
+            db,
+            sessionID,
+            loaded.l4.map((notice) => notice.key),
+          )
+        }
         // L6 settlement belongs to the context system, not to the memory plugin: the plugin retrieves and
         // reports a block, and what the conversation keeps is assembly state.
         //
@@ -345,7 +356,7 @@ const layer = Layer.effect(
         // A removal is asked of the memory store rather than inferred from an empty retrieval: relevance is not
         // existence, and reporting a live memory as deleted is worse than saying nothing.
         const epochStart = (yield* InstructionState.epochOf(db, sessionID)) ?? 0
-        const memory = (prepared.injected ?? []).filter((entry) => entry.layer === "L6" && entry.key === "memory")
+        const memory = (prepared.injected ?? []).filter((entry) => entry.key === "memory")
         const settled = yield* Effect.gen(function* () {
           const state = yield* L6Settlement.known({ db, sessionID, epochStart })
           const delivered = memory.flatMap((entry) =>
@@ -404,7 +415,7 @@ const layer = Layer.effect(
             ...SessionModelRequest.contextSources(prepared.request.system),
             ...SessionModelRequest.hookContextSources(
               (prepared.injected ?? []).flatMap((entry) =>
-                entry.layer === "L6" && entry.key === "memory"
+                entry.key === "memory"
                   ? settled.items.length === 0
                     ? []
                     : [{ ...entry, text: settled.append ?? "", items: settled.items }]

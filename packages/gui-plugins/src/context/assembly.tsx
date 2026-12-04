@@ -7,7 +7,7 @@ import { SegmentedControl, SegmentedControlItem } from "@aicraft/ui/segmented-co
 import { createResizeObserver } from "@solid-primitives/resize-observer"
 import { Treemap } from "./treemap.js"
 import { RowKey } from "./row-key.js"
-import { LayerSplit } from "./layer-split.js"
+import { SegmentSplit } from "./segment-split.js"
 import { CopyButton } from "./copy-button"
 
 /**
@@ -25,14 +25,12 @@ type Inspection = {
     readonly modelID: string
     readonly pendingAdvance: boolean
     readonly layers: ReadonlyArray<{
-      readonly layer: string
       readonly kind: string
       readonly source: string
       readonly bytes: number
       readonly text: string
     }>
     readonly baseline: ReadonlyArray<{
-      readonly layer: string
       readonly kind: string
       readonly source: string
       readonly bytes: number
@@ -55,12 +53,10 @@ type Inspection = {
   }>
   readonly notice: ReadonlyArray<{
     readonly key: string
-    readonly layer: string
     readonly text: string
     readonly bytes: number
   }>
   readonly dynamic: ReadonlyArray<{
-    readonly layer: string
     readonly source: string
     readonly bytes: number
     readonly text: string
@@ -70,7 +66,7 @@ type Inspection = {
 }
 
 /**
- * One row the panel lists inside a layer: what it is, where it came from, and the text it contributes.
+ * One row the panel lists inside a segment: what it is, where it came from, and the text it contributes.
  *
  * `name` is the message key for what this row is, and `type` is the machine identity behind it — an
  * instruction source key, a tool name, a part kind. Keeping them apart is what lets the panel read in
@@ -89,13 +85,13 @@ type Row = {
   /** Machine identity: the stable name a log, error or provider response would show. */
   readonly type: string
   /**
-   * Which of this layer's lists the row came from. One layer can name the same source twice — a pending
+   * Which of this segment's lists the row came from. One segment can name the same source twice — a pending
    * notice and the request's own account of the same block — so identity is the source *and* the list,
    * never the source alone.
    */
   readonly origin?: "notice" | "sent" | "baseline" | "tools" | "part" | "turn"
   readonly bytes: number
-  /** The model-visible text. Empty when the layer reports only a size. */
+  /** The model-visible text. Empty when the row reports only a size. */
   readonly text: string
   /**
    * The records this row's bytes are made of, such as the memories one retrieval picked. Each carries
@@ -104,40 +100,32 @@ type Row = {
   readonly items?: ReadonlyArray<{ readonly name: string; readonly bytes: number; readonly text: string }>
 }
 
-/** How often a layer's bytes move: frozen inside an epoch, low-frequency, or per request. */
-type Churn = "frozen" | "low" | "hot"
+/** How often a segment's bytes move: frozen inside an epoch, or per request. */
+type Churn = "frozen" | "hot"
 
-const LAYERS = ["L1", "L2", "L3", "L4", "L5", "L6", "L7", "L8"] as const
+/** The model reads three things: a frozen system segment, sent history, and the message it reads now. */
+const SECTIONS = ["system", "history", "message"] as const
 
 const sectionLabel = "text-[12px] font-[530] text-v2-text-text-muted"
 const card = "rounded-[10px] border border-v2-border-border-muted bg-v2-background-bg-layer-01"
 
 /**
- * One hue family per churn, so colour carries the operational meaning rather than decorating: the frozen
- * prefix is blue-to-cyan (touching it invalidates the provider cache), the low band is amber, the hot tail
- * is violet-to-rose. Within a family, lightness separates the layers so eight of them stay tellable apart.
+ * One colour per segment, so colour carries the operational meaning rather than decorating: touching the
+ * frozen system segment invalidates the provider cache, history is what the model has already read, and the
+ * message segment is what the next request appends.
  */
-const LAYER_COLORS: Record<string, string> = {
-  L1: "var(--v2-blue-700)",
-  L2: "var(--v2-blue-600)",
-  L3: "var(--v2-cyan-700)",
-  L4: "var(--v2-yellow-800)",
-  L5: "color-mix(in oklab, var(--v2-yellow-800) 55%, var(--v2-yellow-300))",
-  L6: "var(--v2-purple-500)",
-  L7: "color-mix(in oklab, var(--v2-purple-500) 62%, var(--v2-red-300))",
-  L8: "var(--v2-red-800)",
+const SECTION_COLORS: Record<string, string> = {
+  system: "var(--v2-blue-700)",
+  history: "var(--v2-cyan-700)",
+  message: "var(--v2-purple-500)",
 }
 
-const layerColor = (layer: string) => LAYER_COLORS[layer] ?? "var(--v2-grey-500)"
-
-/** The legend's sample for a churn: the family's representative, not any one layer in it. */
-const churnSample = (churn: Churn) =>
-  churn === "frozen" ? "var(--v2-blue-600)" : churn === "low" ? "var(--v2-yellow-800)" : "var(--v2-purple-500)"
+const sectionColor = (section: string) => SECTION_COLORS[section] ?? "var(--v2-grey-500)"
 
 /** The treemap's height. Tall enough for the largest tile to hold a label, short enough to stay a glance. */
 const MAP_HEIGHT = 132
 
-/** The smallest block that can still show `L4` and take a pointer: 44px wide by 22px tall. */
+/** The smallest block that can still show a two-character segment label and take a pointer. */
 const MIN_TILE_AREA = 44 * 22
 
 const encoder = new TextEncoder()
@@ -209,14 +197,14 @@ export default function ContextAssembly(props: { session: MountedSession }) {
   const ctx = usePlugin()
   const i18n = useI18n()
   const [expandedRows, setExpandedRows] = createSignal(new Set<string>())
-  // Every layer starts collapsed: L1 alone is 9 rows and 26 KB of text, which pushed the layers below it
-  // out of view before a reader had decided what to look at.
-  const [expandedLayers, setExpandedLayers] = createSignal(new Set<string>())
-  // L3 can hold hundreds of turns; each layer shows a page at a time.
+  // Every segment starts collapsed: the system segment alone is dozens of rows and tens of KB of text,
+  // which pushed the segments below it out of view before a reader had decided what to look at.
+  const [expandedSections, setExpandedSections] = createSignal(new Set<string>())
+  // History can hold hundreds of turns; each segment shows a page at a time.
   const PAGE = 10
   const [pageSizes, setPageSizes] = createSignal(new Map<string, number>())
 
-  // A completed compaction rebakes the baseline: the epoch advances and L1-L3 change wholesale. Keying
+  // A completed compaction rebakes the baseline: the epoch advances and the system segment changes wholesale. Keying
   // the read on that row makes the panel follow it instead of showing the pre-compaction snapshot until
   // the reader presses refresh. A manual advance also rebakes, but it writes only lineage and no
   // message, so there is nothing here to key on; that case still needs the refresh button.
@@ -253,26 +241,26 @@ export default function ContextAssembly(props: { session: MountedSession }) {
       return next
     })
 
-  const toggleLayer = (layer: string) =>
-    setExpandedLayers((current) => {
+  const toggleSection = (section: string) =>
+    setExpandedSections((current) => {
       const next = new Set(current)
-      if (next.has(layer)) next.delete(layer)
-      else next.add(layer)
+      if (next.has(section)) next.delete(section)
+      else next.add(section)
       return next
     })
 
-  // Turns come from the message store rather than the one-shot endpoint, so L3 entries appear as
+  // Turns come from the message store rather than the one-shot endpoint, so history entries appear as
   // messages arrive. Rows that produce no request content (idle, agent-switched, a background shell's
   // duplicate) are left out: the panel lists what the model reads.
   //
   // The store only holds the newest page (20 rows, or 40 under a wider preset), while a replay window
   // after a compaction is routinely larger. Reading the window from the endpoint's `history` keeps a
-  // long session's L3 complete; the store is only a live tail layered on top of it.
+  // long session's history complete; the store is only a live tail layered on top of it.
   const liveTurns = createMemo(() => {
     const id = props.session.id
     if (!id) return []
     const all = props.session.server.data.session.message.list(id)
-    // L3 is the replay window, not the archive: the next request starts at the newest compaction, so
+    // History is the replay window, not the archive: the next request starts at the newest compaction, so
     // everything before it is exactly the history that compaction replaced. Keeping it here made a
     // compaction look like it freed nothing.
     const start = all.findLastIndex((message) => message.type === "compaction" && message.status === "completed")
@@ -298,11 +286,12 @@ export default function ContextAssembly(props: { session: MountedSession }) {
   })
 
   /**
-   * L3 is the cached prefix, L7 is what the next request reads for the first time. The split is per
+   * History is the cached prefix; the newest message is what the next request reads for the first time.
+   * The split is per
    * message: a turn's earlier steps were each sent once, and that is exactly what makes them cached.
    */
-  const settledTurns = createMemo(() => LayerSplit.group(LayerSplit.split(liveTurns()).settled))
-  const currentTurn = createMemo(() => LayerSplit.group(LayerSplit.split(liveTurns()).latest)[0])
+  const settledTurns = createMemo(() => SegmentSplit.group(SegmentSplit.split(liveTurns()).settled))
+  const currentTurn = createMemo(() => SegmentSplit.group(SegmentSplit.split(liveTurns()).latest)[0])
 
   /** A turn as one row. Named by the prompt that opened it: ten rows all reading "Turn" says nothing. */
   const turnRow = (group: { id: string; label: string; messages: Array<{ type: string; text: string }> }): Row => ({
@@ -313,171 +302,92 @@ export default function ContextAssembly(props: { session: MountedSession }) {
     text: group.messages.map((message) => `[${message.type}]\n${message.text}`).join("\n\n---\n\n"),
   })
 
-  // One entry per layer, each with the rows that actually contribute to the request.
-  const layers = createMemo(() => {
+  // The request as three segments. Each lists the rows that actually contribute to it, in assembly
+  // order: the frozen system segment, the history the model has already read, and the message the next
+  // request appends — the newest message plus the notices riding its tail.
+  const sections = createMemo((): Array<{ section: string; churn: Churn; rows: Row[] }> => {
     const data = inspection()
     const snapshot = data?.snapshot
+    const sent = data?.dynamic ?? []
+    const sentKeys = new Set(sent.map((entry) => entry.source))
+    const latest = currentTurn()
 
-    return LAYERS.map((layer): { layer: string; churn: Churn; rows: Row[] } => {
-      // L1 is the whole frozen prefix: the snapshot's volatile parts plus the instruction baseline.
-      // `parts` only holds the four sections with no other frozen home (agent, identity, project,
-      // session), so listing it alone showed two rows while the request sent 27 KB — and made a
-      // compaction, which rebakes the baseline, look like L1 had not moved at all.
-      if (layer === "L1")
-        return {
-          layer,
-          churn: "frozen" as const,
-          rows: [
-            ...(snapshot?.layers ?? []).map((part) => ({
-              name: `assembly.kind.${part.kind}`,
-              type: part.source,
-              bytes: part.bytes,
-              text: part.text,
-            })),
-            ...(snapshot?.baseline ?? [])
-              .filter((entry) => entry.layer === "L1")
-              .map((entry) => ({
-                name: `assembly.source.${entry.source}`,
-                type: entry.source,
-                bytes: entry.bytes,
-                text: entry.text,
-              })),
-            // Fixed harness text the request injects at assembly time (the memory save rules) has no
-            // snapshot entry, so the audit is the only place it appears. It is L1 like the rest of the
-            // frozen prefix, and leaving it out here dropped it from the panel entirely.
-            ...(data?.dynamic ?? [])
-              .filter((entry) => entry.layer === "L1")
-              .map((entry) => ({
-                name: `assembly.source.${entry.source}`,
-                type: entry.source,
-                bytes: entry.bytes,
-                text: entry.text,
-                items: entry.items,
-              })),
-          ],
-        }
-
-      // The tool declaration's schema lives in the request, not in a system part, so the panel shows
-      // the advertised name and its schema size instead of text it cannot show verbatim.
-      if (layer === "L2")
-        return {
-          layer,
-          churn: "frozen" as const,
-          rows: [
-            ...(snapshot?.tools ?? []).map((tool) => ({
-              name: `assembly.tool.${tool.name}`,
-              type: tool.name,
-              bytes: tool.bytes,
-              text: "",
-            })),
-            // The codemode catalog is declared L2 but is instruction text, not a tool declaration, so
-            // it arrives in the baseline rather than in the tool set.
-            ...(snapshot?.baseline ?? [])
-              .filter((entry) => entry.layer === "L2")
-              .map((entry) => ({
-                name: `assembly.source.${entry.source}`,
-                type: entry.source,
-                bytes: entry.bytes,
-                text: entry.text,
-              })),
-          ],
-        }
-
-      if (layer === "L3") {
-        // Newest turn first, and rows that produce no request content are left out: this is the
-        // transcript as the model reads it. Every message here has already been sent, so it is cached
-        // prefix; only the newest message belongs to L7. The turns come from the live message store, so a
-        // new message appears as it arrives instead of at the next manual refresh.
-        return {
-          layer,
-          churn: "frozen" as const,
-          rows: [...settledTurns()].reverse().map((group) => turnRow(group)),
-        }
-      }
-
-      // L4 and L5 are the low-frequency band: state claims and dynamic facts that settle rather
-      // than stream. Their bytes come from the live instruction values, so a notice with content
-      // shows its size instead of a placeholder zero.
-      if (layer === "L4") {
-        // One row per source. The request's own account of what it sent wins, because those are the bytes
-        // the model actually read; a pending notice only adds a source the last request had not carried
-        // yet. Listing both put `core/skill-guidance` and `core/codemode` on the layer twice, which reads
-        // as four different things when it is two.
-        const sent = (data?.dynamic ?? []).filter((entry) => entry.layer === "L4")
-        const carried = new Set(sent.map((entry) => entry.source))
-        return {
-          layer,
-          churn: "low" as const,
-          rows: [
-            ...sent.map((entry) => ({
-              name: `assembly.source.${entry.source}`,
-              type: entry.source,
-              origin: "sent" as const,
-              bytes: entry.bytes,
-              text: entry.text,
-            })),
-            ...(data?.notice ?? [])
-              .filter((notice) => !carried.has(notice.key))
-              .map((notice) => ({
-                name: `assembly.source.${notice.key}`,
-                type: notice.key,
-                origin: "notice" as const,
-                bytes: notice.bytes,
-                text: notice.text,
-              })),
-          ],
-        }
-      }
-
-      if (layer === "L5")
-        return {
-          layer,
-          churn: "low" as const,
-          rows: (data?.dynamic ?? [])
-            .filter((entry) => entry.layer === "L5")
-            .map((entry) => ({
-              name: `assembly.source.${entry.source}`,
-              type: entry.source,
-              bytes: entry.bytes,
-              text: entry.text,
-            })),
-        }
-
-      if (layer === "L7") {
-        // The newest message, which the next request reads for the first time — everything else has
-        // already been sent and is cached prefix under L3. It is one message, not one turn: a turn's
-        // earlier steps were each sent once, and that is exactly what makes them cached.
-        const latest = currentTurn()
-
-        return {
-          layer,
-          churn: "hot" as const,
-          rows: latest ? [turnRow(latest)] : [],
-        }
-      }
-
-      // L6 and L8 are the hot band: memory injection and tail notices, recomputed per request.
-      return {
-        layer,
-        churn: "hot" as const,
-        rows: (data?.dynamic ?? [])
-          .filter((entry) => entry.layer === layer)
-          .map((entry) => ({
+    return [
+      {
+        section: "system" as const,
+        churn: "frozen" as const,
+        rows: [
+          // The four volatile segments captured with the prefix. `parts` only holds the sections with
+          // no other frozen home (agent, identity, project, session).
+          ...(snapshot?.layers ?? []).map((part) => ({
+            name: `assembly.kind.${part.kind}`,
+            type: part.source,
+            origin: "part" as const,
+            bytes: part.bytes,
+            text: part.text,
+          })),
+          // Every instruction source frozen into the baseline. A compaction rebakes them, and that is
+          // the only time these bytes change.
+          ...(snapshot?.baseline ?? []).map((entry) => ({
             name: `assembly.source.${entry.source}`,
             type: entry.source,
+            origin: "baseline" as const,
+            bytes: entry.bytes,
+            text: entry.text,
+          })),
+          // Tool declarations live in the request, not in a system part, so the panel shows the
+          // advertised name and its schema size instead of text it cannot show verbatim.
+          ...(snapshot?.tools ?? []).map((tool) => ({
+            name: `assembly.tool.${tool.name}`,
+            type: tool.name,
+            origin: "tools" as const,
+            bytes: tool.bytes,
+            text: "",
+          })),
+        ],
+      },
+      {
+        // Every message here has already been sent, so it is cached prefix. Newest first, and rows that
+        // produce no request content are left out: this is the transcript as the model reads it.
+        section: "history" as const,
+        churn: "frozen" as const,
+        rows: [...settledTurns()].reverse().map((group) => turnRow(group)),
+      },
+      {
+        // The newest message, which the next request reads for the first time, plus the notices the
+        // request appended after the system segment. `sent` is what the last request carried; a pending
+        // notice only adds a source that request had not carried yet, so none lists twice.
+        section: "message" as const,
+        churn: "hot" as const,
+        rows: [
+          ...(latest ? [turnRow(latest)] : []),
+          ...sent.map((entry) => ({
+            name: `assembly.source.${entry.source}`,
+            type: entry.source,
+            origin: "sent" as const,
             bytes: entry.bytes,
             text: entry.text,
             items: entry.items,
           })),
-      }
-    })
+          ...(data?.notice ?? [])
+            .filter((notice) => !sentKeys.has(notice.key))
+            .map((notice) => ({
+              name: `assembly.source.${notice.key}`,
+              type: notice.key,
+              origin: "notice" as const,
+              bytes: notice.bytes,
+              text: notice.text,
+            })),
+        ],
+      },
+    ]
   })
 
   const totals = createMemo(() => {
-    const all = layers().flatMap((entry) => entry.rows)
+    const all = sections().flatMap((entry) => entry.rows)
 
     return {
-      frozen: layers()
+      frozen: sections()
         .filter((entry) => entry.churn === "frozen")
         .flatMap((entry) => entry.rows)
         .reduce((sum, row) => sum + row.bytes, 0),
@@ -513,14 +423,14 @@ export default function ContextAssembly(props: { session: MountedSession }) {
     const width = mapWidth()
     if (width <= 0) return []
     return Treemap.layout(
-      bands().map((band) => ({ key: band.layer, value: band.bytes })),
+      bands().map((band) => ({ key: band.section, value: band.bytes })),
       width,
       MAP_HEIGHT,
       // An 11px-tall tile is not readable and not a target. 44×22 is the smallest block that fits the
       // two-letter layer label, so that is the floor.
       MIN_TILE_AREA,
     ).map((tile) => ({
-      layer: tile.key,
+      section: tile.key,
       x: tile.x,
       y: tile.y,
       width: tile.width,
@@ -531,13 +441,13 @@ export default function ContextAssembly(props: { session: MountedSession }) {
 
   /** One band per layer, proportioned by the bytes it contributes to this request. */
   const bands = createMemo(() => {
-    const all = layers()
+    const all = sections()
     const total = all.reduce((sum, entry) => sum + entry.rows.reduce((inner, row) => inner + row.bytes, 0), 0)
 
     return all.map((entry) => {
       const bytes = entry.rows.reduce((sum, row) => sum + row.bytes, 0)
       return {
-        layer: entry.layer,
+        section: entry.section,
         bytes,
         churn: entry.churn,
         share: total === 0 ? 0 : (bytes / total) * 100,
@@ -546,17 +456,17 @@ export default function ContextAssembly(props: { session: MountedSession }) {
     })
   })
 
-  const rowKey = (layer: string, index: number, row: Row) =>
-    RowKey.make({ layer, origin: row.origin, index, source: row.type })
+  const rowKey = (section: string, index: number, row: Row) =>
+    RowKey.make({ section, origin: row.origin, index, source: row.type })
 
-  const pageSize = (layer: string) => pageSizes().get(layer) ?? PAGE
-  const visibleRows = (layer: string, rows: readonly Row[]) => rows.slice(0, pageSize(layer))
-  const growPage = (layer: string) =>
-    setPageSizes((current) => new Map(current).set(layer, pageSize(layer) + PAGE))
+  const pageSize = (section: string) => pageSizes().get(section) ?? PAGE
+  const visibleRows = (section: string, rows: readonly Row[]) => rows.slice(0, pageSize(section))
+  const growPage = (section: string) =>
+    setPageSizes((current) => new Map(current).set(section, pageSize(section) + PAGE))
 
   /** A collapsible row: the header always, its text when opened. */
-  const RowView = (rowProps: { layer: string; row: Row; index: number }): JSX.Element => {
-    const key = rowKey(rowProps.layer, rowProps.index, rowProps.row)
+  const RowView = (rowProps: { section: string; row: Row; index: number }): JSX.Element => {
+    const key = rowKey(rowProps.section, rowProps.index, rowProps.row)
     const open = () => expandedRows().has(key)
     const expandable = () => rowProps.row.text.length > 0
 
@@ -683,11 +593,11 @@ export default function ContextAssembly(props: { session: MountedSession }) {
               {ctx.t("assembly.mapTotal", { size: bytes(totals().total) })}
             </span>
             <span class="ms-auto flex items-center gap-3 text-[11px] text-v2-text-text-faint">
-              <For each={[{ churn: "frozen" }, { churn: "low" }, { churn: "hot" }] as const}>
-                {(group) => (
+              <For each={SECTIONS}>
+                {(section) => (
                   <span class="inline-flex items-center gap-1">
-                    <i class="size-[6px] rounded-[1px]" style={{ background: churnSample(group.churn) }} />
-                    {ctx.t(`assembly.churn.${group.churn}`)}
+                    <i class="size-[6px] rounded-[1px]" style={{ background: sectionColor(section) }} />
+                    {ctx.t(`assembly.section.${section}`)}
                   </span>
                 )}
               </For>
@@ -712,17 +622,19 @@ export default function ContextAssembly(props: { session: MountedSession }) {
                 <div
                   class="flex h-full w-full flex-col justify-end overflow-hidden p-1.5"
                   style={{
-                    background: layerColor(tile.layer),
+                    background: sectionColor(tile.section),
                     "border-radius": "3px",
                     // Inset by half a pixel on each side so neighbouring tiles read as separate blocks.
                     "box-shadow": "inset 0 0 0 0.5px var(--v2-background-bg-layer-02)",
                   }}
-                  title={`${ctx.t(`assembly.layer.${tile.layer}`)} · ${bytes(tile.bytes)}`}
+                  title={`${ctx.t(`assembly.section.${tile.section}`)} · ${bytes(tile.bytes)}`}
                 >
                   {/* A label only where it fits. Text on a 6px tile would be clipped mid-glyph, so it is
                       dropped instead of truncated — the legend and the rows below carry the identity. */}
                   <Show when={tile.width > 34 && tile.height > 22}>
-                    <span class="text-[11px] font-[590] leading-none text-white/90 tabular-nums">{tile.layer}</span>
+                    <span class="text-[11px] font-[590] leading-none text-white/90">
+                      {ctx.t(`assembly.sectionShort.${tile.section}`)}
+                    </span>
                   </Show>
                 </div>
                 </div>
@@ -735,14 +647,14 @@ export default function ContextAssembly(props: { session: MountedSession }) {
             <For each={bands().filter((band) => band.bytes === 0)}>
               {(band) => (
                 <span class="inline-flex items-center gap-1 tabular-nums">
-                  <i class="size-[6px] rounded-[1px] opacity-30" style={{ background: layerColor(band.layer) }} />
-                  {band.layer} {ctx.t(`assembly.layer.${band.layer}`)} · 0 B
+                  <i class="size-[6px] rounded-[1px] opacity-30" style={{ background: sectionColor(band.section) }} />
+                  {ctx.t(`assembly.sectionShort.${band.section}`)} {ctx.t(`assembly.section.${band.section}`)} · 0 B
                 </span>
               )}
             </For>
             <span class="ms-auto tabular-nums">
               {ctx.t("assembly.mapBreakdown", {
-                layers: String(bands().filter((band) => band.bytes > 0).length),
+                sections: String(bands().filter((band) => band.bytes > 0).length),
                 rows: String(bands().reduce((sum, band) => sum + band.rows, 0)),
               })}
             </span>
@@ -754,7 +666,7 @@ export default function ContextAssembly(props: { session: MountedSession }) {
       <Show when={view() === "detail"}>
       <div class={`${card} flex flex-col overflow-hidden`}>
         {/* The lineage root: every prefix version descends from the session's first bake, so the tree
-            starts here instead of implying L1 is where the assembly began. */}
+            starts here instead of implying the system segment is where the assembly began. */}
         <Show when={inspection()?.snapshot}>
           {(snapshot) => (
             <div class="flex items-center gap-2 px-3 py-2">
@@ -771,9 +683,9 @@ export default function ContextAssembly(props: { session: MountedSession }) {
             </div>
           )}
         </Show>
-        <For each={layers()}>
+        <For each={sections()}>
           {(entry, index) => {
-            const open = () => expandedLayers().has(entry.layer)
+            const open = () => expandedSections().has(entry.section)
             const layerBytes = () => entry.rows.reduce((sum, row) => sum + row.bytes, 0)
 
             return (
@@ -781,7 +693,7 @@ export default function ContextAssembly(props: { session: MountedSession }) {
                 <button
                   type="button"
                   class="flex items-center gap-2 px-3 py-2 text-start hover:bg-v2-overlay-simple-overlay-hover"
-                  onClick={() => toggleLayer(entry.layer)}
+                  onClick={() => toggleSection(entry.section)}
                   aria-expanded={open()}
                 >
                   <Icon
@@ -790,21 +702,20 @@ export default function ContextAssembly(props: { session: MountedSession }) {
                     class="shrink-0 text-v2-text-text-faint"
                     style={{ transform: open() ? "rotate(90deg)" : undefined }}
                   />
-                  <span class="w-5 shrink-0 text-[11px] font-[590] tabular-nums text-v2-text-text-base">
-                    {entry.layer}
+                  <span class="w-9 shrink-0 text-[11px] font-[590] text-v2-text-text-base">
+                    {ctx.t(`assembly.sectionShort.${entry.section}`)}
                   </span>
                   <span class="min-w-0 truncate text-[11px] text-v2-text-text-muted">
-                    {ctx.t(`assembly.layer.${entry.layer}`)}
+                    {ctx.t(`assembly.section.${entry.section}`)}
                   </span>
                   <span
                     class="shrink-0 rounded-[4px] px-1 text-[11px]"
                     classList={{
                       "bg-v2-background-bg-layer-02 text-v2-text-text-muted": entry.churn === "frozen",
-                      "bg-v2-background-bg-layer-03 text-v2-text-text-base": entry.churn === "low",
                       "bg-v2-state-bg-success text-v2-state-fg-success": entry.churn === "hot",
                     }}
                   >
-                    {ctx.t(entry.churn === "frozen" ? "assembly.frozen" : entry.churn === "low" ? "assembly.low" : "assembly.hot")}
+                    {ctx.t(entry.churn === "frozen" ? "assembly.frozen" : "assembly.hot")}
                   </span>
                   <Show when={entry.rows.length > 0}>
                     <span class="shrink-0 text-[11px] tabular-nums text-v2-text-text-faint">
@@ -825,18 +736,18 @@ export default function ContextAssembly(props: { session: MountedSession }) {
                     }
                   >
                     <div class="bg-v2-background-bg-base">
-                      <For each={visibleRows(entry.layer, entry.rows)}>
-                        {(row, rowIndex) => <RowView layer={entry.layer} row={row} index={rowIndex()} />}
+                      <For each={visibleRows(entry.section, entry.rows)}>
+                        {(row, rowIndex) => <RowView section={entry.section} row={row} index={rowIndex()} />}
                       </For>
-                      <Show when={entry.rows.length > pageSize(entry.layer)}>
+                      <Show when={entry.rows.length > pageSize(entry.section)}>
                         <button
                           type="button"
                           class="flex w-full items-center justify-center gap-1.5 border-t border-v2-border-border-muted px-3 py-2 text-[11px] text-v2-text-text-accent hover:bg-v2-overlay-simple-overlay-hover"
-                          onClick={() => growPage(entry.layer)}
+                          onClick={() => growPage(entry.section)}
                         >
                           {ctx.t("assembly.loadMore")}
                           <span class="text-v2-text-text-faint">
-                            {entry.rows.length - pageSize(entry.layer)}
+                            {entry.rows.length - pageSize(entry.section)}
                           </span>
                         </button>
                       </Show>

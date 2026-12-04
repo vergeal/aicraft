@@ -239,6 +239,34 @@ const messageEntries = Effect.fnUntraced(function* (
 })
 
 /**
+ * Text that survives a compaction and is replayed as the kept tail of the checkpoint.
+ *
+ * A compaction is the one reset point: the new epoch freezes the system segment with the current values, so
+ * every statement that only said "this changed" is spent. Instruction notices (`<system-reminder>` blocks)
+ * are dropped, and memory rows (`<mem id seq op>`) are folded to the newest statement per id — a removal
+ * drops the id entirely, because the record it named no longer exists.
+ *
+ * The durable rows stay in place: this shapes what the next request reads, not what the user can review.
+ */
+export const foldEpochText = (text: string) => {
+  const stripped = text.replace(/<system-reminder\b[^>]*>[\s\S]*?<\/system-reminder>/g, "")
+  return stripped.replace(/<memory>[\s\S]*?<\/memory>/g, (block) => {
+    const kept = new Map<string, { line: string; seq: number; removed: boolean }>()
+    for (const line of block.split("\n")) {
+      const id = /<mem id="([^"]+)"/.exec(line)?.[1]
+      if (id === undefined) continue
+      const seq = Number(/\bseq="(\d+)"/.exec(line)?.[1] ?? 0)
+      const removed = /\bop="(delete|removed)"/.test(line)
+      const current = kept.get(id)
+      if (current !== undefined && current.seq >= seq) continue
+      kept.set(id, { line: removed ? "" : line, seq, removed })
+    }
+    const lines = [...kept.values()].flatMap((entry) => (entry.removed ? [] : [entry.line]))
+    return lines.length === 0 ? "" : ["<memory>", ...lines, "</memory>"].join("\n")
+  })
+}
+
+/**
  * A summary compaction references its kept messages by `metadata.keepID` instead of storing them, so
  * history rebuilds their text from the messages between that one and the compaction, in memory only (see
  * `SessionRecentText.kept`). Compactions written before the reference have none and keep the text they stored.
@@ -275,7 +303,7 @@ const withRecentText = Effect.fnUntraced(function* (
     .pipe(Effect.orDie)
   // The recent text names attachments by mime and name only, so their bytes are never read.
   const kept = yield* Effect.forEach(yield* withParts(db, rows), decodeStoredRow, { concurrency: 1 })
-  const recent = kept.map(SessionRecentText.messageToText).filter(Boolean).join("\n\n")
+  const recent = foldEpochText(kept.map(SessionRecentText.messageToText).filter(Boolean).join("\n\n"))
   return [{ ...first, message: { ...compaction, metadata: { ...compaction.metadata, recent } } }, ...entries.slice(1)]
 })
 

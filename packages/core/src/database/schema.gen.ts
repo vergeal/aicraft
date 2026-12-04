@@ -357,6 +357,7 @@ const schema: Omit<DatabaseMigration.Migration, "id"> = {
           \`initial_values\` text NOT NULL,
           \`current_values\` text NOT NULL,
           \`notified_values\` text DEFAULT '{}' NOT NULL,
+          \`notice_seq\` text DEFAULT '{}' NOT NULL,
           CONSTRAINT \`fk_instruction_state_session_id_session_v2_id_fk\` FOREIGN KEY (\`session_id\`) REFERENCES \`session_v2\`(\`id\`) ON DELETE CASCADE
         );
       `)

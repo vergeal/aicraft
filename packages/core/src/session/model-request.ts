@@ -143,11 +143,16 @@ export const volatileParts = (input: {
   ]
 }
 
-/** The frozen volatile parts followed by the epoch-frozen baseline and the L4 notices, in cache order. */
+/**
+ * The frozen volatile parts followed by the epoch-frozen baseline, in cache order.
+ *
+ * Nothing that changes while an epoch runs may enter this array: the provider caches the longest common
+ * prefix, so a runtime change here invalidates every cached token behind it. Runtime changes reach the
+ * model as appended notices (`withNotices`), never as a new system part.
+ */
 export const assembleSystem = (
   parts: ReadonlyArray<SessionContextSnapshot.VolatilePart>,
   initial: ReadonlyArray<Instructions.Rendered>,
-  l4: ReadonlyArray<Instructions.Rendered> = [],
 ) =>
   [
     // The Project's and Session's instructions sit before the baseline: both are stable, while the baseline carries
@@ -160,9 +165,6 @@ export const assembleSystem = (
       },
       initial.map(renderedSource),
     ),
-    // The L4 notices trail the baseline: they hold the net instruction change, so an edit invalidates only
-    // this tail segment instead of the cached prefix, and each notice is tagged with its own source key.
-    ...l4.map((notice) => withContext(SystemPart.make(notice.text), [renderedSource(notice)])),
   ].filter((part) => part.text.length > 0)
 
 export const baseTranscript = (input: {
@@ -170,8 +172,8 @@ export const baseTranscript = (input: {
   readonly model: SessionRunnerModel.Resolved
   readonly tools: Tool.Snapshot
   readonly initial: ReadonlyArray<Instructions.Rendered>
-  /** The L4 notices, rendered as their own parts after the baseline. Absent leaves the request byte-identical. */
-  readonly l4?: ReadonlyArray<Instructions.Rendered>
+  /** Runtime instruction changes, appended to the conversation tail. Absent leaves the request byte-identical. */
+  readonly l4?: ReadonlyArray<{ readonly key: string; readonly text: string; readonly seq?: number }>
   /** The Project's own instructions, reread for every Step and rendered ahead of the baseline. */
   readonly project?: string
   /** This Session's own instructions, the most specific source in the request. */
@@ -183,10 +185,46 @@ export const baseTranscript = (input: {
   const providerMetadataKey = input.model.model.route.providerMetadataKey ?? input.model.model.provider
   return {
     providerMetadataKey,
-    system: assembleSystem(input.volatile ?? volatileParts({ ...input, catalog: input.model.catalog }), input.initial, input.l4),
-    messages: toLLMMessages(input.messages, input.model.ref, providerMetadataKey),
+    system: assembleSystem(input.volatile ?? volatileParts({ ...input, catalog: input.model.catalog }), input.initial),
+    messages: withNotices(toLLMMessages(input.messages, input.model.ref, providerMetadataKey), input.l4 ?? []),
   }
 }
+
+/**
+ * Appends runtime instruction notices to the conversation tail instead of the system prefix.
+ *
+ * The prefix is the provider's cache key, so a notice inside it invalidates every cached token behind the
+ * point it was spliced in. A notice states that a frozen source changed; appending it keeps the prefix
+ * byte-identical while still telling the model the new value. Each notice is self-contained under its key,
+ * so the model reads the newest statement for that key rather than reconstructing a diff.
+ */
+const withNotices = (
+  messages: Array<Message>,
+  notices: ReadonlyArray<{ readonly key: string; readonly text: string; readonly seq?: number }>,
+): Array<Message> => {
+  if (notices.length === 0) return messages
+  const text = renderNotices(notices)
+  const index = messages.findLastIndex((message) => message.role === "user")
+  const target = index === -1 ? undefined : messages[index]
+  if (target === undefined || target.role !== "user")
+    return [...messages, new UserMessage({ role: "user", content: [Message.text(text)] })]
+  return [
+    ...messages.slice(0, index),
+    new UserMessage({ ...target, content: [Message.text(text), ...target.content] }),
+    ...messages.slice(index + 1),
+  ]
+}
+
+/** The appended form of runtime instruction notices: one self-contained block per key. */
+export const renderNotices = (
+  notices: ReadonlyArray<{ readonly key: string; readonly text: string; readonly seq?: number }>,
+) =>
+  notices
+    .map(
+      (notice) =>
+        `<system-reminder key="${notice.key}"${notice.seq === undefined ? "" : ` seq="${notice.seq}"`}>\n${notice.text}\n</system-reminder>`,
+    )
+    .join("\n")
 
 /** One entry inside an injected source, such as a single instruction file. */
 export const ContextItem = Schema.Struct({
@@ -198,8 +236,6 @@ export const ContextItem = Schema.Struct({
 /** One source the request injected ahead of the conversation, in system order. */
 export const ContextSource = Schema.Struct({
   key: Schema.String,
-  /** The layer that asked for these bytes (DESIGN §1); absent on sources recorded before the audit existed. */
-  layer: Schema.optionalKey(Schema.String),
   chars: Schema.Number,
   text: Schema.String,
   items: Schema.optionalKey(Schema.Array(ContextItem)),
@@ -214,18 +250,14 @@ const ContextMetadata = Schema.Struct({
 // same bytes cannot drift from the request that sent them.
 const sourceKey = partSourceKey
 
-const contextSource = (key: string, text: string, layer: string = "L1"): ContextSource => ({
+const contextSource = (key: string, text: string): ContextSource => ({
   key,
-  layer,
   chars: text.length,
   text,
 })
 
 const renderedSource = (source: Instructions.Rendered): ContextSource => ({
   key: source.key,
-  // A rendered source carries its own layer declaration; the agent prompt, project block and
-  // session block report through `contextSource` and are L1 by construction.
-  ...(source.layer === undefined ? {} : { layer: source.layer }),
   chars: source.text.length,
   text: source.text,
   ...(source.parts?.length
@@ -262,7 +294,6 @@ export const hookContextSources = (
   injected:
     | ReadonlyArray<{
         readonly key: string
-        readonly layer?: string
         readonly text: string
         readonly items?: ReadonlyArray<{ readonly name: string; readonly text: string }>
       }>
@@ -270,7 +301,6 @@ export const hookContextSources = (
 ): Array<ContextSource> =>
   (injected ?? []).map((entry) => ({
     key: entry.key,
-    ...(entry.layer === undefined ? {} : { layer: entry.layer }),
     chars: entry.text.length,
     text: entry.text,
     // The records behind a block (each retrieved memory, say): the panel names them instead of
@@ -296,7 +326,6 @@ export const hookContextSources = (
  */
 const frozenEntry = (index: number, part: SystemPart): ContextEntry => ({
   id: contextSources([part])[0]?.key ?? `system:${index}`,
-  layer: "L1",
   source: "assembler",
   text: part.text,
 })
@@ -311,7 +340,7 @@ const frozenEntry = (index: number, part: SystemPart): ContextEntry => ({
 const gatedEntry = (frozen: ReadonlyArray<ContextEntry>, index: number, part: SystemPart): ContextEntry => {
   const base = frozen[index]
   return base === undefined
-    ? { id: `system:${index}`, layer: "L1", source: "hook", text: part.text }
+    ? { id: `system:${index}`, source: "hook", text: part.text }
     : { ...base, text: part.text }
 }
 

@@ -321,7 +321,7 @@ export const Plugin = define({
           // cached prefix. Only the retrieval block below is L6 — the layer whose bytes are recomputed
           // per turn. Listing the rules under L6 read as memory that changes every turn when nothing
           // about them does.
-          event.injected = [...(event.injected ?? []), { key: "memory/protocol", layer: "L1", text: PROTOCOL_SHORT }]
+          event.injected = [...(event.injected ?? []), { key: "memory/protocol", text: PROTOCOL_SHORT }]
         }
         const last = findPromptMessage(event.messages, promptTexts)
         if (last === undefined) return
@@ -355,7 +355,7 @@ export const Plugin = define({
         // block always fits; a cut here means the supplier overshot its own cap, and the block
         // is withheld from the request while the retrieval still logs. The Step-injected report
         // mirrors the kept decision so the timeline shows the block only when it actually rode.
-        const budgeted = Budget.applyBudget([{ id: memoryL6.id, layer: "L6", text: block, source: "memory" }], memoryL6.budget)
+        const budgeted = Budget.applyBudget([{ id: memoryL6.id, text: block, source: "memory" }], memoryL6.budget)
         if (budgeted.truncated) return
         // Report the block as a Step-injected source: the same bytes ride every step of the turn,
         // so the transcript shows one injection row per turn without touching the cached prefix.
@@ -365,7 +365,6 @@ export const Plugin = define({
           ...(event.injected ?? []),
           {
             key: "memory",
-            layer: "L6",
             text: block,
             items,
           },

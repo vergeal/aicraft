@@ -89,7 +89,6 @@ export const make = (inventory?: CodeModeCatalog.Inventory): Instructions.List =
     // tool schemas (the schemas themselves ride the tools array). Prefix semantics: a full
     // rebuild settles on version advance (static-registration face), not as a turn supply;
     // interim change notices already ride the L4 tail through the ledger.
-    layer: "L2",
     codec,
     read: Effect.succeed(catalog),
     render: {

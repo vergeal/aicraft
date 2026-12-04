@@ -41,7 +41,6 @@ const layer = Layer.effect(
               key: Instructions.Key.make("core/language"),
               // L1: static harness text that never changes at runtime; the §5 static-registration
               // face — an edit lands on version advance, not as a turn supply.
-              layer: "L1",
               codec: Schema.toCodecJson(Schema.String),
               read: Effect.succeed("zh"),
               render: {
@@ -52,7 +51,6 @@ const layer = Layer.effect(
             Instructions.make({
               key: Instructions.Key.make("core/tool-economy"),
               // L1: same static harness text as core/language — byte-stable for the session's life.
-              layer: "L1",
               codec: Schema.toCodecJson(Schema.String),
               read: Effect.succeed("on"),
               render: {
@@ -65,7 +63,6 @@ const layer = Layer.effect(
               // L1: the date rides the frozen baseline instead of being re-read per step, so a clock
               // that crosses midnight cannot rewrite the prefix. The ISO form is also 19 characters
               // shorter than `toDateString` for the same information.
-              layer: "L1",
               codec: Schema.toCodecJson(Schema.String),
               read: DateTime.now.pipe(Effect.map((date) => DateTime.formatIsoDate(date))),
               render: {

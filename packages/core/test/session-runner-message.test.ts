@@ -1280,7 +1280,6 @@ describe("hookContextSources", () => {
     const sources = SessionModelRequest.hookContextSources([
       {
         key: "memory",
-        layer: "L6",
         text: "## Relevant memory\n- a\n- b",
         items: [
           { name: "mem_0a1b", text: "a" },
@@ -1298,9 +1297,9 @@ describe("hookContextSources", () => {
 
   test("leaves the wire shape alone for a source without records", () => {
     const sources = SessionModelRequest.hookContextSources([
-      { key: "memory/protocol", layer: "L6", text: "rules" },
+      { key: "memory/protocol", text: "rules" },
     ])
 
-    expect(sources[0]).toEqual({ key: "memory/protocol", layer: "L6", chars: 5, text: "rules" })
+    expect(sources[0]).toEqual({ key: "memory/protocol", chars: 5, text: "rules" })
   })
 })

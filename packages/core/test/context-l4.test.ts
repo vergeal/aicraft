@@ -85,7 +85,7 @@ describe("InstructionState.notices (L4)", () => {
       yield* InstructionState.prepare(db, events, Instructions.combine([alpha, added]), sessionID)
 
       expect(yield* InstructionState.notices(db, sessionID, Instructions.combine([alpha, added]))).toEqual([
-        { key: Instructions.Key.make("test/beta"), layer: "L4" as const, text: "test/beta initial two" },
+        { key: Instructions.Key.make("test/beta"), text: "test/beta initial two", seq: 1 },
       ])
     }),
   )
@@ -105,7 +105,7 @@ describe("InstructionState.notices (L4)", () => {
       yield* InstructionState.prepare(db, events, instructions, sessionID)
 
       expect(yield* InstructionState.notices(db, sessionID, instructions)).toEqual([
-        { key: Instructions.Key.make("test/alpha"), layer: "L4" as const, text: "test/alpha changed one -> three" },
+        { key: Instructions.Key.make("test/alpha"), text: "test/alpha changed one -> three", seq: 1 },
       ])
     }),
   )
@@ -125,7 +125,7 @@ describe("InstructionState.notices (L4)", () => {
       yield* InstructionState.prepare(db, events, instructions, sessionID)
 
       expect(yield* InstructionState.notices(db, sessionID, instructions)).toEqual([
-        { key: Instructions.Key.make("test/alpha"), layer: "L4" as const, text: "test/alpha removed one" },
+        { key: Instructions.Key.make("test/alpha"), text: "test/alpha removed one", seq: 1 },
       ])
     }),
   )
@@ -170,7 +170,7 @@ describe("InstructionState.notices (L4)", () => {
       // Replacing, never appending: the intermediate v3 narrative is gone and the
       // settled notice restates the net baseline-to-current change only once.
       expect(yield* InstructionState.notices(db, sessionID, instructions)).toEqual([
-        { key: Instructions.Key.make("test/alpha"), layer: "L4" as const, text: "test/alpha changed one -> two" },
+        { key: Instructions.Key.make("test/alpha"), text: "test/alpha changed one -> two", seq: 1 },
       ])
     }),
   )
@@ -192,7 +192,7 @@ describe("InstructionState.notices (L4)", () => {
       expect(first).toHaveLength(1)
 
       // The step ships the notice, then records it as delivered.
-      yield* InstructionState.markNotified(db, sessionID)
+      yield* InstructionState.markNotified(db, sessionID, ["test/alpha"])
 
       // The source still differs from the epoch baseline, which is what kept restating it forever.
       // With the notice settled, the following steps carry nothing.
@@ -214,14 +214,43 @@ describe("InstructionState.notices (L4)", () => {
 
       alpha = "two"
       yield* InstructionState.prepare(db, events, instructions, sessionID)
-      yield* InstructionState.markNotified(db, sessionID)
+      yield* InstructionState.markNotified(db, sessionID, ["test/alpha"])
 
       alpha = "three"
       yield* InstructionState.prepare(db, events, instructions, sessionID)
 
       // Settling one notice must not swallow the next: the diff starts from what was announced.
       expect(yield* InstructionState.notices(db, sessionID, instructions)).toEqual([
-        { key: Instructions.Key.make("test/alpha"), layer: "L4" as const, text: "test/alpha changed two -> three" },
+        { key: Instructions.Key.make("test/alpha"), text: "test/alpha changed two -> three", seq: 2 },
+      ])
+    }),
+  )
+
+  it.effect("keeps the per-key sequence across an epoch advance", () =>
+    Effect.gen(function* () {
+      const sessionID = SessionSchema.ID.make("ses_l4_seq_epoch")
+      const { db, events } = yield* setup(sessionID)
+      let alpha = "one"
+      const instructions = source(
+        "test/alpha",
+        Effect.sync(() => alpha),
+      )
+      yield* InstructionState.prepare(db, events, instructions, sessionID)
+
+      alpha = "two"
+      yield* InstructionState.prepare(db, events, instructions, sessionID)
+      expect(yield* InstructionState.notices(db, sessionID, instructions)).toEqual([
+        { key: Instructions.Key.make("test/alpha"), text: "test/alpha changed one -> two", seq: 1 },
+      ])
+      yield* InstructionState.markNotified(db, sessionID, ["test/alpha"])
+
+      // Compaction advances the epoch but must not restart a key's numbering: the model reads the next
+      // statement as strictly newer, even though the history behind it was folded away.
+      yield* InstructionState.advanceEpoch(db, sessionID, 100)
+      alpha = "three"
+      yield* InstructionState.prepare(db, events, instructions, sessionID)
+      expect(yield* InstructionState.notices(db, sessionID, instructions)).toEqual([
+        { key: Instructions.Key.make("test/alpha"), text: "test/alpha changed two -> three", seq: 2 },
       ])
     }),
   )

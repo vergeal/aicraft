@@ -218,6 +218,12 @@ export const InstructionStateTable = sqliteTable("instruction_state", {
    * the same text rode the tail of every request until the next compaction settled the ledger.
    */
   notified_values: text({ mode: "json" }).notNull().default({}).$type<Instruction.Values>(),
+  /**
+   * Per-key notice sequence: how many notices for that key have been shipped into history. The next notice
+   * for a key is `+1`, and a compaction never resets it, so a later statement is always visibly newer even
+   * after the history it superseded was folded away.
+   */
+  notice_seq: text({ mode: "json" }).notNull().default({}).$type<Record<string, number>>(),
 })
 
 export const ContextSnapshotTable = sqliteTable("context_snapshot", {

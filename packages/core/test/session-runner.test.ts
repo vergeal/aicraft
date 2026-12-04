@@ -74,7 +74,7 @@ import {
 import { InstructionEntry } from "@aicraft/core/session/instruction-entry"
 import { SessionStore } from "@aicraft/core/session/store"
 import { Instructions } from "@aicraft/core/instructions/index"
-import { LayerViolation } from "@aicraft/context"
+import { ContextViolation } from "@aicraft/context"
 import { ToolGuidance } from "@aicraft/core/instructions/tool-guidance"
 import { InstructionBuiltIns } from "@aicraft/core/instructions/builtins"
 import { InstructionDiscovery } from "@aicraft/core/instruction-discovery"
@@ -733,15 +733,19 @@ const userTexts = (request: LLMRequest) => messageTexts(request, "user")
 const systemTexts = (request: LLMRequest) => messageTexts(request, "system")
 const messageRoles = (request: LLMRequest | undefined) => request?.messages.map((message) => message.role)
 
-// Everything after the baseline part is the L4 notice segment. The baseline is the only part tagged with
-// `metadata.experimental.instructions`, and each notice part carries its instruction key in its sources.
+// Runtime notices ride the tail of the conversation: the assembler prepends one self-contained
+// `<system-reminder key seq>` block per changed source to the last user message. The system prefix stays
+// byte-identical, so a request's notices are read from its messages, never from `system`.
 const l4Sources = (request: LLMRequest | undefined) => {
-  const system = request?.system ?? []
-  const baseline = system.findLastIndex((part) => part.metadata?.experimental !== undefined)
-  return system.slice(baseline + 1).flatMap((part) => {
-    const context = (part.metadata?.context ?? {}) as { sources?: ReadonlyArray<{ key: string; text: string }> }
-    return context.sources ?? []
-  })
+  const text = [...(request?.messages ?? [])]
+    .reverse()
+    .find((message) => message.role === "user")
+    ?.content.flatMap((part) => (part.type === "text" ? [part.text] : []))
+    .join("\n")
+  if (text === undefined) return []
+  return [...text.matchAll(/<system-reminder key="([^"]+)"(?: seq="(\d+)")?>\n([\s\S]*?)\n<\/system-reminder>/g)].map(
+    (match) => ({ key: match[1]!, text: match[3]!, seq: Number(match[2] ?? 0) }),
+  )
 }
 const l4Texts = (request: LLMRequest | undefined) => l4Sources(request).map((source) => source.text)
 
@@ -1505,7 +1509,7 @@ describe("SessionRunnerLLM", () => {
 
   scenario("refuses a request whose context hook rewrites the frozen prefix", function* (s) {
     // P3 acceptance ④ / P5 acceptance ③: violating the frozen segment is not a warn-and-send path.
-    // The deliberate drift surfaces as a LayerViolation defect and the request never reaches the
+    // The deliberate drift surfaces as a ContextViolation defect and the request never reaches the
     // transport, so a plugin cannot silently corrupt provider cache accounting.
     const hooks = yield* PluginHooks.Service
     yield* hooks.register("session", "context", (event) =>
@@ -1521,7 +1525,7 @@ describe("SessionRunnerLLM", () => {
     expect(exit._tag).toBe("Failure")
     if (exit._tag === "Failure") {
       const defects = exit.cause.reasons.flatMap((reason) => (Cause.isDieReason(reason) ? [reason.defect] : []))
-      expect(defects.some((defect) => defect instanceof LayerViolation)).toBe(true)
+      expect(defects.some((defect) => defect instanceof ContextViolation)).toBe(true)
     }
     expect(s.requests).toHaveLength(0)
   })
@@ -2206,6 +2210,8 @@ describe("SessionRunnerLLM", () => {
 
     for (const field of [
       "model",
+      // The whole system array, metadata included: except at compaction, its bytes never move.
+      "system",
       "maxTokens",
       "temperature",
       "topP",
@@ -2227,14 +2233,16 @@ describe("SessionRunnerLLM", () => {
     // The baseline stays byte-stable; the net change trails it as a replaceable L4 notice.
     expect(s.requests.map((request) => request.system.map((part) => part.text))).toEqual([
       [defaultSystem, fakeIdentity, ledger("Initial context")],
-      [defaultSystem, fakeIdentity, ledger("Initial context"), "Changed context"],
+      [defaultSystem, fakeIdentity, ledger("Initial context")],
     ])
     expect(messageRoles(s.requests[1])).toEqual(["user", "user"])
     expect(l4Sources(s.requests[1])).toEqual([
       expect.objectContaining({ key: "test/context", text: "Changed context" }),
     ])
-    // The net change is no longer projected as a durable client-visible system message.
-    expect(yield* s.messages).toHaveLength(2)
+    // The notice is a durable synthetic row; it is not a client-visible system message.
+    const rows = yield* s.messages
+    expect(rows).toHaveLength(3)
+    expect(rows.some((message) => message.type === "synthetic" && message.text.includes("Changed context"))).toBe(true)
 
     const updates = yield* s.db
       .select({ data: EventTable.data })
@@ -2253,7 +2261,8 @@ describe("SessionRunnerLLM", () => {
       delta: { "test/context": Instructions.hash("Changed context") },
     })
     yield* replaySessionProjection(sessionID)
-    expect(yield* s.messages).toHaveLength(2)
+    // Replaying the projection keeps the durable notice row, and adds no system message.
+    expect(yield* s.messages).toHaveLength(3)
   })
 
   scenario("keeps the system prompt stable across a committed revert", function* (s) {
@@ -2432,7 +2441,7 @@ describe("SessionRunnerLLM", () => {
 
     expect(s.requests.map((request) => request.system.map((part) => part.text))).toEqual([
       [defaultSystem, fakeIdentity, ledger("Build skills\n\nInitial context")],
-      [defaultSystem, fakeIdentity, ledger("Build skills\n\nInitial context"), "Reviewer skills"],
+      [defaultSystem, fakeIdentity, ledger("Build skills\n\nInitial context")],
     ])
     // The switched agent's guidance arrives as a replaced L4 notice, not a chronological message.
     expect(l4Sources(s.requests[1])).toEqual([expect.objectContaining({ key: "test/skill-guidance" })])
@@ -2488,7 +2497,10 @@ describe("SessionRunnerLLM", () => {
     expect(l4Sources(s.requests[1])).toEqual([
       expect.objectContaining({ key: "test/context", text: "System context source removed: test/context" }),
     ])
-    expect(yield* s.messages).toHaveLength(2)
+    // The notice is also a durable row: the next step reads it from history instead of restating it.
+    const rows = yield* s.messages
+    expect(rows).toHaveLength(3)
+    expect(rows.some((message) => message.type === "synthetic" && message.text.includes("test/context"))).toBe(true)
   })
 
   scenario("renders API context entries through add, change, and removal", function* (s) {
@@ -2592,16 +2604,27 @@ describe("SessionRunnerLLM", () => {
 
     expect(s.requests.map((request) => request.system.map((part) => part.text))).toEqual([
       [defaultSystem, fakeIdentity, ledger("Initial context")],
-      [defaultSystem, fakeIdentity, ledger("Initial context"), "Changed context"],
-      [defaultSystem, replacementIdentity, ledger("Initial context"), "Replacement context"],
+      [defaultSystem, fakeIdentity, ledger("Initial context")],
+      [defaultSystem, replacementIdentity, ledger("Initial context")],
     ])
     expect(messageRoles(s.requests[1])).toEqual(["user", "user"])
     expect(s.requests[2]?.messages.filter((message) => message.role === "system")).toHaveLength(0)
-    expect((yield* s.context).map((message) => message.type)).toEqual(["user", "user", "model-switched", "user"])
+    // Each notice is also a durable synthetic row, so the transcript keeps the statement after the step.
+    expect((yield* s.context).map((message) => message.type)).toEqual([
+      "user",
+      "user",
+      "synthetic",
+      "model-switched",
+      "user",
+      "synthetic",
+    ])
     yield* replaySessionProjection(sessionID)
-    expect(yield* s.messages).toHaveLength(4)
+    expect(yield* s.messages).toHaveLength(6)
+    expect(l4Texts(s.requests[1])).toEqual(["Changed context"])
+    expect(l4Texts(s.requests[2])).toEqual(["Replacement context"])
     yield* s.runPrompt("Fourth")
-    // Replacement semantics: the tail notices only the net baseline-to-current change, once.
+    // Projection replay resets `notified_values`, so the ledger restates the current value once more; the
+    // notice still carries the net value, never a chronological log of the changes.
     expect(l4Texts(s.requests.at(-1)!)).toEqual(["Replacement context"])
   })
 
@@ -2652,7 +2675,7 @@ describe("SessionRunnerLLM", () => {
     expect(s.requests.map((request) => request.system.map((part) => part.text))).toEqual([
       [defaultSystem, fakeIdentity, ledger("Initial context")],
       [defaultSystem, replacementIdentity, ledger("Initial context")],
-      [defaultSystem, replacementIdentity, ledger("Initial context"), "Replacement context"],
+      [defaultSystem, replacementIdentity, ledger("Initial context")],
     ])
   })
 
@@ -2670,7 +2693,7 @@ describe("SessionRunnerLLM", () => {
     expect(s.requests.map((request) => request.system.map((part) => part.text))).toEqual([
       [defaultSystem, fakeIdentity, ledger("Initial context")],
       [defaultSystem, fakeIdentity, ledger("Initial context")],
-      [defaultSystem, fakeIdentity, ledger("Initial context"), "Replacement context"],
+      [defaultSystem, fakeIdentity, ledger("Initial context")],
     ])
     expect(messageRoles(s.requests[2])).toEqual(["user", "user"])
     expect(l4Texts(s.requests[2])).toEqual(["Replacement context"])
@@ -4005,11 +4028,10 @@ describe("SessionRunnerLLM", () => {
     expect(s.requests[2]?.system.map((part) => part.text)).toEqual([
       defaultSystem,
       replacementIdentity, ledger("Initial context"),
-      "Changed during compaction",
     ])
     expect(l4Texts(s.requests[2])).toEqual(["Changed during compaction"])
     expect(systemTexts(s.requests[2])).toEqual([])
-    expect(userTexts(s.requests[2])[0]).toContain("<summary>\n## Objective\n- Overflow summary\n</summary>")
+    expect(userTexts(s.requests[2]).join("\n")).toContain("<summary>\n## Objective\n- Overflow summary\n</summary>")
     expect(userTexts(s.requests[2]).join("\n")).not.toContain("Queued during compaction")
     expect(userTexts(s.requests[2]).join("\n")).not.toContain("Steered during compaction")
     expect((yield* s.inbox).map((item) => item.id)).toEqual([queued.id, steered.id])
@@ -4391,7 +4413,7 @@ describe("SessionRunnerLLM", () => {
     expect(s.requests.map((request) => request.model)).toEqual([model, replacementModel])
     expect(s.requests.map((request) => request.system.map((part) => part.text))).toEqual([
       [defaultSystem, fakeIdentity, ledger("Initial context")],
-      [defaultSystem, replacementIdentity, ledger("Initial context"), "Replacement context"],
+      [defaultSystem, replacementIdentity, ledger("Initial context")],
     ])
     // The edit observed mid-turn arrives as a replaced L4 notice instead of a chronological message.
     expect(l4Texts(s.requests[1])).toEqual(["Replacement context"])

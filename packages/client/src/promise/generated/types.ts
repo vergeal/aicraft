@@ -4119,8 +4119,8 @@ export type ExperimentalSessionAssemblyOutput = {
       agentID: string
       modelID: string
       pendingAdvance: boolean
-      layers: Array<{ layer: string; kind: string; source: string; bytes: number; text: string }>
-      baseline: Array<{ layer: string; kind: string; source: string; bytes: number; text: string }>
+      layers: Array<{ kind: string; source: string; bytes: number; text: string }>
+      baseline: Array<{ kind: string; source: string; bytes: number; text: string }>
       tools: Array<{ name: string; bytes: number; source: string }>
     } | null
     lineage: Array<{
@@ -4136,9 +4136,8 @@ export type ExperimentalSessionAssemblyOutput = {
       started: number
       messages: Array<{ id: string; type: string; text: string }>
     }>
-    notice: Array<{ key: string; layer: string; text: string; bytes: number }>
+    notice: Array<{ key: string; text: string; bytes: number }>
     dynamic: Array<{
-      layer: string
       source: string
       bytes: number
       text: string

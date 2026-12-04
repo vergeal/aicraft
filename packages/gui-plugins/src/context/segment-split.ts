@@ -1,14 +1,12 @@
-export * as LayerSplit from "./layer-split.js"
+export * as SegmentSplit from "./segment-split.js"
 
 /**
- * Which L3/L7 band a transcript message belongs to.
+ * Which segment a transcript message belongs to: history or message.
  *
- * L6–L8 are the non-cached region and L3 is the cached prefix, so the split follows what the model has
- * already read rather than the shape of a turn: every message a request has carried is cached, and only
- * the newest one is what the next request reads for the first time.
- *
- * Splitting per turn instead put a whole running turn under L7, including the steps it had already sent,
- * so a long turn read as if none of it were cached.
+ * The split follows what the model has already read rather than the shape of a turn: every message a
+ * request has carried is history, and only the newest one is what the next request reads for the first
+ * time. Splitting per turn instead put a whole running turn in the message segment, including the steps
+ * it had already sent, so a long turn read as if none of it were history.
  */
 
 /** One message as the panel orders it: durable order, oldest first. */
@@ -16,7 +14,7 @@ export type Entry = { readonly id: string; readonly type: string; readonly text:
 
 /**
  * The newest message is the one still waiting to be read. Everything before it has been sent, so it is
- * cached prefix.
+ * history.
  */
 export const split = <T extends Entry>(messages: ReadonlyArray<T>) => ({
   settled: messages.slice(0, -1),
@@ -27,7 +25,7 @@ export const split = <T extends Entry>(messages: ReadonlyArray<T>) => ({
  * One group per user message, mirroring the server's grouping so the two never disagree. A message before
  * any user message (a checkpoint, a system notice) forms its own group.
  *
- * Grouping is a reading aid only: the L3/L7 split above is decided per message, because that is the
+ * Grouping is a reading aid only: the history/message split above is decided per message, because that is the
  * granularity the model reads at.
  */
 export const group = <T extends Entry>(messages: ReadonlyArray<T>) =>

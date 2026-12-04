@@ -1,8 +1,8 @@
 {
   "version": "7",
   "dialect": "sqlite",
-  "id": "3cdc4c41-231d-4946-a98c-8eba004d2dc7",
-  "prevIds": ["e1d3482a-979f-47e2-88da-90704b879fb0"],
+  "id": "35a0319c-80e3-4ada-ba69-a1d3c8252bf1",
+  "prevIds": ["3cdc4c41-231d-4946-a98c-8eba004d2dc7"],
   "ddl": [
     {
       "name": "account_state",
@@ -2285,6 +2285,16 @@
       "default": "'{}'",
       "generated": null,
       "name": "notified_values",
+      "entityType": "columns",
+      "table": "instruction_state"
+    },
+    {
+      "type": "text",
+      "notNull": true,
+      "autoincrement": false,
+      "default": "'{}'",
+      "generated": null,
+      "name": "notice_seq",
       "entityType": "columns",
       "table": "instruction_state"
     },

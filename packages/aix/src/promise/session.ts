@@ -42,16 +42,16 @@ export interface SessionContext extends SessionRequest {
    * of the last user message. The Step reports each entry as an injected source so the transcript
    * can show it; entries must be byte-stable within a turn so per-step diffs stay silent.
    *
-   * `layer` names the layer that supplied the bytes (DESIGN §1), so the context audit can size L5–L8
-   * instead of lumping hook injections into the frozen prefix. Omit it when the text belongs to the
-   * system prefix; the audit then reports the entry without a layer.
-   *
    * `items` breaks the block into the records behind it, such as the individual memories a retrieval
    * picked. The panel lists them under the entry so a reader can name the exact row — a `mem_*` id —
    * instead of only seeing that some memory was retrieved.
    */
   injected?: Array<{
     readonly key: string
+    /**
+     * @deprecated Ignored: the context system no longer numbers layers. Set `key` instead; the audit
+     * reports the entry under that key. Removed in the next minor.
+     */
     readonly layer?: string
     readonly text: string
     readonly items?: ReadonlyArray<{ readonly name: string; readonly text: string }>

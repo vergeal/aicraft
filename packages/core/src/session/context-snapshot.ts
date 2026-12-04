@@ -22,12 +22,10 @@ type Writer = Pick<DatabaseService, "insert" | "update">
 
 /**
  * One source a Step reported for the request it sent, read back from the assistant message's
- * `metadata.context`. A source recorded before the audit carried a layer has none, and lands in L1
- * because the assembler only ever reported the frozen prefix then.
+ * `metadata.context`.
  */
 const SentSource = Schema.Struct({
   key: Schema.String,
-  layer: Schema.optionalKey(Schema.String),
   chars: Schema.Number,
   text: Schema.String,
   /** Per-record breakdown of the source, such as each memory a retrieval picked. */
@@ -88,7 +86,6 @@ const StoredPartsSchema = Schema.Struct({
   parts: Schema.Array(VolatilePartSchema),
 })
 const StoredBaselineSchema = Schema.Struct({
-  layer: Schema.String,
   kind: Schema.String,
   source: Schema.String,
   bytes: Schema.Number,
@@ -233,9 +230,7 @@ export const inspect = Effect.fn("SessionContextSnapshot.inspect")(function* (
       created: entry.time_created,
     })),
     history: [...turns].reverse(),
-    // L4: the keys whose current value differs from the epoch baseline. The rendered notices need the
-    // instruction sources, which the panel does not have; the diff is what the ledger would settle.
-    // L4: the pending state declarations, keyed, with the value each source currently holds. The key
+    // The pending state declarations, keyed, with the value each source currently holds. The key
     // alone tells a reader that something changed without saying what, which is the one question the
     // panel exists to answer, so the current value is resolved from the instruction blob table.
     notice: state
@@ -246,7 +241,7 @@ export const inspect = Effect.fn("SessionContextSnapshot.inspect")(function* (
           (key) => {
             const hash = state.current_values[key]
             if (hash === undefined)
-              return Effect.succeed({ key, layer: "L4", text: "removed", bytes: 7 })
+              return Effect.succeed({ key, text: "removed", bytes: 7 })
             return Effect.gen(function* () {
               const blob = yield* db
                 .select({ value: InstructionBlobTable.value })
@@ -259,16 +254,14 @@ export const inspect = Effect.fn("SessionContextSnapshot.inspect")(function* (
               // such: `String(value)` on an object is the literal text "[object Object]", which is what the
               // panel was showing for every structured L4 source.
               const text = blob === undefined ? "unavailable" : JSON.stringify(blob.value, undefined, 2)
-              return { key, layer: "L4", text, bytes: encoder.encode(text).length }
+              return { key, text, bytes: encoder.encode(text).length }
             })
           },
         )
       : [],
-    // L4–L8 occupancy of the last request that actually went out. Every source the assembler and the
-    // context hook reported carries the layer that asked for its bytes, so the audit reads the real
-    // request instead of re-deriving it: L4 notices, L5 dynamic facts and L6 memory were previously
-    // indistinguishable from the frozen prefix. The frozen L1 segments already have a home in the
-    // snapshot, so their keys are excluded here and only an L1 the snapshot never captured survives.
+    // Sources the last request appended outside the frozen system segment, read from the request itself
+    // rather than re-derived. The frozen segments already have a home in the snapshot, so their keys are
+    // excluded here and only what the request added on top survives.
     dynamic: dynamic(
       sent,
       new Set([
@@ -320,23 +313,16 @@ const toolText = (part: SessionMessage.AssistantTool): string => {
 }
 
 /**
- * The baseline frozen at bake time, in the shape the panel lists: only the L1/L2 entries, since a
- * source that declares another layer is reported by the live audit instead.
+ * The baseline frozen at bake time, in the shape the panel lists. It is part of the frozen system segment,
+ * so every rendered source belongs here.
  */
 const baselineRows = (rendered: ReadonlyArray<Instructions.Rendered> = []) =>
-  rendered.flatMap((source) => {
-    const layer = source.layer ?? "L1"
-    if (layer !== "L1" && layer !== "L2") return []
-    return [
-      {
-        layer,
-        kind: "baseline",
-        source: source.key,
-        bytes: encoder.encode(source.text).length,
-        text: source.text,
-      },
-    ]
-  })
+  rendered.map((source) => ({
+    kind: "baseline",
+    source: source.key,
+    bytes: encoder.encode(source.text).length,
+    text: source.text,
+  }))
 
 const decodeStoredBaseline = Schema.decodeUnknownOption(Schema.Array(StoredBaselineSchema))
 
@@ -354,7 +340,6 @@ export const partSourceKey = (kind: VolatilePart["kind"]) =>
 /** L1 segments as the panel lists them. */
 const parts = (value: unknown) =>
   Option.getOrUndefined(decodeStoredParts(value))?.parts.map((part) => ({
-    layer: "L1",
     kind: part.kind,
     source: partSourceKey(part.kind),
     bytes: encoder.encode(part.text).length,
@@ -370,32 +355,23 @@ const tools = (value: unknown) =>
   })) ?? []
 
 /**
- * L4–L8 occupancy, folded per layer from the sources the last request reported. Grouping by
- * source key keeps a layer's rows stable across steps; a source with no layer predates the
- * audit and belongs to the frozen prefix, which is why it lands in L1.
+ * Sources the last request appended outside the frozen system segment, folded per source key so a key's row
+ * stays stable across steps. A source the snapshot already lists is skipped, because the panel reads that
+ * segment from the snapshot and counting it here would double its bytes.
  */
 const dynamic = (sent: ReadonlyArray<typeof SentSource.Type>, frozen: ReadonlySet<string>) => {
   const groups = new Map<
     string,
-    { layer: string; source: string; bytes: number; text: string; items: Map<string, { name: string; bytes: number; text: string }> }
+    { source: string; bytes: number; text: string; items: Map<string, { name: string; bytes: number; text: string }> }
   >()
   for (const entry of sent) {
-    // Only a source that names its layer reaches the panel from here. A source without one predates the
-    // audit and only ever reported the frozen prefix. An L1 key the snapshot already captured is skipped
-    // too, because the panel lists that segment from the snapshot and counting it here would double its
-    // bytes; an L1 the snapshot never captured (fixed harness text injected at request time, such as the
-    // memory save rules) has no other home, so this is where a reader finds it.
-    const layer = entry.layer
-    if (layer === undefined || layer === "L2" || layer === "L3") continue
-    if (layer === "L1" && frozen.has(entry.key)) continue
-    const key = `${layer}\u0000${entry.key}`
-    const found = groups.get(key)
+    if (frozen.has(entry.key)) continue
+    const found = groups.get(entry.key)
     if (found === undefined) {
       const items = new Map<string, { name: string; bytes: number; text: string }>()
       for (const item of entry.items ?? [])
         items.set(item.name, { name: item.name, bytes: encoder.encode(item.text).length, text: item.text })
-      groups.set(key, {
-        layer,
+      groups.set(entry.key, {
         source: entry.key,
         bytes: encoder.encode(entry.text).length,
         text: entry.text,
@@ -409,7 +385,6 @@ const dynamic = (sent: ReadonlyArray<typeof SentSource.Type>, frozen: ReadonlySe
       found.items.set(item.name, { name: item.name, bytes: encoder.encode(item.text).length, text: item.text })
   }
   return [...groups.values()].map((group) => ({
-    layer: group.layer,
     source: group.source,
     bytes: group.bytes,
     text: group.text,

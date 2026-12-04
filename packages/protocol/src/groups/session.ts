@@ -178,10 +178,9 @@ export const makeSessionGroup = <I extends HttpApiMiddleware.AnyId, S, FormI ext
                 agentID: Schema.String,
                 modelID: Schema.String,
                 pendingAdvance: Schema.Boolean,
-                /** Frozen L1 segments with their layer tags, in assembly order. */
+                /** Frozen system-segment parts, in assembly order. */
                 layers: Schema.Array(
                   Schema.Struct({
-                    layer: Schema.String,
                     kind: Schema.String,
                     source: Schema.String,
                     bytes: Schema.Number,
@@ -189,20 +188,19 @@ export const makeSessionGroup = <I extends HttpApiMiddleware.AnyId, S, FormI ext
                   }),
                 ),
                 /**
-                 * The epoch instruction baseline: every rendered source that is L1 or L2 but has no
-                 * volatile part of its own, so it never appears in `layers`. A compaction rebakes this,
-                 * which is why the panel must read it rather than assume L1 only holds the parts.
+                 * The epoch instruction baseline: every rendered source that has no volatile part of its
+                 * own, so it never appears in `layers`. A compaction rebakes this, which is why the panel
+                 * must read it rather than assume the parts are the whole system segment.
                  */
                 baseline: Schema.Array(
                   Schema.Struct({
-                    layer: Schema.String,
                     kind: Schema.String,
                     source: Schema.String,
                     bytes: Schema.Number,
                     text: Schema.String,
                   }),
                 ),
-                /** Frozen L2 tool declarations: name plus its serialized schema size. */
+                /** Frozen tool declarations: name plus its serialized schema size. */
                 tools: Schema.Array(
                   Schema.Struct({ name: Schema.String, bytes: Schema.Number, source: Schema.String }),
                 ),
@@ -219,8 +217,8 @@ export const makeSessionGroup = <I extends HttpApiMiddleware.AnyId, S, FormI ext
               }),
             ),
             /**
-             * L3: the turns the next request replays, newest first. Each group is the user message that
-             * opened the turn plus only the rows that actually produce request content.
+             * The history segment: turns the next request replays, newest first. Each group is the user
+             * message that opened the turn plus only the rows that actually produce request content.
              */
             history: Schema.Array(
               Schema.Struct({
@@ -232,14 +230,13 @@ export const makeSessionGroup = <I extends HttpApiMiddleware.AnyId, S, FormI ext
                 ),
               }),
             ),
-            /** L4: instruction keys whose current value differs from the epoch baseline. */
+            /** Instruction keys whose current value differs from the epoch baseline. */
             notice: Schema.Array(
-              Schema.Struct({ key: Schema.String, layer: Schema.String, text: Schema.String, bytes: Schema.Number }),
+              Schema.Struct({ key: Schema.String, text: Schema.String, bytes: Schema.Number }),
             ),
-            /** L5/L6/L8 suppliers the assembly declares, by layer. */
+            /** Sources the last request appended outside the frozen system segment. */
             dynamic: Schema.Array(
               Schema.Struct({
-                layer: Schema.String,
                 source: Schema.String,
                 bytes: Schema.Number,
                 text: Schema.String,

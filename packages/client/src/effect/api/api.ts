@@ -726,14 +726,12 @@ export type ExperimentalSessionAssemblyOutput = {
     readonly modelID: string
     readonly pendingAdvance: boolean
     readonly layers: ReadonlyArray<{
-      readonly layer: string
       readonly kind: string
       readonly source: string
       readonly bytes: number
       readonly text: string
     }>
     readonly baseline: ReadonlyArray<{
-      readonly layer: string
       readonly kind: string
       readonly source: string
       readonly bytes: number
@@ -754,14 +752,8 @@ export type ExperimentalSessionAssemblyOutput = {
     readonly started: number
     readonly messages: ReadonlyArray<{ readonly id: string; readonly type: string; readonly text: string }>
   }>
-  readonly notice: ReadonlyArray<{
-    readonly key: string
-    readonly layer: string
-    readonly text: string
-    readonly bytes: number
-  }>
+  readonly notice: ReadonlyArray<{ readonly key: string; readonly text: string; readonly bytes: number }>
   readonly dynamic: ReadonlyArray<{
-    readonly layer: string
     readonly source: string
     readonly bytes: number
     readonly text: string

@@ -92,15 +92,16 @@ network, or a session lives in `@aicraft/core` adapters that implement the ports
   — do not reintroduce it.
 - The turn runs the vector channel first and falls back to trigger-exact only when it returns
   nothing above `vectorThreshold`. The fallback looks up the whole surface forms the query
-  carries (`surfaceForms`) in `memory_trigger`. A trigger is the model's explicit one plus any
-  name the entry declares (`definitionForms` for `pp = push code`, `quotedForms` for 「pp」,
-  `leadingForms` for an entry that opens with an ASCII name), so an entry answers its shorthand
-  even when the model forgot to declare it. It never tokenizes: tokenizing CJK is what made
+  carries (`surfaceForms`) in `memory_trigger`. A trigger exists only when the model declared
+  it on save or update: nothing is mined out of the entry's text, because an inferred form is a
+  promise the entry never made ("pp/cc" answered neither "pp" nor "cc"). Each declared form is
+  its own array item; a combined string such as `pp/cc` is rejected at the tool boundary. It
+  never tokenizes: tokenizing CJK is what made
   "继续" a 1.0 match on every containing entry
   and injected noise on every such turn (live `memory_log`, 2026-11-27). A CJK sentence that
   is nobody's trigger therefore injects nothing — that is the intended trade.
 - The trigger fallback is not a semantic stand-in. Without an embedder, a natural-language
-  Chinese query injects nothing; only an entry whose saved `trigger` survives the query's
+  Chinese query injects nothing; only an entry whose declared triggers survive the query's
   surface-form extraction does. Do not "improve" recall by tokenizing the turn again.
 - `search` keeps the lenient lexical channel (`Store.lexicalCandidates`, token index) because
   the user asked explicitly. A channel's candidate source is its index, never a recency

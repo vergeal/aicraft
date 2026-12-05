@@ -34,9 +34,11 @@ const SaveInput = Schema.Struct({
     description:
       "Where to store it. Defaults to project: this project only; global: every project. Use global only for personal habits that span projects.",
   }),
-  trigger: optional(Schema.String.check(Schema.isMinLength(2)).check(Schema.isMaxLength(24))).annotate({
+  triggers: optional(
+    Schema.Array(Schema.String.check(Schema.isMinLength(2)).check(Schema.isMaxLength(24))).check(Schema.isMaxLength(8)),
+  ).annotate({
     description:
-      "Optional exact surface form the user types to refer to this entry, such as the abbreviation \"pp\" for a push workflow. A turn whose text carries this form injects the entry even when semantic retrieval misses. Set it only when the user names the thing (an abbreviation, nickname, or short command), never a sentence or a generic word. Matching is exact, not word-split: a Chinese trigger only matches when the whole trigger equals what the user typed, so prefer English abbreviations, code names, or the user's own short command. 2-24 characters.",
+      'Exact surface forms the user types to refer to this entry, one form per array item — for an entry defining both abbreviations pass ["pp", "cc"], never "pp/cc". A turn whose text carries a form injects the entry even when semantic retrieval misses. Set a form only when the user names the thing (an abbreviation, nickname, or short command), never a sentence or a generic word. Matching is exact and case-insensitive, not word-split; a CJK form only matches when the whole form equals what the user typed, so prefer English abbreviations, code names, or the user\'s own short command. Each form is 2-24 characters.',
   }),
 })
 
@@ -70,6 +72,12 @@ const UpdateInput = Schema.Struct({
   }),
   tags: optional(Schema.Array(Schema.String.check(Schema.isMaxLength(30))).check(Schema.isMaxLength(8))).annotate({
     description: "New tags; omit to keep the existing ones.",
+  }),
+  triggers: optional(
+    Schema.Array(Schema.String.check(Schema.isMinLength(2)).check(Schema.isMaxLength(24))).check(Schema.isMaxLength(8)),
+  ).annotate({
+    description:
+      'Replacement trigger set, one exact surface form per item (["pp", "cc"], not "pp/cc"); omit to keep the existing triggers.',
   }),
 })
 
@@ -175,7 +183,7 @@ export const Plugin = define({
         editor.add({
           name: "save",
           description:
-            "Remember a user habit, project convention, or important fact, kept across sessions. Call this before replying whenever the user corrects your approach in a way that will apply again, states a preference or way of working, or asks you to follow a convention long term — users rarely say \"remember\", so an ordinary correction often deserves saving. Do not save secrets, credentials, one-off task detail, or what repository files already state. Search first and update an existing entry instead of saving a near duplicate. Defaults to the current project; use global only for personal habits that span projects. When the user names the thing with a fixed short form, pass it as trigger.",
+            "Remember a user habit, project convention, or important fact, kept across sessions. Call this before replying whenever the user corrects your approach in a way that will apply again, states a preference or way of working, or asks you to follow a convention long term — users rarely say \"remember\", so an ordinary correction often deserves saving. Do not save secrets, credentials, one-off task detail, or what repository files already state. Search first and update an existing entry instead of saving a near duplicate. Defaults to the current project; use global only for personal habits that span projects. When the user names the thing with fixed short forms, pass every form as its own item in triggers.",
           input: SaveInput,
           output: SaveResult,
           options,
@@ -183,12 +191,17 @@ export const Plugin = define({
             Effect.gen(function* () {
               const text = input.text.trim()
               if (text.length === 0) return yield* new Tool.Error({ message: "记忆内容不能为空。" })
+              const combined = combinedTrigger(input.triggers)
+              if (combined !== undefined)
+                return yield* new Tool.Error({
+                  message: `触发词「${combined}」含分隔符。每个形式单独一项，例如 ["pp", "cc"]，不要写成 "pp/cc"。`,
+                })
               const scope = input.scope ?? "project"
               // A global save still carries the session's project: dedup must see the project
               // rows before the habit duplicates itself into a second scope.
               const project = yield* projectID(context.sessionID)
               const result = yield* Effect.promise(() =>
-                memory.save({ scope, projectID: project, type: "convention", text, tags: input.tags, trigger: input.trigger }),
+                memory.save({ scope, projectID: project, type: "convention", text, tags: input.tags, triggers: input.triggers }),
               )
               return {
                 output: { entry: info(result.record), duplicate: result.duplicate },
@@ -254,7 +267,12 @@ export const Plugin = define({
               const text = input.text?.trim()
               if (text !== undefined && text.length === 0)
                 return yield* new Tool.Error({ message: "记忆内容不能为空。" })
-              const record = yield* Effect.promise(() => memory.update(input.id, { text, tags: input.tags }))
+              const combined = combinedTrigger(input.triggers)
+              if (combined !== undefined)
+                return yield* new Tool.Error({
+                  message: `触发词「${combined}」含分隔符。每个形式单独一项，例如 ["pp", "cc"]，不要写成 "pp/cc"。`,
+                })
+              const record = yield* Effect.promise(() => memory.update(input.id, { text, tags: input.tags, triggers: input.triggers }))
               if (record === undefined)
                 return yield* new Tool.Error({
                   message: `找不到 id 为 ${input.id} 的记忆。先用 memory.list 或 memory.search 确认。`,
@@ -371,6 +389,12 @@ export const Plugin = define({
     )
   }),
 })
+
+/** A "pp/cc" style form answers neither "pp" nor "cc": matching is whole-form, so a combined
+ *  string is a dead entry. Reject it at the boundary instead of storing it. */
+function combinedTrigger(triggers: readonly string[] | undefined): string | undefined {
+  return triggers?.find((trigger) => /[/,、;；]/.test(trigger))
+}
 
 function info(record: MemoryRecord): EntryInfo {
   return {

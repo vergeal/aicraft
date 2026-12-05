@@ -34,7 +34,7 @@ describe("degradation — the memory system must never fail the request", () => 
       embedder: BROKEN,
       clock: fixedClock(),
     })
-    const saved = await memory.save({ scope: "global", type: "preference", text: "临时命令缩写 xx = 实验性重启", trigger: "xx" })
+    const saved = await memory.save({ scope: "global", type: "preference", text: "临时命令缩写 xx = 实验性重启", triggers: ["xx"] })
     expect(saved.record.embedding).toBeUndefined()
     expect(saved.record.embedVersion).toBeUndefined()
     const trigger = await memory.onTurn({ query: "xx", scopes: SCOPES })
@@ -51,7 +51,7 @@ describe("degradation — the memory system must never fail the request", () => 
       store: harness({ findTriggers: async () => Promise.reject(new Error("database is locked")) }),
       clock: fixedClock(),
     })
-    const saved = await memory.save({ scope: "global", type: "preference", text: "缩写 qq = 快速回复", trigger: "qq" })
+    const saved = await memory.save({ scope: "global", type: "preference", text: "缩写 qq = 快速回复", triggers: ["qq"] })
     const turn = await memory.onTurn({ query: "qq", scopes: SCOPES })
     expect(turn.entries.map((record) => record.id)).not.toContain(saved.record.id)
     expect(turn.decision.channels.trigger).toBe("failed")
@@ -97,7 +97,7 @@ describe("degradation — the memory system must never fail the request", () => 
       scope: "global",
       type: "preference",
       text: "wpskb 生产的 consul 配置在 etcd 迁移后要保持双写",
-      trigger: "consul",
+      triggers: ["consul"],
     })
     const word = await memory.onTurn({ query: "consul", scopes: SCOPES })
     expect(word.entries.map((record) => record.id)).toContain(consul.record.id)

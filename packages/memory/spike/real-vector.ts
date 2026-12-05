@@ -55,7 +55,7 @@ for (const entry of CORPUS as readonly SeedInput[]) {
     type: entry.type,
     text: entry.text,
     tags: entry.tags,
-    trigger: entry.trigger,
+    triggers: entry.triggers,
     id: entry.id,
   })
 }

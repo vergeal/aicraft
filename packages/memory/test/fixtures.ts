@@ -10,16 +10,16 @@ export interface SeedInput {
   readonly type: MemoryType
   readonly text: string
   readonly tags: readonly string[]
-  readonly trigger?: string
+  readonly triggers?: readonly string[]
 }
 
 /** Seeded from this project's real saved memories and rules, CJK-dominant — the shape the
  *  retrieval layer must serve at scale. Ids are explicit so assertions name the entry. */
 export const SEED: readonly SeedInput[] = [
-  { id: "mem_pp", scope: "global", type: "preference", trigger: "pp", text: "pp = push code，把当前任务的改动 commit 并 push 到远端；默认只提交相关文件，不牵连其他 WIP", tags: ["git", "workflow"] },
+  { id: "mem_pp", scope: "global", type: "preference", triggers: ["pp"], text: "pp = push code，把当前任务的改动 commit 并 push 到远端；默认只提交相关文件，不牵连其他 WIP", tags: ["git", "workflow"] },
   { id: "mem_reply", scope: "global", type: "preference", text: "回复风格：结论先行，能用表格就不写长段落，保留代码与命令原文", tags: ["communication"] },
   { id: "mem_plastic", scope: "global", type: "project_knowledge", text: "液态玻璃观感在 Windows 上读不出来：桌面 win32 分支有意保持窗口不透明，只有 darwin 用 vibrancy，这不是漏写样式", tags: ["ui", "windows"] },
-  { id: "mem_commit", scope: "project", type: "convention", text: "commit message 采用 conventional 格式 type(scope): summary，类型限 feat fix docs chore refactor test", tags: ["git"] },
+  { id: "mem_commit", scope: "project", type: "convention", triggers: ["commit"], text: "commit message 采用 conventional 格式 type(scope): summary，类型限 feat fix docs chore refactor test", tags: ["git"] },
   { id: "mem_branch", scope: "project", type: "convention", text: "分支名用短横线分隔的至多三词命名，禁止斜杠和 feat/ fix/ 这类类型前缀", tags: ["git"] },
   { id: "mem_font", scope: "project", type: "project_knowledge", text: "客户端默认字体栈采用 deepseek-harness 这套，代码字体后面追加 PingFang SC 与 Microsoft YaHei 来保证中文回退", tags: ["font", "ui"] },
   { id: "mem_cssvars", scope: "project", type: "convention", text: "组件里禁止硬编码颜色、字号、间距和魔法圆角，一律使用 --v2-* 语义变量和 color-mix()", tags: ["design", "css"] },
@@ -44,7 +44,7 @@ export const SEED: readonly SeedInput[] = [
 export const TURN_GOLD: ReadonlyArray<{ query: string; expect: string; via: "trigger" }> = [
   { query: "pp", expect: "mem_pp", via: "trigger" },
   { query: "帮我 pp 一下", expect: "mem_pp", via: "trigger" },
-  // The entry opens with "commit message", so that ASCII name is a trigger (leadingForms).
+  // The entry declares "commit" explicitly; nothing is inferred from its opening words.
   { query: "commit message 格式类型", expect: "mem_commit", via: "trigger" },
 ]
 
@@ -198,7 +198,7 @@ export async function corpus(options?: {
       type: entry.type,
       text: entry.text,
       tags: entry.tags,
-      trigger: entry.trigger,
+      triggers: entry.triggers,
       id: entry.id,
     })
   }

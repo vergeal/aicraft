@@ -47,38 +47,6 @@ function quoted(input: string): string[] {
     .filter((form) => form.length >= 2)
 }
 
-/** A definition the text states itself: `pp = push code`, `pp: push code`. */
-const DEFINITION = /(?:^|[\s，。；、\n])([a-z0-9][a-z0-9_.+#/-]{1,23})\s*(?:=|:|：)/g
-
-/**
- * Names an entry defines inline. The write path turns these into triggers, so a memory that
- * says "pp = push code" answers "帮我pp一下" even when the model passed no `trigger`. Only the
- * left-hand name counts: a prose verb such as "commit 并 push" is not a definition, so it never
- * becomes a trigger and cannot drag the entry into an unrelated turn.
- */
-export function definitionForms(input: string): string[] {
-  const text = normalize(input)
-  return [
-    ...new Set([...text.matchAll(DEFINITION)].map((match) => (match[1] ?? "").trim())),
-  ].filter((form) => form.length >= 2)
-}
-
-/** An ASCII name the text opens with: "pp = ...", "用户说 pp 时", "commit message 采用...".
- *  Weaker than a definition but this is the shape real memories take. Only the opening counts,
- *  so a verb deeper in the sentence ("…改动 commit 并 push") never qualifies as a name. */
-const LEADING_WINDOW = 8
-
-export function leadingForms(input: string): string[] {
-  const head = normalize(input).slice(0, LEADING_WINDOW)
-  return [...new Set([...head.matchAll(ASCII_FORM)].map((match) => match[0]))]
-}
-
-/** Terms an entry declares by quoting them: 「pp」, 『分支命名』, "push code". Quoting is the
- *  entry saying "this is the name", so the write path turns these into triggers too. */
-export function quotedForms(input: string): string[] {
-  return [...new Set(quoted(input))]
-}
-
 /**
  * Everything the user might type as one token: bare ASCII forms plus quoted phrases. The query
  * side matches triggers on these. Deliberately never splits CJK — "帮我pp一下" yields `pp`,

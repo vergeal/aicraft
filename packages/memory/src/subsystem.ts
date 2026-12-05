@@ -27,8 +27,10 @@ export interface SaveInput {
   readonly type: MemoryType
   readonly text: string
   readonly tags?: readonly string[]
-  /** Surface form (e.g. an abbreviation) that must pull this entry into the turn verbatim. */
-  readonly trigger?: string
+  /** Surface forms (e.g. abbreviations) that must pull this entry into the turn verbatim.
+   *  The model names these explicitly; nothing is derived from the text, because a guessed
+   *  form is a promise the entry never made ("pp/cc" answered neither "pp" nor "cc"). */
+  readonly triggers?: readonly string[]
   /** Provenance for the session index channel; `user` and `plugin` saves leave it unset. */
   readonly sessionID?: string
   readonly id?: string
@@ -69,6 +71,8 @@ export interface UpdatePatch {
   readonly text?: string
   readonly tags?: readonly string[]
   readonly type?: MemoryType
+  /** Replaces the entry's trigger set wholesale; omitted leaves it untouched. */
+  readonly triggers?: readonly string[]
 }
 
 export interface Subsystem {
@@ -177,7 +181,7 @@ export function createSubsystem(options: SubsystemOptions): Subsystem {
         return { record: semantic.record, duplicate: true, duplicateMode: "semantic", duplicateScore: semantic.score }
     }
     await store.insert(draft)
-    for (const trigger of triggersOf(draft.text, input.trigger)) await addTrigger(draft.id, trigger)
+    for (const trigger of normalizedTriggers(input.triggers ?? [])) await addTrigger(draft.id, trigger)
     if (input.sessionID !== undefined) await store.addSource({ memoryID: draft.id, kind: "session", ref: input.sessionID })
     return { record: draft, duplicate: false }
   }
@@ -198,10 +202,11 @@ export function createSubsystem(options: SubsystemOptions): Subsystem {
           }))
     const next = MemoryLifecycle.nextRow(previous, { text, tags, type: patch.type ?? previous.type, ...vectors }, clock())
     await store.revise(next)
-    // A text edit changes the trigger set, so it follows the new text instead of drifting.
-    if (patch.text !== undefined) {
+    // Triggers belong to the model that named them, never to a guess at the new text: a
+    // text edit alone must not invent or drop a surface form the entry never declared.
+    if (patch.triggers !== undefined) {
       await store.removeTriggers(id)
-      for (const trigger of triggersOf(text)) await addTrigger(id, trigger)
+      for (const trigger of normalizedTriggers(patch.triggers)) await addTrigger(id, trigger)
     }
     return next
   }
@@ -397,20 +402,15 @@ function emptyLedger(input: { query: string; scopes: readonly string[] }, mode: 
   }
 }
 
-/**
- * The turn's fallback triggers. An explicit `trigger` from the model is one; a name the text
- * defines inline ("pp = push code") is another, so an entry answers its shorthand even when the
- * model forgot to declare it. CJK is never split, and prose verbs are not definitions — which
- * is what keeps "commit" in a sentence from becoming a commit trigger.
- */
-function triggersOf(text: string, explicit?: string): string[] {
+/** Trim, normalize, and dedupe the forms the model declared. No form is derived from the
+ *  text: an inferred trigger answers words the entry never promised. */
+function normalizedTriggers(triggers: readonly string[]): string[] {
   return [
-    ...new Set([
-      ...(explicit === undefined ? [] : [explicit]),
-      ...MemoryTokens.definitionForms(text),
-      ...MemoryTokens.quotedForms(text),
-      ...MemoryTokens.leadingForms(text),
-    ]),
+    ...new Set(
+      triggers
+        .map((trigger) => MemoryTokens.normalize(trigger.trim()))
+        .filter((trigger) => trigger.length >= 2),
+    ),
   ]
 }
 

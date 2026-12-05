@@ -71,7 +71,7 @@ describe("supersede — contradictions resolve to one live entry", () => {
     const memory = await seeded()
     // The replacement declares the same surface form, so losing the old trigger cannot also
     // lose the new entry: this is what keeps "pp" resolving to the live meaning.
-    const fresh = await memory.save({ scope: "global", type: "preference", text: "pp 现在表示 push 到评审分支", trigger: "pp" })
+    const fresh = await memory.save({ scope: "global", type: "preference", text: "pp 现在表示 push 到评审分支", triggers: ["pp"] })
     await memory.supersede("mem_pp", fresh.record.id)
     const turn = await memory.onTurn({ query: "pp", scopes: SCOPES })
     expect(turn.decision.triggerHits).not.toContain("mem_pp")

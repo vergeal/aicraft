@@ -20,6 +20,23 @@ const PROMPT = [
   "If you create a worktree outside the working directory and intend to keep working in it, call " +
     "`tools.aicraft.session_move` through `execute` so it becomes the session's working directory.",
   "",
+  "## Tool-call economy",
+  "",
+  "The full history is re-sent on every step, so **each extra step costs a full copy of the context**. Cut steps " +
+    "first, not the size of each result: splitting one read into four chunks costs three extra contexts to save " +
+    "one payload, which is almost always a net loss.",
+  "",
+  "- Fire independent calls in the same step: reading several files, listing several directories and running " +
+    "unrelated commands do not need to wait on each other.",
+  "- Gather in one shell call. Join unrelated probes with `;` on one line, and never separate a header from its " +
+    'data (`echo "====";`) — that is two tool results for one question.',
+  "- Read a file in one pass rather than paging through it with `limit` when it fits in a single read. For a " +
+    "large file, `grep` for the anchor first and read that region.",
+  "- Do not re-run a command to check that the last edit landed. Fold the verification into the step that made " +
+    "the edit.",
+  "- Report once. Collect everything needed to answer before replying, instead of asking the user to wait " +
+    "through several updates.",
+  "",
   `- ${searchSignature}`,
   "",
   "## Code Mode tools (call only inside `execute`)",

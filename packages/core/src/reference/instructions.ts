@@ -11,22 +11,13 @@ const Summary = Schema.Struct({
   description: Schema.String.pipe(Schema.optional),
 })
 
+// Paths only. The XML wrapper and the sentence explaining what a reference is carried no information the
+// model needed; the name and directory are enough to decide whether to read one.
 const entries = (references: ReadonlyArray<typeof Summary.Type>) =>
-  references.flatMap((reference) => [
-    "  <reference>",
-    `    <name>${reference.name}</name>`,
-    `    <path>${reference.path}</path>`,
-    ...(reference.description === undefined ? [] : [`    <description>${reference.description}</description>`]),
-    "  </reference>",
-  ])
+  references.map((reference) => `- ${reference.name}: ${reference.path}`)
 
 const render = (references: ReadonlyArray<typeof Summary.Type>) =>
-  [
-    "Project references provide additional directories that can be accessed when relevant.",
-    "<available_references>",
-    ...entries(references),
-    "</available_references>",
-  ].join("\n")
+  ["# Reference directories", "", ...entries(references)].join("\n")
 
 const update = Instructions.listUpdate<typeof Summary.Type>({
   key: (reference) => reference.name,
@@ -34,11 +25,11 @@ const update = Instructions.listUpdate<typeof Summary.Type>({
   entries,
   render,
   text: {
-    replaced: "The available project references have changed. This list supersedes the previous reference list.",
-    added: "New project references are available in addition to those previously listed:",
+    replaced: "The available reference directories have changed. This list supersedes the previous list.",
+    added: "New reference directories are available in addition to those previously listed:",
     changed:
-      "The following project references have changed. Each entry replaces the previously listed reference with the same name:",
-    removed: (names) => `The following project references are no longer available and must not be used: ${names}.`,
+      "The following reference directories have changed. Each entry replaces the previously listed directory with the same name:",
+    removed: (names) => `The following reference directories are no longer available and must not be used: ${names}.`,
   },
 })
 

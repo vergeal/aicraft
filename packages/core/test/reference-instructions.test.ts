@@ -16,10 +16,8 @@ describe("ReferenceInstructions", () => {
       const instructions = yield* ReferenceInstructions.Service
       const generation = yield* readInitial(yield* instructions.load())
 
-      expect(generation.text).toContain("<available_references>")
-      expect(generation.text).toContain("<name>docs</name>")
-      expect(generation.text).toContain("<path>/docs</path>")
-      expect(generation.text).toContain("<description>Use for product documentation</description>")
+      expect(generation.text).toContain("# Reference directories")
+      expect(generation.text).toContain("- docs: /docs")
     }).pipe(
       Effect.provide(
         instructionsLayer(
@@ -90,19 +88,14 @@ describe("ReferenceInstructions", () => {
       references = [reference("docs", "Use for product documentation"), reference("examples", "Use for examples")]
       const added = yield* readUpdate(yield* instructions.load(), initialized)
       expect(added.text).toBe(
-        [
-          "New project references are available in addition to those previously listed:",
-          "  <reference>",
-          "    <name>examples</name>",
-          "    <path>/examples</path>",
-          "    <description>Use for examples</description>",
-          "  </reference>",
-        ].join("\n"),
+        ["New reference directories are available in addition to those previously listed:", "- examples: /examples"].join(
+          "\n",
+        ),
       )
 
       references = [reference("examples", "Use for examples")]
       expect((yield* readUpdate(yield* instructions.load(), added)).text).toBe(
-        "The following project references are no longer available and must not be used: docs.",
+        "The following reference directories are no longer available and must not be used: docs.",
       )
     }).pipe(
       Effect.provide(instructionsLayer(Layer.mock(Reference.Service, { list: () => Effect.succeed(references) }))),
@@ -125,19 +118,11 @@ describe("ReferenceInstructions", () => {
       references = [reference("docs", "Use for API documentation"), reference("examples", "Use for examples")]
       expect((yield* readUpdate(yield* instructions.load(), initialized)).text).toBe(
         [
-          "New project references are available in addition to those previously listed:",
-          "  <reference>",
-          "    <name>examples</name>",
-          "    <path>/examples</path>",
-          "    <description>Use for examples</description>",
-          "  </reference>",
-          "The following project references have changed. Each entry replaces the previously listed reference with the same name:",
-          "  <reference>",
-          "    <name>docs</name>",
-          "    <path>/docs</path>",
-          "    <description>Use for API documentation</description>",
-          "  </reference>",
-          "The following project references are no longer available and must not be used: legacy.",
+          "New reference directories are available in addition to those previously listed:",
+          "- examples: /examples",
+          "The following reference directories have changed. Each entry replaces the previously listed directory with the same name:",
+          "- docs: /docs",
+          "The following reference directories are no longer available and must not be used: legacy.",
         ].join("\n"),
       )
     }).pipe(

@@ -240,7 +240,7 @@ const setup = Effect.gen(function* () {
     db,
     bus,
     session,
-    instructions: yield* instructionBuiltIns.load(),
+    instructions: yield* instructionBuiltIns.load(sessionID),
     instances: Instance.Service.of({
       // Generation only exercises the Location's model context.
       provide: () =>

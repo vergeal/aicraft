@@ -1540,6 +1540,29 @@
   color: var(--v2-state-fg-danger);
 }
 
+/* A failed import explains itself in place; the list below only ever shows what came in. */
+.kbw .kb-callout {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-top: 12px;
+  padding: 6px 6px 6px 12px;
+  border-radius: var(--radius-sm);
+  background: var(--v2-background-bg-layer-02);
+  color: var(--v2-state-fg-danger);
+  font-size: 13px;
+  line-height: var(--line-height-compact);
+}
+
+.kbw .kb-callout-text {
+  flex: 1;
+  min-width: 0;
+}
+
+.kbw .kb-import-summary {
+  margin-top: 12px;
+}
+
 .kbw .kb-avatar {
   display: grid;
   width: 28px;
@@ -1586,6 +1609,11 @@
   background: var(--v2-background-bg-layer-02);
   box-shadow: none;
   color: var(--v2-text-text-base);
+}
+
+/* A count the app can no longer break down is text, not a control. */
+.kbw .kb-chip[data-static] {
+  cursor: default;
 }
 
 .kbw .kb-chip input {

@@ -3,6 +3,7 @@ import { SegmentedControl, SegmentedControlItem } from "@aicraft/ui/segmented-co
 import { useLanguage } from "@/runtime/i18n/language"
 import { usePlatform } from "@/runtime/platform/platform"
 import { createEffect, createMemo, For, Show } from "solid-js"
+import { DISCARD_GROUPS } from "../display"
 import { knowledgeImports } from "../import-status"
 import type { KnowledgeFileStatus } from "../store"
 import { FileStatus, View } from "./bits"
@@ -25,6 +26,13 @@ import type { FileStatusFilter, MenuItem } from "./state"
 
 const ACTIVE_STATUSES: ReadonlyArray<KnowledgeFileStatus> = ["pending", "parsing", "indexing"]
 
+/** What an import left out is explained per reason; the chip counts what the dialog can list. */
+const DISCARD_LABELS = {
+  duplicate: "knowledge.import.duplicates",
+  similar: "knowledge.import.similar",
+  ignored: "knowledge.import.ignored",
+} as const
+
 /**
  * One library inside the prototype's page column: the documents as a single list, read through
  * the composition bar above them.
@@ -41,6 +49,15 @@ export function LibraryView() {
   }
 
   const own = createMemo(() => (library()?.files ?? []).filter((file) => !file.deletedAt))
+
+  /** An import that left files out says so here, because the list itself shows only what came in. */
+  const discarded = createMemo(() => {
+    const target = library()
+
+    if (!target) return []
+
+    return DISCARD_GROUPS.filter((group) => ws.knowledge.skipCount(target, group) > 0)
+  })
 
   const folders = createMemo(() => {
     const declared = library()?.folders ?? []
@@ -413,6 +430,50 @@ export function LibraryView() {
                   </button>
                 </div>
               </header>
+
+              <Show when={ws.knowledge.importError()}>
+                {(message) => (
+                  <div class="kb-callout" role="alert">
+                    <span class="kb-callout-text">
+                      {language.t("knowledge.import.failed", { message: message() })}
+                    </span>
+                    <button
+                      class="kb-icon-btn"
+                      type="button"
+                      aria-label={language.t("common.close")}
+                      onClick={() => ws.knowledge.dismissImportError()}
+                    >
+                      <Icon name="outline-xmark" class="ico ico-sm" />
+                    </button>
+                  </div>
+                )}
+              </Show>
+
+              <Show when={discarded().length > 0}>
+                <div class="kb-facets kb-import-summary">
+                  <For each={discarded()}>
+                    {(group) => {
+                      const count = () => ws.knowledge.skipCount(current(), group)
+                      const label = () => language.plural(DISCARD_LABELS[group], count(), { count: count() })
+
+                      return (
+                        <Show
+                          when={ws.knowledge.discardsOf(current(), group).length > 0}
+                          fallback={<span class="kb-chip" data-static>{label()}</span>}
+                        >
+                          <button
+                            class="kb-chip"
+                            type="button"
+                            onClick={() => ws.knowledge.openDiscards(current(), group)}
+                          >
+                            {label()}
+                          </button>
+                        </Show>
+                      )
+                    }}
+                  </For>
+                </div>
+              </Show>
 
               <Show when={own().length > 0}>
                 <div class="kb-breakdown">

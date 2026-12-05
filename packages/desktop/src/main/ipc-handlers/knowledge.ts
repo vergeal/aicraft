@@ -1,4 +1,4 @@
-import { dialog } from "electron"
+import { BrowserWindow, dialog } from "electron"
 import { Effect } from "effect"
 import { KnowledgeRpcs } from "../../shared/ipc-rpc"
 import { KnowledgeImportProgress } from "../../shared/ipc-rpc/events"
@@ -8,9 +8,6 @@ import { IpcPortHandoff } from "../ipc-transport"
 import { nativeT } from "../native/translations"
 import { sender } from "./context"
 
-/** Documents a library can hold; the picker still lets folders through. */
-const DOCUMENT_EXTENSIONS = ["docx", "pptx", "pdf", "xlsx", "csv", "tsv", "txt", "md", "markdown", "mdx"]
-
 export const knowledgeHandlers = KnowledgeRpcs.toLayer(
   Effect.gen(function* () {
     const knowledge = yield* DesktopKnowledge.Service
@@ -18,14 +15,20 @@ export const knowledgeHandlers = KnowledgeRpcs.toLayer(
 
     return KnowledgeRpcs.of({
       // One picker for both: macOS allows files and folders in the same panel, so the user decides
-      // what to import instead of choosing a mode first.
-      KnowledgePickSources: () =>
+      // what to import instead of choosing a mode first. No type filter: the panel would hide whole
+      // kinds of documents and can refuse folders, and the scanner already reports what it drops.
+      // The panel hangs off the asking window, otherwise it becomes a separate window that can open
+      // behind the app and look like a button that did nothing.
+      KnowledgePickSources: (_payload, context) =>
         Effect.promise(async () => {
-          const result = await dialog.showOpenDialog({
-            properties: ["openFile", "openDirectory", "multiSelections"],
+          const owner = BrowserWindow.fromWebContents(sender(handoff, context))
+          const options = {
+            properties: ["openFile", "openDirectory", "multiSelections"] as Array<
+              "openFile" | "openDirectory" | "multiSelections"
+            >,
             title: nativeT("desktop.dialog.chooseSources"),
-            filters: [{ name: nativeT("desktop.dialog.files"), extensions: DOCUMENT_EXTENSIONS }],
-          })
+          }
+          const result = owner ? await dialog.showOpenDialog(owner, options) : await dialog.showOpenDialog(options)
 
           return { paths: result.canceled ? [] : result.filePaths }
         }).pipe(Effect.orDie),

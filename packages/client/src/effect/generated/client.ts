@@ -352,6 +352,12 @@ import type {
   ExperimentalServerKnowledgeListOutput,
   ExperimentalServerKnowledgeSyncInput,
   ExperimentalServerKnowledgeSyncOutput,
+  ExperimentalServerKnowledgeDocumentInput,
+  ExperimentalServerKnowledgeDocumentOutput,
+  ExperimentalServerKnowledgeDocumentsInput,
+  ExperimentalServerKnowledgeDocumentsOutput,
+  ExperimentalServerKnowledgeIndexInput,
+  ExperimentalServerKnowledgeIndexOutput,
   ExperimentalServerKnowledgeRemoveInput,
   ExperimentalServerKnowledgeRemoveOutput,
   ExperimentalServerKnowledgeSearchInput,
@@ -2193,6 +2199,28 @@ const EndpointExperimentalServerKnowledgeSync =
       }).pipe(Effect.mapError(mapClientError)),
     )
 
+const EndpointExperimentalServerKnowledgeDocument =
+  (raw: RawClient["server.knowledge"]) => (input: ExperimentalServerKnowledgeDocumentInput) =>
+    preserveEffect<ExperimentalServerKnowledgeDocumentOutput>()(
+      raw["knowledge.document"]({ query: { libraryID: input["libraryID"], path: input["path"] } }).pipe(
+        Effect.mapError(mapClientError),
+      ),
+    )
+
+const EndpointExperimentalServerKnowledgeDocuments =
+  (raw: RawClient["server.knowledge"]) => (input: ExperimentalServerKnowledgeDocumentsInput) =>
+    preserveEffect<ExperimentalServerKnowledgeDocumentsOutput>()(
+      raw["knowledge.documents"]({ query: { libraryID: input["libraryID"] }, payload: { paths: input["paths"] } }).pipe(
+        Effect.mapError(mapClientError),
+      ),
+    )
+
+const EndpointExperimentalServerKnowledgeIndex =
+  (raw: RawClient["server.knowledge"]) => (input: ExperimentalServerKnowledgeIndexInput) =>
+    preserveEffect<ExperimentalServerKnowledgeIndexOutput>()(
+      raw["knowledge.index"]({ params: { libraryID: input["libraryID"] } }).pipe(Effect.mapError(mapClientError)),
+    )
+
 const EndpointExperimentalServerKnowledgeRemove =
   (raw: RawClient["server.knowledge"]) => (input: ExperimentalServerKnowledgeRemoveInput) =>
     preserveEffect<ExperimentalServerKnowledgeRemoveOutput>()(
@@ -2232,6 +2260,9 @@ const EndpointExperimentalServerKnowledgeUnassign =
 const adaptGroupExperimentalServerKnowledge = (raw: RawClient["server.knowledge"]) => ({
   list: EndpointExperimentalServerKnowledgeList(raw),
   sync: EndpointExperimentalServerKnowledgeSync(raw),
+  document: EndpointExperimentalServerKnowledgeDocument(raw),
+  documents: EndpointExperimentalServerKnowledgeDocuments(raw),
+  index: EndpointExperimentalServerKnowledgeIndex(raw),
   remove: EndpointExperimentalServerKnowledgeRemove(raw),
   search: EndpointExperimentalServerKnowledgeSearch(raw),
   assigned: EndpointExperimentalServerKnowledgeAssigned(raw),
@@ -2422,6 +2453,12 @@ const adaptClient = (raw: RawClient) => {
       list: client.experimental["server.knowledge"].list,
       /** @deprecated Use `client.experimental.server.knowledge.sync`. Removed in the next minor. */
       sync: client.experimental["server.knowledge"].sync,
+      /** @deprecated Use `client.experimental.server.knowledge.document`. Removed in the next minor. */
+      document: client.experimental["server.knowledge"].document,
+      /** @deprecated Use `client.experimental.server.knowledge.documents`. Removed in the next minor. */
+      documents: client.experimental["server.knowledge"].documents,
+      /** @deprecated Use `client.experimental.server.knowledge.index`. Removed in the next minor. */
+      index: client.experimental["server.knowledge"].index,
       /** @deprecated Use `client.experimental.server.knowledge.remove`. Removed in the next minor. */
       remove: client.experimental["server.knowledge"].remove,
       /** @deprecated Use `client.experimental.server.knowledge.search`. Removed in the next minor. */

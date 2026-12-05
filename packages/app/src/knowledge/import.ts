@@ -1,5 +1,6 @@
 import type {
   KnowledgeDiscard,
+  KnowledgeDocument,
   KnowledgeFileEntry,
   KnowledgeImportStats,
   KnowledgeFileExcerpt,
@@ -20,9 +21,9 @@ export async function pickKnowledgeSources(platform: Platform) {
 }
 
 /**
- * Hands the chosen paths to the desktop main process. The library keeps its own copy of the
- * converted text: the folders are only read, never written to, and content already present is
- * skipped. The main process decides which paths are folders and which are files.
+ * Hands the chosen paths to the desktop main process. The kept documents' text comes back once and
+ * goes straight to the server, which is the only place it is stored; content already present is
+ * skipped. The folders are only read, never written to.
  */
 export async function importKnowledge(input: {
   platform: Platform
@@ -31,6 +32,7 @@ export async function importKnowledge(input: {
 }): Promise<
   | {
       files: KnowledgeFile[]
+      documents: ReadonlyArray<KnowledgeDocument>
       stats: KnowledgeImportStats
       excerpts: ReadonlyArray<KnowledgeFileExcerpt>
       discards: ReadonlyArray<KnowledgeDiscard>
@@ -47,6 +49,7 @@ export async function importKnowledge(input: {
 
   return {
     files: imported.files.map(toFile),
+    documents: imported.documents,
     stats: imported.stats ?? EMPTY_STATS,
     excerpts: imported.excerpts,
     discards: imported.discards ?? [],

@@ -11,9 +11,9 @@ import type { KnowledgeLibrary } from "../store"
 export type SearchHit = ExperimentalServerKnowledgeSearchOutput[number]
 
 /**
- * The server owns indexing and retrieval, so search and assignment go through its SDK while the
- * documents themselves stay in desktop storage. A library is readable by this project's Agents only
- * after it is assigned here.
+ * The server owns indexing, retrieval and the documents themselves; the desktop app keeps only the
+ * list of what a library holds. A library is readable by this project's Agents only after it is
+ * assigned here.
  *
  * The knowledge page has no session, so the project it acts for is the last one this window used,
  * falling back to the first one the server lists.
@@ -46,7 +46,7 @@ export function createWorkspaceData(knowledge: Knowledge) {
   const infoOf = (libraryID: string) => assignedRows().find((row) => row.id === libraryID)
   const isLinked = (libraryID: string) => assignedIDs().has(libraryID)
 
-  /** Desktop storage owns the content, so the workspace reads it back instead of trusting a cached list. */
+  /** The desktop index is a mirror, so the workspace refreshes it from local storage, not from a cached list. */
   const refreshLibrary = async (libraryID: string) => {
     const stored = await platform.listKnowledgeFiles?.({ libraryID }).catch(() => undefined)
 
@@ -56,7 +56,7 @@ export function createWorkspaceData(knowledge: Knowledge) {
   const link = async (library: KnowledgeLibrary) => {
     if (!projectID() || !connected()) throw new Error("knowledge-workspace-unavailable")
 
-    await linkKnowledgeLibrary({ api: sdk().api, platform, library, projectID: projectID()! })
+    await linkKnowledgeLibrary({ api: sdk().api, library, projectID: projectID()! })
     await assigned.refetch()
   }
 
@@ -77,12 +77,20 @@ export function createWorkspaceData(knowledge: Knowledge) {
     })
   }
 
+  /** Reads one document from the server, which holds the only copy of its text. */
+  const readDocument = async (libraryID: string, path: string) => {
+    const result = await sdk()
+      .api.experimental["server.knowledge"].document({ libraryID, path })
+      .catch(() => undefined)
+
+    return result?.text ?? ""
+  }
+
   const exportText = async (libraryID: string, path: string, name: string) => {
     const save = platform.saveFile
 
     if (!save) return false
-    const result = await platform.readKnowledgeFile?.({ libraryID, path })
-    const text = result?.text ?? ""
+    const text = await readDocument(libraryID, path)
 
     return save({ defaultPath: name.endsWith(".md") ? name : `${name}.md` }, text)
   }
@@ -108,6 +116,7 @@ export function createWorkspaceData(knowledge: Knowledge) {
     unlink,
     search,
     exportText,
+    readDocument,
     reveal,
   }
 }

@@ -52,6 +52,46 @@ export const KnowledgeGroup = HttpApiGroup.make("server.knowledge")
     ),
   )
   .add(
+    HttpApiEndpoint.get("knowledge.document", `${root}/document`, {
+      query: { libraryID: Schema.String, path: Schema.String },
+      success: Schema.Struct({ text: Schema.String }),
+    })
+      .annotateMerge(
+        annotations(
+          "document",
+          "Read a knowledge document",
+          "Return the stored text of one document, so the desktop app can preview or export it without a local copy.",
+        ),
+      ),
+  )
+  .add(
+    HttpApiEndpoint.delete("knowledge.documents", `${root}/documents`, {
+      query: { libraryID: Schema.String },
+      payload: Schema.Struct({ paths: Schema.Array(Schema.String) }),
+      success: HttpApiSchema.NoContent,
+    })
+      .annotateMerge(
+        annotations(
+          "documents",
+          "Remove knowledge documents",
+          "Delete documents and their indexed slices from a library. The library itself stays.",
+        ),
+      ),
+  )
+  .add(
+    HttpApiEndpoint.post("knowledge.index", `${root}/:libraryID/index`, {
+      params: libraryParams,
+      success: HttpApiSchema.NoContent,
+    })
+      .annotateMerge(
+        annotations(
+          "index",
+          "Reindex knowledge library",
+          "Rebuild a library's index on the server: embed slices that are missing a vector and write the summary again.",
+        ),
+      ),
+  )
+  .add(
     HttpApiEndpoint.delete("knowledge.remove", `${root}/:libraryID`, {
       params: libraryParams,
       success: HttpApiSchema.NoContent,

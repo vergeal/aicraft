@@ -354,6 +354,12 @@ import type {
   ExperimentalServerKnowledgeListOutput,
   ExperimentalServerKnowledgeSyncInput,
   ExperimentalServerKnowledgeSyncOutput,
+  ExperimentalServerKnowledgeDocumentInput,
+  ExperimentalServerKnowledgeDocumentOutput,
+  ExperimentalServerKnowledgeDocumentsInput,
+  ExperimentalServerKnowledgeDocumentsOutput,
+  ExperimentalServerKnowledgeIndexInput,
+  ExperimentalServerKnowledgeIndexOutput,
   ExperimentalServerKnowledgeRemoveInput,
   ExperimentalServerKnowledgeRemoveOutput,
   ExperimentalServerKnowledgeSearchInput,
@@ -1567,6 +1573,42 @@ export function make(options: ClientOptions) {
               successStatus: 200,
               declaredStatuses: [400, 401],
               empty: false,
+            },
+            requestOptions,
+          ),
+        document: (input: ExperimentalServerKnowledgeDocumentInput, requestOptions?: RequestOptions) =>
+          request<ExperimentalServerKnowledgeDocumentOutput>(
+            {
+              method: "GET",
+              path: `/api/experimental/knowledge/document`,
+              query: { libraryID: input["libraryID"], path: input["path"] },
+              successStatus: 200,
+              declaredStatuses: [400, 401],
+              empty: false,
+            },
+            requestOptions,
+          ),
+        documents: (input: ExperimentalServerKnowledgeDocumentsInput, requestOptions?: RequestOptions) =>
+          request<ExperimentalServerKnowledgeDocumentsOutput>(
+            {
+              method: "DELETE",
+              path: `/api/experimental/knowledge/documents`,
+              query: { libraryID: input["libraryID"] },
+              body: { paths: input["paths"] },
+              successStatus: 204,
+              declaredStatuses: [400, 401],
+              empty: true,
+            },
+            requestOptions,
+          ),
+        index: (input: ExperimentalServerKnowledgeIndexInput, requestOptions?: RequestOptions) =>
+          request<ExperimentalServerKnowledgeIndexOutput>(
+            {
+              method: "POST",
+              path: `/api/experimental/knowledge/${encodeURIComponent(input.libraryID)}/index`,
+              successStatus: 204,
+              declaredStatuses: [400, 401],
+              empty: true,
             },
             requestOptions,
           ),
@@ -3181,6 +3223,12 @@ export function make(options: ClientOptions) {
       list: client.experimental["server.knowledge"].list,
       /** @deprecated Use `client.experimental.server.knowledge.sync`. Removed in the next minor. */
       sync: client.experimental["server.knowledge"].sync,
+      /** @deprecated Use `client.experimental.server.knowledge.document`. Removed in the next minor. */
+      document: client.experimental["server.knowledge"].document,
+      /** @deprecated Use `client.experimental.server.knowledge.documents`. Removed in the next minor. */
+      documents: client.experimental["server.knowledge"].documents,
+      /** @deprecated Use `client.experimental.server.knowledge.index`. Removed in the next minor. */
+      index: client.experimental["server.knowledge"].index,
       /** @deprecated Use `client.experimental.server.knowledge.remove`. Removed in the next minor. */
       remove: client.experimental["server.knowledge"].remove,
       /** @deprecated Use `client.experimental.server.knowledge.search`. Removed in the next minor. */

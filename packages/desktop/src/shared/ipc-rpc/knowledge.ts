@@ -27,6 +27,15 @@ export const KnowledgeImportStats = Schema.Struct({
   skipped: Schema.Number,
 })
 
+/** One document the import kept. Its text goes straight to the server, which is the only copy. */
+export const KnowledgeDocument = Schema.Struct({
+  path: Schema.String,
+  name: Schema.String,
+  kind: KnowledgeFileKind,
+  size: Schema.Number,
+  text: Schema.String,
+})
+
 /** Why one file was left out of a library. */
 export const KnowledgeDiscardReason = Schema.Literals([
   "duplicate",
@@ -79,16 +88,12 @@ export const KnowledgeImportPaths = Rpc.make("KnowledgeImportPaths", {
   payload: { libraryID: Schema.String, paths: Schema.Array(Schema.String) },
   success: Schema.Struct({
     files: Schema.Array(KnowledgeFileEntry),
+    /** The kept documents' text, read once and uploaded; it is never stored on this machine. */
+    documents: Schema.Array(KnowledgeDocument),
     stats: KnowledgeImportStats,
     excerpts: Schema.Array(KnowledgeFileExcerpt),
     discards: Schema.Array(KnowledgeDiscard),
   }),
-})
-
-/** Reads one stored file. Library content lives in desktop storage, not in the imported folder. */
-export const KnowledgeReadFile = Rpc.make("KnowledgeReadFile", {
-  payload: { libraryID: Schema.String, path: Schema.String },
-  success: Schema.Struct({ text: Schema.String }),
 })
 
 /** Drops files from a library. The imported folder is never touched. */
@@ -112,7 +117,6 @@ export const KnowledgeImportStatus = Rpc.make("KnowledgeImportStatus", {
 export const KnowledgeRpcs = RpcGroup.make(
   KnowledgePickSources,
   KnowledgeImportPaths,
-  KnowledgeReadFile,
   KnowledgeDeleteFiles,
   KnowledgeListFiles,
   KnowledgeImportStatus,

@@ -7,7 +7,7 @@ import { Loader } from "@aicraft/ui/loader"
 import { For, Show, createMemo, createSignal, onCleanup, onMount } from "solid-js"
 import { createStore } from "solid-js/store"
 import { useLanguage } from "@/runtime/i18n/language"
-import { usePlatform, type KnowledgeDiscard, type KnowledgeDiscardReason } from "@/runtime/platform/platform"
+import { usePlatform, type KnowledgeDiscard, type KnowledgeDiscardReason, type KnowledgeDocument } from "@/runtime/platform/platform"
 import { ServerConnection, useServers } from "@/runtime/server/registry"
 import { useGlobal } from "@/runtime/server/runtime"
 import { useLayout } from "@/shell/state/layout"
@@ -17,7 +17,7 @@ import { knowledgeImports, type KnowledgeImportJob } from "./import-status"
 import { NewLibraryDialog } from "./new-library-dialog"
 import { previewPath, transition, type PreviewState } from "./preview-machine"
 import { useKnowledgeLibraries, type KnowledgeFile, type KnowledgeFlag, type KnowledgeLibrary } from "./store"
-import { isKnowledgeLibraryOnServer, removeKnowledgeLibraryFromServer, syncKnowledgeLibrary } from "./sync"
+import { removeKnowledgeDocuments, removeKnowledgeLibraryFromServer, syncKnowledgeLibrary } from "./sync"
 import { reviewLibrary } from "./summary"
 import "./knowledge.css"
 
@@ -212,20 +212,27 @@ export function createKnowledge() {
   }
 
   /**
-   * A server copy exists only after a project linked the library. Edits keep that copy current, and
-   * libraries nobody linked stay local.
+   * The server keeps the only copy of a library's text, so an import hands it every document it
+   * read. The upload merges by content hash, so re-importing unchanged files only checks them.
    */
-  const mirrorServerCopy = async (
-    libraryID: string,
+  const uploadServerCopy = async (
+    target: KnowledgeLibrary,
+    documents: ReadonlyArray<KnowledgeDocument>,
     onProgress?: (progress: { read: number; total: number; current: string }) => void,
   ) => {
     const api = knowledgeApi()
-    const target = libraries.get(libraryID)
 
-    if (!api || !target || platform.platform !== "desktop" || !platform.readKnowledgeFile) return
-    if (!(await isKnowledgeLibraryOnServer(api, libraryID))) return
+    if (!api || documents.length === 0) return
 
-    await syncKnowledgeLibrary({ api, platform, library: target, onProgress })
+    await syncKnowledgeLibrary({ api, library: target, documents, onProgress })
+  }
+
+  /** Removing a document removes its text too: the server owns it and the local index only mirrors. */
+  const removeFromServer = (libraryID: string, paths: ReadonlyArray<string>) => {
+    const api = knowledgeApi()
+
+    if (!api || paths.length === 0) return
+    void removeKnowledgeDocuments(api, libraryID, paths).catch(() => undefined)
   }
 
   const dropServerCopy = (libraryID: string) => {
@@ -245,7 +252,7 @@ export function createKnowledge() {
         onRemove={() => {
           forgetFiles(target, [file.path])
           libraries.removeFiles(target.id, [file.path])
-          void mirrorServerCopy(target.id).catch(() => undefined)
+          removeFromServer(target.id, [file.path])
 
           if (previewPath(preview()) === file.path) closePreview()
         }}
@@ -282,7 +289,7 @@ export function createKnowledge() {
 
     forgetFiles(target, paths)
     libraries.removeFiles(target.id, paths)
-    void mirrorServerCopy(target.id).catch(() => undefined)
+    removeFromServer(target.id, paths)
 
     if (paths.includes(previewPath(preview()))) closePreview()
     setState("selectedFiles", (current) => current.filter((path) => !paths.includes(path)))
@@ -360,7 +367,7 @@ export function createKnowledge() {
       // The server keeps the copy the knowledge agent searches, so its upload keeps reporting after
       // the files land. A failure here does not undo the import, so it is reported apart from it.
       try {
-        await mirrorServerCopy(target.id, (progress) => knowledgeImports.upload(target.id, progress))
+        await uploadServerCopy(target, imported.documents, (progress) => knowledgeImports.upload(target.id, progress))
       } catch (error) {
         setState(
           "importError",
@@ -409,7 +416,10 @@ export function createKnowledge() {
     setPreview((current) => transition(current, { type: "file.opened", path: file.path }))
 
     try {
-      const result = await platform.readKnowledgeFile?.({ libraryID: target.id, path: file.path })
+      const api = knowledgeApi()
+      const result = api
+        ? await api.experimental["server.knowledge"].document({ libraryID: target.id, path: file.path })
+        : undefined
       // The machine drops a read for a file the user already left.
       setPreview((current) => transition(current, { type: "file.loaded", path: file.path, text: result?.text ?? "" }))
     } catch (error) {
@@ -451,7 +461,7 @@ export function createKnowledge() {
 
     forgetFiles(target, paths)
     libraries.removeFiles(target.id, paths)
-    void mirrorServerCopy(target.id).catch(() => undefined)
+    removeFromServer(target.id, paths)
 
     if (paths.includes(previewPath(preview()))) closePreview()
     setState("selectedFiles", [])

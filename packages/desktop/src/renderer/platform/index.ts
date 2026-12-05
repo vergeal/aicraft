@@ -69,7 +69,6 @@ export function createDesktopPlatform(api: ElectronAPI, windowState: DesktopWind
     showContextMenu: (items, position) => api.showContextMenu(items, position),
     pickKnowledgeSources: () => api.pickKnowledgeSources(),
     importKnowledgePaths: (input) => api.importKnowledgePaths(input),
-    readKnowledgeFile: (input) => api.readKnowledgeFile(input),
     deleteKnowledgeFiles: (libraryID, paths) => api.deleteKnowledgeFiles(libraryID, paths),
     listKnowledgeFiles: (input) => api.listKnowledgeFiles(input.libraryID),
     knowledgeImportStatus: (libraryID) => api.knowledgeImportStatus(libraryID),

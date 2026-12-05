@@ -8,9 +8,6 @@ import { selectNewDocuments, type KnownDocument } from "./dedupe"
 import { scanFiles } from "./scan"
 import { identify } from "./similarity"
 
-/** Converted text is capped when read back; storage keeps whatever the conversion produced. */
-const MAX_READ_LENGTH = 200_000
-
 /** Enough opening text to describe a library without shipping whole documents around. */
 const MAX_EXCERPTS = 40
 
@@ -56,10 +53,9 @@ export const layer = Layer.effect(
 )
 
 /**
- * The library owns its content: every imported document is stored as text in this database, so
- * reading a library file never depends on the folder it came from and deleting a library file never
- * touches the original. The table is rebuilt when an older index is found, because that index only
- * pointed at the source folder.
+ * The local index of what a library holds: paths, names and content identities, never the text.
+ * The server owns the documents, so the desktop app keeps only enough to list the library and to
+ * skip content it already imported. Deleting an entry here never touches the imported folder.
  */
 function openDatabase(file: string) {
   const db = new DatabaseSync(file)
@@ -69,6 +65,9 @@ function openDatabase(file: string) {
     .map((row) => (row as { name: string }).name)
 
   if (columns.length > 0 && !columns.includes("hash")) db.exec("DROP TABLE knowledge_file")
+  // An older install kept the converted text here too. The server is the only copy now, so the
+  // column goes: nothing reads it, and leaving it would be a second copy that silently drifts.
+  else if (columns.includes("content")) db.exec("ALTER TABLE knowledge_file DROP COLUMN content")
 
   db.exec(`
     CREATE TABLE IF NOT EXISTS knowledge_file (
@@ -79,7 +78,6 @@ function openDatabase(file: string) {
       kind TEXT NOT NULL,
       root TEXT NOT NULL,
       source TEXT NOT NULL,
-      content TEXT NOT NULL,
       hash TEXT NOT NULL,
       signature TEXT NOT NULL,
       length INTEGER NOT NULL,
@@ -94,12 +92,10 @@ function openDatabase(file: string) {
 function make(fs: FileSystem.FileSystem, path: Path.Path, db: DatabaseSync) {
   const insertFile = db.prepare(`
     INSERT OR REPLACE INTO knowledge_file
-      (library_id, path, name, size, kind, root, source, content, hash, signature, length, created_at)
-    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+      (library_id, path, name, size, kind, root, source, hash, signature, length, created_at)
+    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
   `)
   const deleteFile = db.prepare("DELETE FROM knowledge_file WHERE library_id = ? AND path = ?")
-  const selectFile = db.prepare("SELECT content FROM knowledge_file WHERE library_id = ? AND path = ?")
-  const selectLibrary = db.prepare("SELECT content FROM knowledge_file WHERE library_id = ? ORDER BY path")
   const selectIdentities = db.prepare("SELECT path, hash, signature, length FROM knowledge_file WHERE library_id = ?")
   const selectEntries = db.prepare(
     "SELECT path, name, size, kind, root, source FROM knowledge_file WHERE library_id = ? ORDER BY path",
@@ -215,7 +211,6 @@ function make(fs: FileSystem.FileSystem, path: Path.Path, db: DatabaseSync) {
                 file.entry.kind,
                 file.entry.root,
                 file.entry.source,
-                file.content,
                 identity.hash,
                 identity.signature,
                 identity.length,
@@ -237,16 +232,22 @@ function make(fs: FileSystem.FileSystem, path: Path.Path, db: DatabaseSync) {
           ...stats,
         })
 
-        return { files: kept.map((file) => file.entry), stats, excerpts, discards }
+        return {
+          files: kept.map((file) => file.entry),
+          // Handed to the renderer once, for the upload; the text is not written to this database.
+          documents: kept.map((file) => ({
+            path: file.entry.path,
+            name: file.entry.name,
+            kind: file.entry.kind,
+            size: file.entry.size,
+            text: file.content,
+          })),
+          stats,
+          excerpts,
+          discards,
+        }
       }).pipe(Effect.ensuring(Effect.sync(() => running.delete(request.libraryID))))
     },
-    /** Reads one stored document. The imported folder is not consulted. */
-    read: (libraryID: string, file: string) =>
-      Effect.sync(() => {
-        const row = selectFile.get(libraryID, file) as { content: string } | undefined
-
-        return { text: row?.content.slice(0, MAX_READ_LENGTH) ?? "" }
-      }),
     /** Drops library entries. The imported folder keeps every file it had. */
     deleteFiles: (libraryID: string, paths: ReadonlyArray<string>) =>
       Effect.sync(() => {
@@ -262,9 +263,6 @@ function make(fs: FileSystem.FileSystem, path: Path.Path, db: DatabaseSync) {
 
         return {}
       }),
-    /** Everything a library holds, used to rebuild its index after a restart. */
-    list: (libraryID: string) =>
-      Effect.sync(() => (selectLibrary.all(libraryID) as Array<{ content: string }>).map((row) => row.content)),
     /** Library entries without their text, so a reopened workspace can show what is already stored. */
     entries: (libraryID: string) => Effect.sync(() => selectEntries.all(libraryID) as Array<FileEntry>),
     /** The import still running for a library, or null once it finished. */

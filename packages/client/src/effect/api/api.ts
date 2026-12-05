@@ -3252,6 +3252,27 @@ export type ExperimentalServerKnowledgeSyncOperation<E = never> = (
   input: ExperimentalServerKnowledgeSyncInput,
 ) => Effect.Effect<ExperimentalServerKnowledgeSyncOutput, E>
 
+export type ExperimentalServerKnowledgeDocumentInput = { readonly libraryID: string; readonly path: string }
+export type ExperimentalServerKnowledgeDocumentOutput = { readonly text: string }
+export type ExperimentalServerKnowledgeDocumentOperation<E = never> = (
+  input: ExperimentalServerKnowledgeDocumentInput,
+) => Effect.Effect<ExperimentalServerKnowledgeDocumentOutput, E>
+
+export type ExperimentalServerKnowledgeDocumentsInput = {
+  readonly libraryID: string
+  readonly paths: ReadonlyArray<string>
+}
+export type ExperimentalServerKnowledgeDocumentsOutput = void
+export type ExperimentalServerKnowledgeDocumentsOperation<E = never> = (
+  input: ExperimentalServerKnowledgeDocumentsInput,
+) => Effect.Effect<ExperimentalServerKnowledgeDocumentsOutput, E>
+
+export type ExperimentalServerKnowledgeIndexInput = { readonly libraryID: string }
+export type ExperimentalServerKnowledgeIndexOutput = void
+export type ExperimentalServerKnowledgeIndexOperation<E = never> = (
+  input: ExperimentalServerKnowledgeIndexInput,
+) => Effect.Effect<ExperimentalServerKnowledgeIndexOutput, E>
+
 export type ExperimentalServerKnowledgeRemoveInput = { readonly libraryID: string }
 export type ExperimentalServerKnowledgeRemoveOutput = void
 export type ExperimentalServerKnowledgeRemoveOperation<E = never> = (
@@ -3309,6 +3330,9 @@ export type ExperimentalServerKnowledgeUnassignOperation<E = never> = (
 export interface ExperimentalServerKnowledgeApi<E = never> {
   readonly list: ExperimentalServerKnowledgeListOperation<E>
   readonly sync: ExperimentalServerKnowledgeSyncOperation<E>
+  readonly document: ExperimentalServerKnowledgeDocumentOperation<E>
+  readonly documents: ExperimentalServerKnowledgeDocumentsOperation<E>
+  readonly index: ExperimentalServerKnowledgeIndexOperation<E>
   readonly remove: ExperimentalServerKnowledgeRemoveOperation<E>
   readonly search: ExperimentalServerKnowledgeSearchOperation<E>
   readonly assigned: ExperimentalServerKnowledgeAssignedOperation<E>
@@ -3667,6 +3691,33 @@ export type ServerKnowledgeSyncOutput = ExperimentalServerKnowledgeSyncOutput
 /** @deprecated Use `ExperimentalServerKnowledgeSyncOperation`. Removed in the next minor. */
 export type ServerKnowledgeSyncOperation<E = never> = ExperimentalServerKnowledgeSyncOperation<E>
 
+/** @deprecated Use `ExperimentalServerKnowledgeDocumentInput`. Removed in the next minor. */
+export type ServerKnowledgeDocumentInput = ExperimentalServerKnowledgeDocumentInput
+
+/** @deprecated Use `ExperimentalServerKnowledgeDocumentOutput`. Removed in the next minor. */
+export type ServerKnowledgeDocumentOutput = ExperimentalServerKnowledgeDocumentOutput
+
+/** @deprecated Use `ExperimentalServerKnowledgeDocumentOperation`. Removed in the next minor. */
+export type ServerKnowledgeDocumentOperation<E = never> = ExperimentalServerKnowledgeDocumentOperation<E>
+
+/** @deprecated Use `ExperimentalServerKnowledgeDocumentsInput`. Removed in the next minor. */
+export type ServerKnowledgeDocumentsInput = ExperimentalServerKnowledgeDocumentsInput
+
+/** @deprecated Use `ExperimentalServerKnowledgeDocumentsOutput`. Removed in the next minor. */
+export type ServerKnowledgeDocumentsOutput = ExperimentalServerKnowledgeDocumentsOutput
+
+/** @deprecated Use `ExperimentalServerKnowledgeDocumentsOperation`. Removed in the next minor. */
+export type ServerKnowledgeDocumentsOperation<E = never> = ExperimentalServerKnowledgeDocumentsOperation<E>
+
+/** @deprecated Use `ExperimentalServerKnowledgeIndexInput`. Removed in the next minor. */
+export type ServerKnowledgeIndexInput = ExperimentalServerKnowledgeIndexInput
+
+/** @deprecated Use `ExperimentalServerKnowledgeIndexOutput`. Removed in the next minor. */
+export type ServerKnowledgeIndexOutput = ExperimentalServerKnowledgeIndexOutput
+
+/** @deprecated Use `ExperimentalServerKnowledgeIndexOperation`. Removed in the next minor. */
+export type ServerKnowledgeIndexOperation<E = never> = ExperimentalServerKnowledgeIndexOperation<E>
+
 /** @deprecated Use `ExperimentalServerKnowledgeRemoveInput`. Removed in the next minor. */
 export type ServerKnowledgeRemoveInput = ExperimentalServerKnowledgeRemoveInput
 
@@ -3804,6 +3855,15 @@ export interface AppApi<E = never> {
 
     /** @deprecated Use `client.experimental.server.knowledge.sync`. Removed in the next minor. */
     readonly sync: ExperimentalServerKnowledgeSyncOperation<E>
+
+    /** @deprecated Use `client.experimental.server.knowledge.document`. Removed in the next minor. */
+    readonly document: ExperimentalServerKnowledgeDocumentOperation<E>
+
+    /** @deprecated Use `client.experimental.server.knowledge.documents`. Removed in the next minor. */
+    readonly documents: ExperimentalServerKnowledgeDocumentsOperation<E>
+
+    /** @deprecated Use `client.experimental.server.knowledge.index`. Removed in the next minor. */
+    readonly index: ExperimentalServerKnowledgeIndexOperation<E>
 
     /** @deprecated Use `client.experimental.server.knowledge.remove`. Removed in the next minor. */
     readonly remove: ExperimentalServerKnowledgeRemoveOperation<E>

@@ -5323,6 +5323,21 @@ export type ExperimentalServerKnowledgeSyncInput = {
 
 export type ExperimentalServerKnowledgeSyncOutput = KnowledgeInfo
 
+export type ExperimentalServerKnowledgeDocumentInput = { readonly libraryID: string; readonly path: string }
+
+export type ExperimentalServerKnowledgeDocumentOutput = { text: string }
+
+export type ExperimentalServerKnowledgeDocumentsInput = {
+  readonly libraryID: string
+  readonly paths: ReadonlyArray<string>
+}
+
+export type ExperimentalServerKnowledgeDocumentsOutput = void
+
+export type ExperimentalServerKnowledgeIndexInput = { readonly libraryID: string }
+
+export type ExperimentalServerKnowledgeIndexOutput = void
+
 export type ExperimentalServerKnowledgeRemoveInput = { readonly libraryID: string }
 
 export type ExperimentalServerKnowledgeRemoveOutput = void
@@ -5583,6 +5598,24 @@ export type ServerKnowledgeSyncInput = ExperimentalServerKnowledgeSyncInput
 
 /** @deprecated Use `ExperimentalServerKnowledgeSyncOutput`. Removed in the next minor. */
 export type ServerKnowledgeSyncOutput = ExperimentalServerKnowledgeSyncOutput
+
+/** @deprecated Use `ExperimentalServerKnowledgeDocumentInput`. Removed in the next minor. */
+export type ServerKnowledgeDocumentInput = ExperimentalServerKnowledgeDocumentInput
+
+/** @deprecated Use `ExperimentalServerKnowledgeDocumentOutput`. Removed in the next minor. */
+export type ServerKnowledgeDocumentOutput = ExperimentalServerKnowledgeDocumentOutput
+
+/** @deprecated Use `ExperimentalServerKnowledgeDocumentsInput`. Removed in the next minor. */
+export type ServerKnowledgeDocumentsInput = ExperimentalServerKnowledgeDocumentsInput
+
+/** @deprecated Use `ExperimentalServerKnowledgeDocumentsOutput`. Removed in the next minor. */
+export type ServerKnowledgeDocumentsOutput = ExperimentalServerKnowledgeDocumentsOutput
+
+/** @deprecated Use `ExperimentalServerKnowledgeIndexInput`. Removed in the next minor. */
+export type ServerKnowledgeIndexInput = ExperimentalServerKnowledgeIndexInput
+
+/** @deprecated Use `ExperimentalServerKnowledgeIndexOutput`. Removed in the next minor. */
+export type ServerKnowledgeIndexOutput = ExperimentalServerKnowledgeIndexOutput
 
 /** @deprecated Use `ExperimentalServerKnowledgeRemoveInput`. Removed in the next minor. */
 export type ServerKnowledgeRemoveInput = ExperimentalServerKnowledgeRemoveInput

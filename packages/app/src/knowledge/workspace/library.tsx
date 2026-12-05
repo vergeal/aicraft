@@ -163,8 +163,8 @@ export function LibraryView() {
     let text = ""
 
     for (const file of files) {
-      const read = await platform.readKnowledgeFile?.({ libraryID: lib.id, path: file.path }).catch(() => undefined)
-      text += `# ${fileName(file)}\n\n${read?.text ?? ""}\n\n`
+      const body = await ws.data.readDocument(lib.id, file.path)
+      text += `# ${fileName(file)}\n\n${body}\n\n`
     }
 
     if (!text) return

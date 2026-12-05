@@ -47,6 +47,15 @@ export type KnowledgeFileEntry = {
   source: string
 }
 
+/** One kept document's text, read by the main process once and uploaded to the server. */
+export type KnowledgeDocument = {
+  path: string
+  name: string
+  size: number
+  kind: "document" | "spreadsheet" | "text"
+  text: string
+}
+
 /** What one import looked at, kept and dropped. */
 export type KnowledgeImportStats = {
   scanned: number
@@ -209,14 +218,14 @@ type PlatformBase = {
   /** Choose folders and files together for a library import (desktop only) */
   pickKnowledgeSources?(): Promise<{ paths: string[] }>
 
-  /** Import folders and files into a library; the library keeps its own copy of the text (desktop only) */
+  /** Import folders and files into a library; the kept text goes straight to the server (desktop only) */
   importKnowledgePaths?(input: { libraryID: string; paths: string[] }): Promise<{
     files: ReadonlyArray<KnowledgeFileEntry>
+    documents: ReadonlyArray<KnowledgeDocument>
     stats: KnowledgeImportStats
     excerpts: ReadonlyArray<KnowledgeFileExcerpt>
     discards: ReadonlyArray<KnowledgeDiscard>
   }>
-  readKnowledgeFile?(input: { libraryID: string; path: string }): Promise<{ text: string }>
   deleteKnowledgeFiles?(libraryID: string, paths: string[]): Promise<void>
   listKnowledgeFiles?(input: { libraryID: string }): Promise<{ files: ReadonlyArray<KnowledgeFileEntry> }>
   knowledgeImportStatus?(libraryID: string): Promise<{ progress: KnowledgeImportProgress | null }>

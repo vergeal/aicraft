@@ -11,7 +11,6 @@ import { showToast } from "@/shell/notifications/toast"
 import { SettingsRow } from "@/settings/row"
 import { useKnowledgeLibraries, type KnowledgeLibrary } from "@/knowledge/store"
 import { linkKnowledgeLibrary } from "@/knowledge/link"
-import { syncKnowledgeLibrary } from "@/knowledge/sync"
 
 /**
  * Libraries are local to the app, while indexing and retrieval happen on the server, so linking one
@@ -86,14 +85,15 @@ export const ProjectKnowledge: Component<{ projectID: string }> = (props) => {
         return
       }
 
-      await linkKnowledgeLibrary({ api: sdk.api, platform, library: input.library, projectID: props.projectID })
+      await linkKnowledgeLibrary({ api: sdk.api, library: input.library, projectID: props.projectID })
     },
     onSuccess: () => void queried.refetch(),
     onError: failed(language.t("project.settings.knowledge.linkFailed")),
   }))
 
   const sync = useMutation(() => ({
-    mutationFn: (library: KnowledgeLibrary) => syncKnowledgeLibrary({ api: sdk.api, platform, library }),
+    mutationFn: (library: KnowledgeLibrary) =>
+      sdk.api.experimental["server.knowledge"].index({ libraryID: library.id }),
     onSuccess: () => void queried.refetch(),
     onError: failed(language.t("project.settings.knowledge.syncFailed")),
   }))

@@ -17,6 +17,17 @@ export const KnowledgeHandler = HttpApiBuilder.group(Api, "server.knowledge", (h
     .handle("knowledge.remove", (ctx) =>
       Knowledge.Service.use((knowledge) => knowledge.remove(ctx.params.libraryID)),
     )
+    .handle("knowledge.document", (ctx) =>
+      Knowledge.Service.use((knowledge) =>
+        knowledge.read(ctx.query.libraryID, ctx.query.path).pipe(Effect.map((text) => ({ text }))),
+      ),
+    )
+    .handle("knowledge.documents", (ctx) =>
+      Knowledge.Service.use((knowledge) => knowledge.removeDocuments(ctx.query.libraryID, ctx.payload.paths)),
+    )
+    .handle("knowledge.index", (ctx) =>
+      Knowledge.Service.use((knowledge) => knowledge.reindex(ctx.params.libraryID)),
+    )
     .handle("knowledge.assigned", (ctx) =>
       Knowledge.Service.use((knowledge) => knowledge.assigned(ctx.params.projectID)),
     )

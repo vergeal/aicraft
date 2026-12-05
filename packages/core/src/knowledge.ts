@@ -33,6 +33,9 @@ const SUMMARY_BUDGET = 12_000
 
 const SUMMARY_DOCUMENT = 600
 
+/** Enough for a preview pane; the stored text itself is never truncated. */
+const MAX_DOCUMENT_READ = 200_000
+
 const DEFAULT_LIMIT = 6
 
 /** Rows read per page while scanning a library; the scan keeps only the best matches. */
@@ -61,6 +64,12 @@ export interface Interface {
   /** Stores the desktop copy of a library and rebuilds its deterministic index. */
   readonly sync: (libraryID: string, input: KnowledgeSchema.SyncInput) => Effect.Effect<KnowledgeSchema.Info>
   readonly remove: (libraryID: string) => Effect.Effect<void>
+  /** The stored text of one document, for the desktop app's preview and export. */
+  readonly read: (libraryID: string, path: string) => Effect.Effect<string>
+  /** Deletes documents and their slices from a library, leaving the library itself. */
+  readonly removeDocuments: (libraryID: string, paths: ReadonlyArray<string>) => Effect.Effect<void>
+  /** Rebuilds the index the server already holds: missing vectors and the summary. */
+  readonly reindex: (libraryID: string) => Effect.Effect<void>
   readonly assign: (input: {
     projectID: Project.ID
     libraryID: string
@@ -410,58 +419,60 @@ const layer = Layer.effect(
         const rows = yield* db.select().from(KnowledgeLibraryTable).all().pipe(Effect.orDie)
         return rows.map(toInfo)
       }),
+      /**
+       * Merges the documents the desktop app just read into the library. The app keeps no local copy
+       * of the text, so it can only send what changed; documents missing from the payload stay where
+       * they are and leave through `removeDocuments`.
+       */
       sync: Effect.fn("Knowledge.sync")(function* (libraryID, input) {
         const now = Date.now()
         const existing = yield* lookup(libraryID)
-        const previous = yield* db
+        const known = yield* db
           .select({ path: KnowledgeDocumentTable.path, hash: KnowledgeDocumentTable.hash })
           .from(KnowledgeDocumentTable)
           .where(eq(KnowledgeDocumentTable.library_id, libraryID))
           .all()
           .pipe(Effect.orDie)
-        const known = new Map(previous.map((row) => [row.path, row.hash]))
-        const changed =
-          Option.isNone(existing) ||
-          previous.length !== input.documents.length ||
-          input.documents.some((document) => known.get(document.path) !== hash(document.text))
+        const stored = yield* db
+          .select({ path: KnowledgeChunkTable.path })
+          .from(KnowledgeChunkTable)
+          .where(eq(KnowledgeChunkTable.library_id, libraryID))
+          .all()
+          .pipe(Effect.orDie)
+        const knownHashes = new Map(known.map((row) => [row.path, row.hash]))
+        const slices = new Map<string, number>()
+        for (const row of stored) slices.set(row.path, (slices.get(row.path) ?? 0) + 1)
 
-        const rows = input.documents.map((document) => ({
-          library_id: libraryID,
-          path: document.path,
-          name: document.name,
-          kind: document.kind,
-          size: document.size,
-          hash: hash(document.text),
-          text: document.text,
+        const documents = input.documents.map((document) => ({
+          row: {
+            library_id: libraryID,
+            path: document.path,
+            name: document.name,
+            kind: document.kind,
+            size: document.size,
+            hash: hash(document.text),
+            text: document.text,
+          },
+          pieces: chunks(document.text).map((text, ordinal) => ({
+            library_id: libraryID,
+            path: document.path,
+            ordinal,
+            text,
+          })),
         }))
-        const pieces = input.documents.flatMap((document) =>
-          chunks(document.text).map((text, ordinal) => ({ library_id: libraryID, path: document.path, ordinal, text })),
+
+        // A document is rewritten when its text changed, or when it was sliced at an older size and
+        // its stored slices no longer match. Everything else keeps its embeddings.
+        const rebuild = documents.filter(
+          (document) =>
+            knownHashes.get(document.row.path) !== document.row.hash ||
+            slices.get(document.row.path) !== document.pieces.length,
         )
-        // A library chunked by an older size must be rechunked and re-embedded, not kept as is.
-        const rechunk = Option.match(existing, {
-          onNone: () => false,
-          onSome: (row) => row.chunk_count !== pieces.length,
-        })
-        // An unchanged library keeps the status it already reached; changed content or a retried
-        // failure waits for an index run.
+        // An unchanged library keeps the status it reached; a retried failure runs the index again.
         const retry = Option.match(existing, {
           onNone: () => false,
           onSome: (row) => row.status === "failed",
         })
-        const reindex = rows.length > 0 && (changed || retry || rechunk)
-        const status: KnowledgeSchema.Status =
-          rows.length === 0
-            ? "empty"
-            : reindex
-              ? "indexing"
-              : Option.match(existing, {
-                  onNone: () => "ready" as const,
-                  onSome: (row) => row.status,
-                })
-
-        // Unchanged content keeps its stored documents and chunks, so the embeddings survive a
-        // re-upload instead of being deleted and silently falling back to lexical.
-        const keepContent = Option.isSome(existing) && !changed && !rechunk
 
         yield* db.transaction((tx) =>
           Effect.gen(function* () {
@@ -472,39 +483,140 @@ const layer = Layer.effect(
                 name: input.name,
                 description: input.description ?? null,
                 keywords: [],
-                status,
-                document_count: rows.length,
-                chunk_count: pieces.length,
+                status: "indexing",
+                document_count: 0,
+                chunk_count: 0,
                 time_created: now,
                 time_updated: now,
               })
               .onConflictDoUpdate({
                 target: KnowledgeLibraryTable.id,
-                set: {
-                  name: input.name,
-                  description: input.description ?? null,
-                  document_count: rows.length,
-                  chunk_count: pieces.length,
-                  status,
-                  time_updated: now,
-                },
+                set: { name: input.name, description: input.description ?? null, time_updated: now },
               })
               .run()
-            if (keepContent) return
-            yield* tx.delete(KnowledgeDocumentTable).where(eq(KnowledgeDocumentTable.library_id, libraryID)).run()
-            yield* tx.delete(KnowledgeChunkTable).where(eq(KnowledgeChunkTable.library_id, libraryID)).run()
-            if (rows.length > 0) yield* tx.insert(KnowledgeDocumentTable).values(rows).run()
-            if (pieces.length > 0) yield* tx.insert(KnowledgeChunkTable).values(pieces).run()
+            for (const document of rebuild) {
+              yield* tx
+                .insert(KnowledgeDocumentTable)
+                .values(document.row)
+                .onConflictDoUpdate({
+                  target: [KnowledgeDocumentTable.library_id, KnowledgeDocumentTable.path],
+                  set: {
+                    name: document.row.name,
+                    kind: document.row.kind,
+                    size: document.row.size,
+                    hash: document.row.hash,
+                    text: document.row.text,
+                  },
+                })
+                .run()
+              yield* tx
+                .delete(KnowledgeChunkTable)
+                .where(
+                  and(
+                    eq(KnowledgeChunkTable.library_id, libraryID),
+                    eq(KnowledgeChunkTable.path, document.row.path),
+                  ),
+                )
+                .run()
+              if (document.pieces.length > 0) yield* tx.insert(KnowledgeChunkTable).values(document.pieces).run()
+            }
+            const kept = yield* tx
+              .select({ path: KnowledgeDocumentTable.path })
+              .from(KnowledgeDocumentTable)
+              .where(eq(KnowledgeDocumentTable.library_id, libraryID))
+              .all()
+            const sliced = yield* tx
+              .select({ id: KnowledgeChunkTable.id })
+              .from(KnowledgeChunkTable)
+              .where(eq(KnowledgeChunkTable.library_id, libraryID))
+              .all()
+            const status: KnowledgeSchema.Status =
+              kept.length === 0
+                ? "empty"
+                : rebuild.length > 0
+                  ? "indexing"
+                  : Option.match(existing, {
+                      onNone: () => "ready" as const,
+                      onSome: (row) => row.status,
+                    })
+            yield* tx
+              .update(KnowledgeLibraryTable)
+              .set({ document_count: kept.length, chunk_count: sliced.length, status, time_updated: now })
+              .where(eq(KnowledgeLibraryTable.id, libraryID))
+              .run()
           }),
         ).pipe(Effect.orDie)
 
         // Indexing continues after the upload returns, on the service's process lifetime.
-        if (reindex) yield* index(libraryID).pipe(Effect.forkIn(scope), Effect.asVoid)
+        if (rebuild.length > 0 || retry) yield* index(libraryID).pipe(Effect.forkIn(scope), Effect.asVoid)
 
         return toInfo(yield* find(libraryID))
       }),
+      /** One stored document's text; the server is the only place it exists. */
+      read: Effect.fn("Knowledge.read")(function* (libraryID: string, path: string) {
+        const rows = yield* db
+          .select({ text: KnowledgeDocumentTable.text })
+          .from(KnowledgeDocumentTable)
+          .where(and(eq(KnowledgeDocumentTable.library_id, libraryID), eq(KnowledgeDocumentTable.path, path)))
+          .limit(1)
+          .all()
+          .pipe(Effect.orDie)
+
+        return rows[0]?.text.slice(0, MAX_DOCUMENT_READ) ?? ""
+      }),
+      /** Drops documents and their slices. The desktop app removes the same entries from its index. */
+      removeDocuments: Effect.fn("Knowledge.removeDocuments")(function* (
+        libraryID: string,
+        paths: ReadonlyArray<string>,
+      ) {
+        if (paths.length === 0) return
+        yield* db.transaction((tx) =>
+          Effect.gen(function* () {
+            yield* tx
+              .delete(KnowledgeChunkTable)
+              .where(and(eq(KnowledgeChunkTable.library_id, libraryID), inArray(KnowledgeChunkTable.path, paths)))
+              .run()
+            yield* tx
+              .delete(KnowledgeDocumentTable)
+              .where(and(eq(KnowledgeDocumentTable.library_id, libraryID), inArray(KnowledgeDocumentTable.path, paths)))
+              .run()
+            const documents = yield* tx
+              .select({ path: KnowledgeDocumentTable.path })
+              .from(KnowledgeDocumentTable)
+              .where(eq(KnowledgeDocumentTable.library_id, libraryID))
+              .all()
+            const slices = yield* tx
+              .select({ id: KnowledgeChunkTable.id })
+              .from(KnowledgeChunkTable)
+              .where(eq(KnowledgeChunkTable.library_id, libraryID))
+              .all()
+            yield* tx
+              .update(KnowledgeLibraryTable)
+              .set({
+                document_count: documents.length,
+                chunk_count: slices.length,
+                status: documents.length === 0 ? "empty" : "ready",
+                time_updated: Date.now(),
+              })
+              .where(eq(KnowledgeLibraryTable.id, libraryID))
+              .run()
+          }),
+        ).pipe(Effect.orDie)
+      }),
       remove: Effect.fn("Knowledge.remove")(function* (libraryID) {
         yield* db.delete(KnowledgeLibraryTable).where(eq(KnowledgeLibraryTable.id, libraryID)).run().pipe(Effect.orDie)
+      }),
+      /** Rebuilds what the stored documents already allow: missing vectors and the summary. */
+      reindex: Effect.fn("Knowledge.reindex")(function* (libraryID: string) {
+        const row = yield* lookup(libraryID)
+        if (Option.isNone(row)) return
+        yield* db
+          .update(KnowledgeLibraryTable)
+          .set({ status: "indexing", time_updated: Date.now() })
+          .where(eq(KnowledgeLibraryTable.id, libraryID))
+          .run()
+          .pipe(Effect.orDie)
+        yield* index(libraryID).pipe(Effect.forkIn(scope), Effect.asVoid)
       }),
       assign: Effect.fn("Knowledge.assign")(function* (input) {
         yield* db

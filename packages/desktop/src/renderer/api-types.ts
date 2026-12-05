@@ -39,7 +39,14 @@ export type KnowledgeFileEntry = {
   source: string
 }
 
-export type KnowledgeReadFileInput = { libraryID: string; path: string }
+/** One kept document's text, read by the main process and uploaded to the server. */
+export type KnowledgeDocument = {
+  path: string
+  name: string
+  kind: "document" | "spreadsheet" | "text"
+  size: number
+  text: string
+}
 
 /** What one import looked at, kept and dropped. */
 export type KnowledgeImportStats = {
@@ -70,6 +77,7 @@ export type KnowledgeDiscard = {
 
 export type KnowledgeImportResult = {
   files: ReadonlyArray<KnowledgeFileEntry>
+  documents: ReadonlyArray<KnowledgeDocument>
   stats: KnowledgeImportStats
   excerpts: ReadonlyArray<KnowledgeFileExcerpt>
   discards: ReadonlyArray<KnowledgeDiscard>
@@ -154,7 +162,6 @@ export type ElectronAPI = {
   showContextMenu(items: ContextMenuItem[], position?: { x: number; y: number }): Promise<string | undefined>
   pickKnowledgeSources(): Promise<{ paths: string[] }>
   importKnowledgePaths(input: { libraryID: string; paths: string[] }): Promise<KnowledgeImportResult>
-  readKnowledgeFile(input: KnowledgeReadFileInput): Promise<{ text: string }>
   deleteKnowledgeFiles(libraryID: string, paths: string[]): Promise<void>
   listKnowledgeFiles(libraryID: string): Promise<{ files: KnowledgeFileEntry[] }>
   knowledgeImportStatus(libraryID: string): Promise<{ progress: KnowledgeImportProgress | null }>

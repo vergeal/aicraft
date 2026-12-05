@@ -58,3 +58,50 @@ it.live("rejects assigning a library the server has no copy of and lists a synce
     })
   }).pipe(Effect.scoped),
 )
+
+it.live("keeps document text on the server, merges a re-upload, and drops removed documents", () =>
+  Effect.gen(function* () {
+    const dir = (yield* tmpdirScoped("aicraft-knowledge-documents-")).path
+    const handler = yield* ServerFetch.make({
+      app: { version: "test" },
+      database: { path: path.join(dir, "aicraft.db") },
+      config: { directory: dir, project: true, claude: false },
+      models: { fetch: false },
+      fs: { filewatcher: false },
+    })
+    const api = client(handler)
+    const knowledge = api.experimental["server.knowledge"]
+
+    yield* Effect.promise(async () => {
+      const document = (path: string) => knowledge.document({ libraryID: "library-1", path })
+
+      await knowledge.sync({
+        libraryID: "library-1",
+        name: "Handbook",
+        documents: [
+          { path: "a.md", name: "a", kind: "document", size: 5, text: "alpha" },
+          { path: "b.md", name: "b", kind: "document", size: 4, text: "beta" },
+        ],
+      })
+
+      // The server is the only place the text lives, so a preview reads it back from here.
+      expect(await document("a.md")).toEqual({ text: "alpha" })
+
+      // A re-upload of one changed document merges: the untouched one keeps its text and slices.
+      await knowledge.sync({
+        libraryID: "library-1",
+        name: "Handbook",
+        documents: [{ path: "b.md", name: "b", kind: "document", size: 5, text: "beta2" }],
+      })
+      expect(await document("a.md")).toEqual({ text: "alpha" })
+      expect(await document("b.md")).toEqual({ text: "beta2" })
+
+      await knowledge.documents({ libraryID: "library-1", paths: ["a.md"] })
+      expect(await document("a.md")).toEqual({ text: "" })
+      expect((await knowledge.list())[0]).toMatchObject({ id: "library-1", documentCount: 1 })
+
+      // Reindexing is the server's own job now that it owns the text.
+      await knowledge.index({ libraryID: "library-1" })
+    })
+  }).pipe(Effect.scoped),
+)

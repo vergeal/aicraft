@@ -106,6 +106,7 @@ export const Plugin = define({
           { action: "subagent", resource: "*", effect: "deny" },
           { action: "external_directory", resource: "*", effect: "allow" },
           { action: "deliver", resource: "*", effect: "allow" },
+          { action: "knowledge_search", resource: "*", effect: "allow" },
         )
       })
 

@@ -1,6 +1,5 @@
 export * as KnowledgeTools from "./knowledge.js"
 
-import { ToolFailure } from "@aicraft/ai/effect"
 import type { Context } from "@aicraft/aix/effect/plugin"
 import { Knowledge } from "@aicraft/schema/knowledge"
 import { Effect, Schema } from "effect"
@@ -16,8 +15,8 @@ const Output = Schema.Struct({
 })
 
 /**
- * Only the hidden knowledge agent may retrieve. Every other agent denies this action by default, so the tool is not
- * even listed for a main session: knowledge passages never reach the main conversation's context by accident.
+ * Any agent may retrieve: the libraries are assigned per Project, and a search returns at most a handful of
+ * bounded excerpts, so a main conversation can ground itself in project knowledge without a separate agent.
  */
 export const Plugin = {
   id: "aicraft.tool.knowledge",
@@ -33,10 +32,8 @@ export const Plugin = {
         input: Input,
         output: Output,
         options: { namespace: "aicraft", codemode: false },
-        execute: (input, context) =>
+        execute: (input) =>
           Effect.gen(function* () {
-            if (context.agent !== "knowledge")
-              return yield* new ToolFailure({ message: "knowledge_search is only available to the knowledge agent" })
             const hits = yield* knowledge.search({
               projectID: ctx.location.project.id,
               query: input.query,

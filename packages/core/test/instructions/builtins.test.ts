@@ -7,6 +7,7 @@ import { Location } from "@aicraft/core/location"
 import { FSUtil } from "@aicraft/util/fs-util"
 import { Global } from "@aicraft/util/global"
 import { AbsolutePath } from "@aicraft/core/schema"
+import { PROTOCOL_SHORT } from "@aicraft/memory"
 import { InstructionBuiltIns } from "@aicraft/core/instructions/builtins"
 import { SessionSchema } from "@aicraft/core/session/schema"
 import { location } from "../fixture/location"
@@ -36,7 +37,7 @@ const it = testEffect(
 )
 
 describe("InstructionBuiltIns", () => {
-  it.effect("loads the environment and host-local date as one instruction source", () =>
+  it.effect("loads the environment, the memory protocol and host-local date", () =>
     Effect.gen(function* () {
       yield* TestClock.setTime(timestamp)
       const context = yield* InstructionBuiltIns.Service
@@ -48,6 +49,8 @@ describe("InstructionBuiltIns", () => {
           `Session: ${session.id}`,
           `Temporary: ${temporary}`,
           `System: ${os.type()} ${os.release()}`,
+          "",
+          PROTOCOL_SHORT,
           "",
           `Today's date: ${localDate(timestamp)}`,
         ].join("\n"),

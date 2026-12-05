@@ -3,6 +3,7 @@ export * as InstructionBuiltIns from "./builtins.js"
 import { makeLocationNode } from "@aicraft/util/effect/app-node"
 import os from "os"
 import { Context, DateTime, Effect, Layer, Schema } from "effect"
+import { PROTOCOL_SHORT } from "@aicraft/memory"
 import { Global } from "@aicraft/util/global"
 import { Location } from "../location.js"
 import type { SessionSchema } from "../session/schema.js"
@@ -46,6 +47,20 @@ const layer = Layer.effect(
                 // The baseline stays frozen for the epoch, so a change is stated once as an L4 notice
                 // instead of rewriting L1 every step. The next compaction bakes it into the baseline.
                 changed: (_previous, environment) => ["You are running in a new environment:", environment].join("\n"),
+              },
+            }),
+            Instructions.make({
+              key: Instructions.Key.make("memory/protocol"),
+              // L1: how memory works is harness text, not a per-turn supply. It belongs in the frozen
+              // baseline with the other kernel notes; the memory plugin used to push its own system
+              // part on every step, which read as a runtime injection and re-declared the same bytes
+              // each request. A plugin hook cannot carry it back with the same prehistory the rest of
+              // the baseline has, so it lives here rather than behind Code Mode discovery.
+              codec: Schema.toCodecJson(Schema.String),
+              read: Effect.succeed("on"),
+              render: {
+                initial: () => PROTOCOL_SHORT,
+                changed: () => PROTOCOL_SHORT,
               },
             }),
             Instructions.make({

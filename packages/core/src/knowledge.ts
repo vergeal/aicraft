@@ -22,9 +22,11 @@ import { Model } from "./model.js"
 import { Project } from "./project.js"
 import { Session } from "./session.js"
 
-const CHUNK_SIZE = 1000
+// BGE's context is 512 tokens. A 1000-character Chinese chunk tokenizes to ~680 tokens, past the
+// model window, so chunks stay near 700 characters (~475 tokens) and overlap proportionally.
+const CHUNK_SIZE = 700
 
-const CHUNK_OVERLAP = 100
+const CHUNK_OVERLAP = 70
 
 /** Keep the prompt a small model sees bounded, no matter how large the library is. */
 const SUMMARY_BUDGET = 12_000
@@ -435,13 +437,18 @@ const layer = Layer.effect(
         const pieces = input.documents.flatMap((document) =>
           chunks(document.text).map((text, ordinal) => ({ library_id: libraryID, path: document.path, ordinal, text })),
         )
+        // A library chunked by an older size must be rechunked and re-embedded, not kept as is.
+        const rechunk = Option.match(existing, {
+          onNone: () => false,
+          onSome: (row) => row.chunk_count !== pieces.length,
+        })
         // An unchanged library keeps the status it already reached; changed content or a retried
         // failure waits for an index run.
         const retry = Option.match(existing, {
           onNone: () => false,
           onSome: (row) => row.status === "failed",
         })
-        const reindex = rows.length > 0 && (changed || retry)
+        const reindex = rows.length > 0 && (changed || retry || rechunk)
         const status: KnowledgeSchema.Status =
           rows.length === 0
             ? "empty"
@@ -454,7 +461,7 @@ const layer = Layer.effect(
 
         // Unchanged content keeps its stored documents and chunks, so the embeddings survive a
         // re-upload instead of being deleted and silently falling back to lexical.
-        const keepContent = Option.isSome(existing) && !changed
+        const keepContent = Option.isSome(existing) && !changed && !rechunk
 
         yield* db.transaction((tx) =>
           Effect.gen(function* () {

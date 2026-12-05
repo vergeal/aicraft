@@ -73,7 +73,7 @@ test("count, shape and status failures reject — the caller degrades the vector
 
 test("buildServerArgs carries the exact spike recipe: cls pooling, L2 normalization, quiet logs", () => {
   const args = buildServerArgs({ binary: "llama-server", model: "bge.gguf", port: 18081 })
-  expect(args).toEqual(["llama-server", "-m", "bge.gguf", "--embedding", "--pooling", "cls", "--embd-normalize", "2", "--port", "18081", "--log-disable"])
+  expect(args).toEqual(["llama-server", "-m", "bge.gguf", "--embedding", "--pooling", "cls", "--embd-normalize", "2", "--ubatch-size", "1024", "--port", "18081", "--log-disable"])
 })
 
 test("resolveEmbedding prefers a running server, then the env-managed runtime with its fallback, else absent", () => {

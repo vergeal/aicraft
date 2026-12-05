@@ -143,6 +143,10 @@ export function buildServerArgs(options: ManagedOptions): string[] {
     "cls",
     "--embd-normalize",
     "2",
+    // Knowledge chunks run to ~700 tokens; llama.cpp's default 512 physical batch rejects them with a
+    // 500 before the model ever sees the text, which used to leave every chunk without a vector.
+    "--ubatch-size",
+    "1024",
     "--port",
     String(options.port),
     "--log-disable",
@@ -151,7 +155,9 @@ export function buildServerArgs(options: ManagedOptions): string[] {
 
 export async function createManagedEmbedder(options: ManagedOptions): Promise<{ embedder: Embedder; stop: () => void }> {
   const args = buildServerArgs(options)
-  const child = spawn(args[0], args.slice(1), { stdio: "ignore" })
+  // Windows opens a console window for every spawned console process; embedding is a background
+  // service, so hide it. The option is ignored on other platforms.
+  const child = spawn(args[0], args.slice(1), { stdio: "ignore", windowsHide: true })
   // A failed spawn (missing execute bit, wrong architecture, a half-written download) is emitted
   // as an event; without a listener it becomes an uncaught exception and takes the backend down
   // instead of degrading to the lexical channel.

@@ -1114,12 +1114,10 @@ export type KnowledgeInfo = {
   id: string
   name: string
   description?: string
-  summary?: string
-  keywords: Array<string>
   status: KnowledgeStatus
-  model?: string
   documentCount: number
   chunkCount: number
+  embeddedChunkCount: number
   indexedAt?: number
   time: { created: number; updated: number }
 }

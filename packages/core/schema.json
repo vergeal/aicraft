@@ -1,8 +1,8 @@
 {
   "version": "7",
   "dialect": "sqlite",
-  "id": "23d294d7-6a35-4316-9cc1-c3cbe7c2fec7",
-  "prevIds": ["1b5b2523-8fd7-40f0-bebd-27ee476531fa"],
+  "id": "82bc09a4-d919-40e0-ab1c-d56eb3e25171",
+  "prevIds": ["23d294d7-6a35-4316-9cc1-c3cbe7c2fec7"],
   "ddl": [
     {
       "name": "account_state",
@@ -804,41 +804,11 @@
     },
     {
       "type": "text",
-      "notNull": false,
-      "autoincrement": false,
-      "default": null,
-      "generated": null,
-      "name": "summary",
-      "entityType": "columns",
-      "table": "knowledge_library"
-    },
-    {
-      "type": "text",
-      "notNull": false,
-      "autoincrement": false,
-      "default": null,
-      "generated": null,
-      "name": "keywords",
-      "entityType": "columns",
-      "table": "knowledge_library"
-    },
-    {
-      "type": "text",
       "notNull": true,
       "autoincrement": false,
       "default": "'empty'",
       "generated": null,
       "name": "status",
-      "entityType": "columns",
-      "table": "knowledge_library"
-    },
-    {
-      "type": "text",
-      "notNull": false,
-      "autoincrement": false,
-      "default": null,
-      "generated": null,
-      "name": "model",
       "entityType": "columns",
       "table": "knowledge_library"
     },

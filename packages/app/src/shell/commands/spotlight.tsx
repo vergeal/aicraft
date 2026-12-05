@@ -282,14 +282,14 @@ export function Spotlight() {
 
     return libraries
       .libraries()
-      .filter((library) => matches([library.name, library.summary, library.description], text))
+      .filter((library) => matches([library.name, library.description], text))
       .map(
         (library): SpotlightItem => ({
           id: `library:${library.id}`,
           type: "library",
           category: language.t("spotlight.group.libraries"),
           title: library.name,
-          snippet: library.summary || library.description,
+          snippet: library.description,
           libraryID: library.id,
         }),
       )

@@ -6,7 +6,6 @@ import { linkKnowledgeLibrary } from "./link"
 const library: KnowledgeLibrary = {
   id: "library-1",
   name: "Handbook",
-  summary: "",
   createdAt: 0,
   files: [
     {

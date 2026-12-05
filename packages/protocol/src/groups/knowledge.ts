@@ -21,8 +21,7 @@ const assignedParams = { projectID: Project.ID, libraryID: Schema.String }
 
 /**
  * The server copy of each knowledge library. The desktop app owns the documents and pushes their text here; indexing
- * and retrieval stay on the server. Reads and writes are Location-scoped so the index session can reuse the
- * Project's model.
+ * and retrieval stay on the server.
  */
 export const KnowledgeGroup = HttpApiGroup.make("server.knowledge")
   .add(
@@ -33,7 +32,7 @@ export const KnowledgeGroup = HttpApiGroup.make("server.knowledge")
       annotations(
         "list",
         "List knowledge libraries",
-        "List every knowledge library this server has a copy of, with its index status and the model that indexed it.",
+        "List every knowledge library this server has a copy of, with its index status. `embeddedChunkCount` reports how many slices carry a vector; below `chunkCount`, search is running on keywords for the rest.",
       ),
     ),
   )
@@ -47,7 +46,7 @@ export const KnowledgeGroup = HttpApiGroup.make("server.knowledge")
       annotations(
         "sync",
         "Sync knowledge library",
-        "Replace a library's stored documents with the text the desktop app just read. Unchanged content keeps the current index; changed content rebuilds it in the background.",
+        "Replace a library's stored documents with the text the desktop app just read. Unchanged content keeps the current index; changed content rebuilds it in the background. Indexing reports `failed` when a configured embedding runtime cannot be reached.",
       ),
     ),
   )
@@ -87,7 +86,7 @@ export const KnowledgeGroup = HttpApiGroup.make("server.knowledge")
         annotations(
           "index",
           "Reindex knowledge library",
-          "Rebuild a library's index on the server: embed slices that are missing a vector and write the summary again.",
+          "Rebuild a library's index on the server: embed slices that are still missing a vector.",
         ),
       ),
   )
@@ -144,7 +143,7 @@ export const KnowledgeGroup = HttpApiGroup.make("server.knowledge")
       annotations(
         "assign",
         "Assign knowledge library",
-        "Let a Project search a library. The first assignment indexes the library with the Project's free model.",
+        "Let a Project search a library. The first assignment indexes any slices that are still missing a vector.",
       ),
     ),
   )

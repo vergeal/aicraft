@@ -401,8 +401,8 @@ export function LibraryView() {
                     {language.t("knowledge.workspace.title")}
                   </button>
                   <h1>{current().name}</h1>
-                  <Show when={current().summary || current().description}>
-                    <p>{current().summary || current().description}</p>
+                  <Show when={current().description}>
+                    <p>{current().description}</p>
                   </Show>
                   <p class="kb-meta">
                     <span>{language.plural("knowledge.files", own().length, { count: own().length })}</span>

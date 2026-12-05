@@ -1,7 +1,7 @@
 import { Icon } from "@aicraft/ui/icon"
-import { createMemo, For, Show } from "solid-js"
+import { createMemo, For, onMount, Show } from "solid-js"
 import { useLanguage } from "@/runtime/i18n/language"
-import type { KnowledgeFile } from "../store"
+import type { KnowledgeFile, KnowledgeIndexHealth } from "../store"
 import { FileGlyph, LibraryGlyph, View } from "./bits"
 import { useWorkspace } from "./context"
 import {
@@ -29,13 +29,17 @@ export function LibrariesView() {
   const libraries = () => ws.knowledge.libraries.libraries()
   const query = () => ws.ui.store.libraryQuery.trim().toLocaleLowerCase()
 
+  onMount(() => {
+    void ws.knowledge.refreshIndexHealth()
+  })
+
   const rows = createMemo(() => {
     const needle = query()
 
     const list = libraries().filter(
       (library) =>
         !needle ||
-        `${library.name}\n${library.summary ?? ""}\n${library.description ?? ""}`.toLocaleLowerCase().includes(needle),
+        `${library.name}\n${library.description ?? ""}`.toLocaleLowerCase().includes(needle),
     )
 
     if (ws.ui.store.librarySort === "name") {
@@ -74,9 +78,6 @@ export function LibrariesView() {
 
   const chunks = (files: ReadonlyArray<KnowledgeFile>) =>
     live(files).reduce((total, file) => total + fileChunks(file), 0)
-
-  const summaryOf = (library: { summary?: string; description?: string }) =>
-    library.summary || library.description || ""
 
   const openRow = (event: KeyboardEvent, run: () => void) => {
     if (event.key !== "Enter" && event.key !== " ") return
@@ -175,6 +176,10 @@ export function LibrariesView() {
     ws.ui.notify(language.t("knowledge.workspace.toast.restored"))
   }
 
+  /** A library whose slices are not all embedded searches by keyword only, so the row says so. */
+  const indexWarning = (health: KnowledgeIndexHealth | undefined) =>
+    health && health.chunks > 0 && health.embedded < health.chunks ? health : undefined
+
   const libraryRow = (library: ReturnType<typeof libraries>[number]) => (
     <div
       class="kb-row"
@@ -189,8 +194,18 @@ export function LibrariesView() {
       </span>
       <span class="kb-copy">
         <span class="kb-name">{library.name}</span>
-        <Show when={summaryOf(library)}>
-          <span class="kb-desc">{summaryOf(library)}</span>
+        <Show when={library.description}>
+          <span class="kb-desc">{library.description}</span>
+        </Show>
+        <Show when={indexWarning(library.index)}>
+          {(health) => (
+            <span class="kb-warn" data-state={health().status}>
+              {language.t("knowledge.index.badge", {
+                embedded: health().embedded,
+                chunks: health().chunks,
+              })}
+            </span>
+          )}
         </Show>
       </span>
       <span class="kb-index">

@@ -49,11 +49,6 @@ export const ProjectKnowledge: Component<{ projectID: string }> = (props) => {
         {(row) => (
           <>
             <span>{language.t(`project.settings.knowledge.status.${row().status}`)}</span>
-            <Show when={row().model}>
-              {(model) => (
-                <span>{language.t("project.settings.knowledge.model", { model: model() })}</span>
-              )}
-            </Show>
             <Show when={row().indexedAt}>
               {(at) => (
                 <span>

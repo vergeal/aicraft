@@ -19,7 +19,6 @@ import { NewLibraryDialog } from "./new-library-dialog"
 import { previewPath, transition, type PreviewState } from "./preview-machine"
 import { useKnowledgeLibraries, type KnowledgeFile, type KnowledgeFlag, type KnowledgeLibrary } from "./store"
 import { removeKnowledgeDocuments, removeKnowledgeLibraryFromServer, syncKnowledgeLibrary } from "./sync"
-import { reviewLibrary } from "./summary"
 import "./knowledge.css"
 
 /**
@@ -213,6 +212,74 @@ export function createKnowledge() {
   }
 
   /**
+   * Indexing runs after the upload returns, so the sync response cannot yet say whether vectors were
+   * built. Reading the server once when the workspace opens keeps a degraded index visible after a
+   * restart, not only in the session that imported it.
+   */
+  const refreshIndexHealth = async () => {
+    const api = knowledgeApi()
+
+    if (!api) return
+
+    const onServer = await api.experimental["server.knowledge"]
+      .list()
+      .catch(() => undefined)
+
+    if (!onServer) return
+
+    for (const info of onServer)
+      libraries.setIndex(info.id, {
+        status: info.status,
+        embedded: info.embeddedChunkCount,
+        chunks: info.chunkCount,
+      })
+  }
+
+  /**
+   * Indexing runs after the upload returns, so the sync response cannot yet say whether vectors were
+   * built. Watching the library until it settles is what makes a lexical-only index visible.
+   */
+  const trackIndexHealth = async (libraryID: string) => {
+    const api = knowledgeApi()
+
+    if (!api) return
+
+    for (let attempt = 0; attempt < 60; attempt++) {
+      const onServer = await api.experimental["server.knowledge"]
+        .list()
+        .catch(() => undefined)
+
+      const info = onServer?.find((entry) => entry.id === libraryID)
+
+      if (!info) return
+
+      libraries.setIndex(libraryID, {
+        status: info.status,
+        embedded: info.embeddedChunkCount,
+        chunks: info.chunkCount,
+      })
+
+      if (info.status === "indexing") {
+        await new Promise((resolve) => setTimeout(resolve, 2000))
+
+        continue
+      }
+
+      if (info.status === "failed" || (info.chunkCount > 0 && info.embeddedChunkCount < info.chunkCount))
+        showToast({
+          variant: "error",
+          title: language.t("knowledge.index.degraded.title"),
+          description: language.t("knowledge.index.degraded.description", {
+            embedded: info.embeddedChunkCount,
+            chunks: info.chunkCount,
+          }),
+        })
+
+      return
+    }
+  }
+
+  /**
    * The server keeps the only copy of a library's text, so an import hands it every document it
    * read. The upload merges by content hash, so re-importing unchanged files only checks them.
    */
@@ -232,6 +299,7 @@ export function createKnowledge() {
       target.id,
       documents.map((document) => document.path),
     )
+    void trackIndexHealth(target.id)
   }
 
   /** Removes the server copy first: a local row that vanishes while the server keeps the text is a ghost hit. */
@@ -410,35 +478,6 @@ export function createKnowledge() {
           }),
         )
       }
-
-      knowledgeImports.stage(target.id, "summarize")
-
-      // Re-importing a folder adds nothing, and an empty excerpt set cannot describe the library.
-      // Keep the summary that already explains it.
-      if (imported.files.length > 0 || !target.summary) {
-        const connection = servers.list[0]
-        // One small call covers both: the description of the library and the documents that do not
-        // fit the description the user wrote when creating it.
-        const api = connection ? global.serverCtx(ServerConnection.key(connection))?.sdk.api : undefined
-
-        const review = api
-          ? await reviewLibrary({
-              api,
-              name: target.name,
-              description: target.description ?? "",
-              excerpts: imported.excerpts,
-            })
-          : undefined
-
-        const total = stored?.files.length ?? target.files.length + imported.files.length
-
-        libraries.setSummary(
-          target.id,
-          review?.summary ?? language.plural("knowledge.summary.fallback", total, { count: total }),
-        )
-
-        if (review?.irrelevant.length) libraries.setFlags(target.id, review.irrelevant)
-      }
     } catch (error) {
       setState("importError", error instanceof Error ? error.message : String(error))
     } finally {
@@ -530,6 +569,7 @@ export function createKnowledge() {
     openLibrary,
     closeLibrary,
     openNewLibrary,
+    refreshIndexHealth,
     runImport,
     removeLibrary,
     openFile,
@@ -782,7 +822,7 @@ function FlaggedFileDialog(props: { name: string; reason: string; onKeep: () => 
   )
 }
 
-type ImportStage = "scan" | "convert" | "dedupe" | "upload" | "summarize"
+type ImportStage = "scan" | "convert" | "dedupe" | "upload"
 
 /** Shows the import pipeline: which step runs, the file being read and what has been kept so far. */
 export function ImportPanel(props: { job: KnowledgeImportJob }) {

@@ -3,7 +3,6 @@ import type {
   KnowledgeDocument,
   KnowledgeFileEntry,
   KnowledgeImportStats,
-  KnowledgeFileExcerpt,
   Platform,
 } from "@/runtime/platform/platform"
 import type { KnowledgeFile } from "./store"
@@ -34,7 +33,6 @@ export async function importKnowledge(input: {
       files: KnowledgeFile[]
       documents: ReadonlyArray<KnowledgeDocument>
       stats: KnowledgeImportStats
-      excerpts: ReadonlyArray<KnowledgeFileExcerpt>
       discards: ReadonlyArray<KnowledgeDiscard>
     }
   | undefined
@@ -51,7 +49,6 @@ export async function importKnowledge(input: {
     files: imported.files.map(toFile),
     documents: imported.documents,
     stats: imported.stats ?? EMPTY_STATS,
-    excerpts: imported.excerpts,
     discards: imported.discards ?? [],
   }
 }

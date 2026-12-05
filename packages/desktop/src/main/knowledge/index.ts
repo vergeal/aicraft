@@ -8,13 +8,6 @@ import { selectNewDocuments, type KnownDocument } from "./dedupe"
 import { scanFiles } from "./scan"
 import { identify } from "./similarity"
 
-/** Enough opening text to describe a library without shipping whole documents around. */
-const MAX_EXCERPTS = 40
-
-const EXCERPT_LENGTH = 240
-
-export type KnowledgeFileExcerpt = { path: string; excerpt: string }
-
 type FileEntry = Schema.Schema.Type<typeof KnowledgeFileEntry>
 
 type Discard = Schema.Schema.Type<typeof KnowledgeDiscard>
@@ -238,9 +231,6 @@ function make(fs: FileSystem.FileSystem, path: Path.Path, db: DatabaseSync) {
           },
           content: document.content,
         }))
-        const excerpts: Array<KnowledgeFileExcerpt> = kept
-          .slice(0, MAX_EXCERPTS)
-          .map((file) => ({ path: file.entry.path, excerpt: excerptOf(file.content) }))
 
         yield* Effect.sync(() => {
           db.exec("BEGIN")
@@ -291,7 +281,6 @@ function make(fs: FileSystem.FileSystem, path: Path.Path, db: DatabaseSync) {
             text: file.content,
           })),
           stats,
-          excerpts,
           discards,
         }
       }).pipe(Effect.ensuring(Effect.sync(() => running.delete(request.libraryID))))
@@ -339,12 +328,4 @@ function make(fs: FileSystem.FileSystem, path: Path.Path, db: DatabaseSync) {
         return progress ? { ...progress, libraryID } : null
       }),
   }
-}
-
-function excerptOf(text: string) {
-  return text
-    .replace(/[#>*_`|]/g, " ")
-    .replace(/\s+/g, " ")
-    .trim()
-    .slice(0, EXCERPT_LENGTH)
 }

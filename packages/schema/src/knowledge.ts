@@ -29,14 +29,11 @@ export const Info = Schema.Struct({
   id: Schema.String,
   name: Schema.String,
   description: Schema.String.pipe(optional),
-  /** Model-written retrieval summary; absent until an index run succeeds. */
-  summary: Schema.String.pipe(optional),
-  keywords: Schema.Array(Schema.String),
   status: Status,
-  /** The model that wrote the summary, when one was available. */
-  model: Schema.String.pipe(optional),
   documentCount: NonNegativeInt,
   chunkCount: NonNegativeInt,
+  /** Slices that carry a vector. Below `chunkCount` means semantic search is degraded or absent. */
+  embeddedChunkCount: NonNegativeInt,
   indexedAt: DateTimeUtcFromMillis.pipe(optional),
   time: Schema.Struct({ created: DateTimeUtcFromMillis, updated: DateTimeUtcFromMillis }),
 }).annotate({ identifier: "Knowledge.Info" })

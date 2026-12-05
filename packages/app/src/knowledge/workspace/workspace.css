@@ -740,6 +740,17 @@
   white-space: nowrap;
 }
 
+/* A library whose slices lack vectors searches by keyword only; the row states the shortfall. */
+.kbw .kb-warn {
+  overflow: hidden;
+  color: var(--v2-state-fg-warning);
+  font-size: 12px;
+  line-height: 18px;
+  font-variant-numeric: tabular-nums;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
 .kbw .kb-index {
   display: grid;
   grid-template-columns: 1fr 1fr;

@@ -3209,12 +3209,10 @@ export type ExperimentalServerKnowledgeListOutput = ReadonlyArray<{
   readonly id: string
   readonly name: string
   readonly description?: string | undefined
-  readonly summary?: string | undefined
-  readonly keywords: ReadonlyArray<string>
   readonly status: "empty" | "indexing" | "ready" | "failed"
-  readonly model?: string | undefined
   readonly documentCount: number
   readonly chunkCount: number
+  readonly embeddedChunkCount: number
   readonly indexedAt?: DateTime.Utc | undefined
   readonly time: { readonly created: DateTime.Utc; readonly updated: DateTime.Utc }
 }>
@@ -3239,12 +3237,10 @@ export type ExperimentalServerKnowledgeSyncOutput = {
   readonly id: string
   readonly name: string
   readonly description?: string | undefined
-  readonly summary?: string | undefined
-  readonly keywords: ReadonlyArray<string>
   readonly status: "empty" | "indexing" | "ready" | "failed"
-  readonly model?: string | undefined
   readonly documentCount: number
   readonly chunkCount: number
+  readonly embeddedChunkCount: number
   readonly indexedAt?: DateTime.Utc | undefined
   readonly time: { readonly created: DateTime.Utc; readonly updated: DateTime.Utc }
 }
@@ -3302,12 +3298,10 @@ export type ExperimentalServerKnowledgeAssignedOutput = ReadonlyArray<{
   readonly id: string
   readonly name: string
   readonly description?: string | undefined
-  readonly summary?: string | undefined
-  readonly keywords: ReadonlyArray<string>
   readonly status: "empty" | "indexing" | "ready" | "failed"
-  readonly model?: string | undefined
   readonly documentCount: number
   readonly chunkCount: number
+  readonly embeddedChunkCount: number
   readonly indexedAt?: DateTime.Utc | undefined
   readonly time: { readonly created: DateTime.Utc; readonly updated: DateTime.Utc }
 }>

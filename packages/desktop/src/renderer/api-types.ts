@@ -60,9 +60,6 @@ export type KnowledgeImportStats = {
   skipped: number
 }
 
-/** Opening text of one kept document, used to describe the library. */
-export type KnowledgeFileExcerpt = { path: string; excerpt: string }
-
 /** Why one file was left out of a library. */
 export type KnowledgeDiscardReason = "duplicate" | "similar" | "unsupported" | "noise" | "tooLarge" | "empty"
 
@@ -79,7 +76,6 @@ export type KnowledgeImportResult = {
   files: ReadonlyArray<KnowledgeFileEntry>
   documents: ReadonlyArray<KnowledgeDocument>
   stats: KnowledgeImportStats
-  excerpts: ReadonlyArray<KnowledgeFileExcerpt>
   discards: ReadonlyArray<KnowledgeDiscard>
 }
 

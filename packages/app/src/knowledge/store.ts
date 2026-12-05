@@ -56,6 +56,15 @@ export type KnowledgeFile = {
   processing?: KnowledgeFileProcessing
 }
 
+/** What the server currently holds for a library, so a lexical-only index is visible in the UI. */
+export type KnowledgeIndexHealth = {
+  status: "empty" | "indexing" | "ready" | "failed"
+  /** Slices that carry a vector. */
+  embedded: number
+  /** Slices the server holds in total. */
+  chunks: number
+}
+
 /** A document the import judged off-topic for the library's own description. */
 export type KnowledgeFlag = {
   /** Library path of the flagged document. */
@@ -66,7 +75,6 @@ export type KnowledgeFlag = {
 export type KnowledgeLibrary = {
   id: string
   name: string
-  summary: string
   /** What the library is for, written when it is created; imports judge documents against it. */
   description?: string
   createdAt: number
@@ -85,6 +93,8 @@ export type KnowledgeLibrary = {
   updatedAt?: number
   /** Folders the user created to file documents into, beyond the imported roots. */
   folders?: string[]
+  /** Last reported server index health; absent until an import or open refreshes it. */
+  index?: KnowledgeIndexHealth
 }
 
 const FileProcessing = Persistence.struct({
@@ -131,10 +141,15 @@ const Flag = Persistence.struct({
   reason: Schema.String,
 })
 
+const IndexHealth = Persistence.struct({
+  status: Schema.Literals(["empty", "indexing", "ready", "failed"]),
+  embedded: Schema.Finite,
+  chunks: Schema.Finite,
+})
+
 const Library = Persistence.struct({
   id: Schema.String,
   name: Schema.String,
-  summary: Schema.String,
   description: Persistence.optional(Schema.String),
   createdAt: Schema.Finite,
   files: Persistence.array(LibraryFile),
@@ -146,6 +161,7 @@ const Library = Persistence.struct({
   openedAt: Persistence.optional(Schema.Finite),
   updatedAt: Persistence.optional(Schema.Finite),
   folders: Persistence.optional(Persistence.array(Schema.String)),
+  index: Persistence.optional(IndexHealth),
 })
 
 const Libraries = Persistence.struct({ libraries: Persistence.array(Library) })
@@ -170,7 +186,6 @@ export function useKnowledgeLibraries() {
       const library: KnowledgeLibrary = {
         id: uuid(),
         name,
-        summary: "",
         description,
         createdAt: Date.now(),
         files: [],
@@ -322,6 +337,8 @@ export function useKnowledgeLibraries() {
       ),
     /** Favorites and recent lists read the same flags the workspace toggles. */
     setFavorite: (id: string, favorite: boolean) => update(id, { favorite }),
+    /** Records what the server reported about vectors, so the card can flag a degraded index. */
+    setIndex: (id: string, index: KnowledgeIndexHealth) => update(id, { index }),
     setFileFavorite: (id: string, path: string, favorite: boolean) =>
       setState("libraries", (current) =>
         current.map((library) =>
@@ -370,7 +387,6 @@ export function useKnowledgeLibraries() {
         ),
       )
     },
-    setSummary: (id: string, summary: string) => update(id, { summary }),
     /** Adds the flags an import found; a later import replaces the reason for the same document. */
     setFlags: (id: string, flags: ReadonlyArray<KnowledgeFlag>) =>
       setState("libraries", (current) =>

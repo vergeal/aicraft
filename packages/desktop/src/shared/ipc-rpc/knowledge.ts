@@ -56,12 +56,6 @@ export const KnowledgeDiscard = Schema.Struct({
   matched: Schema.optional(Schema.String),
 })
 
-/** Opening text of one kept document, used to describe the library without reading every file. */
-export const KnowledgeFileExcerpt = Schema.Struct({
-  path: Schema.String,
-  excerpt: Schema.String,
-})
-
 /** One step of an import, reported while it runs and kept until the library is reopened. */
 export const KnowledgeImportProgress = Schema.Struct({
   libraryID: Schema.String,
@@ -91,7 +85,6 @@ export const KnowledgeImportPaths = Rpc.make("KnowledgeImportPaths", {
     /** The kept documents' text, read once and uploaded; it is never stored on this machine. */
     documents: Schema.Array(KnowledgeDocument),
     stats: KnowledgeImportStats,
-    excerpts: Schema.Array(KnowledgeFileExcerpt),
     discards: Schema.Array(KnowledgeDiscard),
   }),
 })

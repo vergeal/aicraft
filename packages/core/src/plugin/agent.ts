@@ -49,17 +49,6 @@ Rules:
 - If the conversation ends with an unanswered question to the user, keep that exact question
 - If it ends with an imperative statement or request to the user (for example "now please run the command and paste the console output"), always include that exact request in the summary`
 
-const PROMPT_KNOWLEDGE = `You maintain the search index for a Project's knowledge base.
-
-You receive a library's name, its stated purpose, and excerpts from its documents. Describe what the library covers so a later search can tell whether it is relevant.
-
-Reply with JSON only — no prose, no Markdown code fences:
-{"summary": "one or two sentences on what the library covers", "keywords": ["short term", "short term"]}
-
-- Write the summary in the language most of the documents use.
-- Use at most eight keywords: topics, products, teams, and identifiers a reader would search for.
-- Describe the whole library, not one document.`
-
 export const Plugin = define({
   id: "aicraft.agent",
   effect: Effect.fn(function* (ctx) {
@@ -130,18 +119,6 @@ export const Plugin = define({
         item.hidden = true
         item.system = PROMPT_SUMMARY
         item.permissions.push({ action: "*", resource: "*", effect: "deny" })
-      })
-
-      editor.update(Agent.ID.make("knowledge"), (item) => {
-        item.name = Agent.Name.make("Knowledge")
-        item.description = "Indexes a Project's knowledge libraries and answers from them."
-        item.mode = "primary"
-        item.hidden = true
-        item.system = PROMPT_KNOWLEDGE
-        // The agent summarises a library during indexing and retrieves from it when asked. Only
-        // this hidden agent is allowed the retrieval action; every other agent denies it by default.
-        item.permissions.push({ action: "*", resource: "*", effect: "deny" })
-        item.permissions.push({ action: "knowledge_search", resource: "*", effect: "allow" })
       })
     })
   }),

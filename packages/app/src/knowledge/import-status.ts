@@ -1,9 +1,9 @@
 import { createStore } from "solid-js/store"
 import type { KnowledgeImportProgress } from "@/runtime/platform/platform"
 
-/** One import the workspace is following; `summarize` is the description request after the files land. */
+/** One import the workspace is following. */
 export type KnowledgeImportJob = Omit<KnowledgeImportProgress, "stage"> & {
-  stage: KnowledgeImportProgress["stage"] | "summarize" | "upload"
+  stage: KnowledgeImportProgress["stage"] | "upload"
 }
 
 const [state, setState] = createStore<{ jobs: Record<string, KnowledgeImportJob> }>({ jobs: {} })

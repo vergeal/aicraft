@@ -1,14 +1,13 @@
 export * as Knowledge from "./knowledge.js"
 
-import { and, eq, gt, inArray, isNull, ne, or } from "drizzle-orm"
+import { and, count, eq, gt, inArray, isNotNull, isNull, ne, notInArray, or } from "drizzle-orm"
 import { Cause, Context, DateTime, Effect, Layer, Option, Schema } from "effect"
 import { isSqlError } from "effect/sql/SqlError"
 import type { EffectDrizzleQueryError } from "drizzle-orm/effect-core/errors"
 import { Node, makeGlobalNode } from "@aicraft/util/effect/app-node"
 import type { LayerNode } from "@aicraft/util/effect/layer-node"
 import { Knowledge as KnowledgeSchema } from "@aicraft/schema/knowledge"
-import { sharedEmbedder } from "#embedding"
-import { Agent } from "./agent.js"
+import { resolveEmbedding, sharedEmbedder } from "#embedding"
 import { Database } from "./database/database.js"
 import {
   KnowledgeChunkTable,
@@ -16,22 +15,15 @@ import {
   KnowledgeLibraryTable,
   ProjectKnowledgeTable,
 } from "./knowledge/sql.js"
-import { Location } from "./location.js"
-import { LocationServiceMap } from "./location-service-map.js"
-import { Model } from "./model.js"
 import { Project } from "./project.js"
-import { Session } from "./session.js"
 
-// BGE's context is 512 tokens. A 1000-character Chinese chunk tokenizes to ~680 tokens, past the
-// model window, so chunks stay near 700 characters (~475 tokens) and overlap proportionally.
-const CHUNK_SIZE = 700
+// BGE's context is 512 tokens, and Chinese costs roughly 0.9 tokens per character: a 700-character
+// chunk measured 621 tokens, so the embedding server rejected it and every chunk in the same request
+// lost its vector. 400 characters keeps the worst slice near 355 tokens, inside the window with
+// room for the rarer characters that tokenize higher.
+const CHUNK_SIZE = 400
 
-const CHUNK_OVERLAP = 70
-
-/** Keep the prompt a small model sees bounded, no matter how large the library is. */
-const SUMMARY_BUDGET = 12_000
-
-const SUMMARY_DOCUMENT = 600
+const CHUNK_OVERLAP = 40
 
 /** Enough for a preview pane; the stored text itself is never truncated. */
 const MAX_DOCUMENT_READ = 200_000
@@ -68,7 +60,7 @@ export interface Interface {
   readonly read: (libraryID: string, path: string) => Effect.Effect<string>
   /** Deletes documents and their slices from a library, leaving the library itself. */
   readonly removeDocuments: (libraryID: string, paths: ReadonlyArray<string>) => Effect.Effect<void>
-  /** Rebuilds the index the server already holds: missing vectors and the summary. */
+  /** Rebuilds the index the server already holds: missing vectors. */
   readonly reindex: (libraryID: string) => Effect.Effect<void>
   readonly assign: (input: {
     projectID: Project.ID
@@ -91,16 +83,14 @@ export class Service extends Context.Service<Service, Interface>()("@aicraft/Kno
 
 type LibraryRow = typeof KnowledgeLibraryTable.$inferSelect
 
-const toInfo = (row: LibraryRow): KnowledgeSchema.Info => ({
+const toInfo = (row: LibraryRow, embeddedChunkCount: number): KnowledgeSchema.Info => ({
   id: row.id,
   name: row.name,
   description: row.description ?? undefined,
-  summary: row.summary ?? undefined,
-  keywords: row.keywords ?? [],
   status: row.status,
-  model: row.model ?? undefined,
   documentCount: row.document_count,
   chunkCount: row.chunk_count,
+  embeddedChunkCount,
   indexedAt: row.indexed_at === null ? undefined : DateTime.makeUnsafe(row.indexed_at),
   time: { created: DateTime.makeUnsafe(row.time_created), updated: DateTime.makeUnsafe(row.time_updated) },
 })
@@ -186,16 +176,46 @@ function dot(left: readonly number[], right: Float32Array) {
   return sum
 }
 
-const Summary = Schema.Struct({
-  summary: Schema.String,
-  keywords: Schema.Array(Schema.String),
-})
+type Embedder = NonNullable<Awaited<ReturnType<typeof sharedEmbedder>>>
 
-/** Small models often wrap JSON in a Markdown fence even when told not to. */
-function stripFence(text: string) {
-  const trimmed = text.trim()
-  const fenced = /^```(?:json)?\s*([\s\S]*?)\s*```$/i.exec(trimmed)
-  return fenced ? fenced[1] : trimmed
+type EmbedResult = {
+  vectors: Map<number, readonly number[]>
+  rejected: ReadonlyArray<number>
+  /** The runtime call failed and nothing in this subtree came back: the server is at fault, not the text. */
+  unreachable: boolean
+}
+
+/**
+ * Embeds one batch, halving it whenever the server refuses the request. One slice that is too long
+ * or malformed then costs only itself, instead of discarding every good slice grouped with it.
+ */
+async function embedDescending(
+  embedder: Embedder,
+  rows: ReadonlyArray<{ readonly id: number; readonly text: string }>,
+): Promise<EmbedResult> {
+  const vectors = await embedder.embedAll(rows.map((row) => row.text)).catch(() => undefined)
+  const batch = new Map<number, readonly number[]>()
+  if (vectors && vectors.length === rows.length) {
+    for (const [index, row] of rows.entries()) {
+      const vector = vectors[index]
+      if (vector && vector.length > 0) batch.set(row.id, vector)
+    }
+    if (batch.size === rows.length) return { vectors: batch, rejected: [], unreachable: false }
+  }
+  if (rows.length === 1)
+    return { vectors: new Map(), rejected: [rows[0].id], unreachable: vectors === undefined }
+
+  const middle = Math.floor(rows.length / 2)
+  const halves = await Promise.all([
+    embedDescending(embedder, rows.slice(0, middle)),
+    embedDescending(embedder, rows.slice(middle)),
+  ])
+  return {
+    vectors: new Map(halves.flatMap((half) => [...half.vectors])),
+    rejected: halves.flatMap((half) => half.rejected),
+    // A server that is down fails every leaf; only then is the batch itself the problem.
+    unreachable: vectors === undefined && halves.every((half) => half.unreachable),
+  }
 }
 
 const layer = Layer.effect(
@@ -204,9 +224,6 @@ const layer = Layer.effect(
     const database = yield* Database.Service
     const db = database.db
     const scope = yield* Effect.scope
-    const projects = yield* Project.Service
-    const sessions = yield* Session.Service
-    const locations = yield* LocationServiceMap.Service
 
     // An index run dies with the process, so a library left `indexing` can never finish. Marking it
     // failed stops the settings page polling and lets the next sync retry it.
@@ -238,27 +255,6 @@ const layer = Layer.effect(
     const missing = (libraryID: string) =>
       Effect.fail(new LibraryNotFoundError({ libraryID, message: `Knowledge library not found: ${libraryID}` }))
 
-    /** A free text model first; a paid default only when nothing free is enabled. */
-    const summaryModel = Effect.fn("Knowledge.summaryModel")(function* (project: Project.Info) {
-      return yield* Effect.scoped(
-        Effect.gen(function* () {
-          // The model catalog belongs to a Location, so borrow the assigned Project's own services.
-          const context = yield* locations.contextEffect(Location.Ref.make({ directory: project.canonical }))
-          const models = Context.get(context, Model.Service)
-          const available = yield* models.available().pipe(Effect.provideContext(context))
-          const free = available.find(
-            (model) =>
-              model.capabilities.input.some((item) => item.startsWith("text")) &&
-              model.capabilities.output.some((item) => item.startsWith("text")) &&
-              model.cost.length > 0 &&
-              model.cost.every((cost) => cost.input === 0 && cost.output === 0),
-          )
-          if (free) return free
-          return yield* models.default().pipe(Effect.provideContext(context))
-        }),
-      )
-    })
-
     /** One document's stored slices, joined back into the text it was imported as. */
     const readText = (libraryID: string, path: string) =>
       db
@@ -272,28 +268,6 @@ const layer = Layer.effect(
           Effect.map((rows) => joinChunks(rows.map((row) => row.text))),
         )
 
-    /** The stored text of a library, in the shape an index run consumes. */
-    const readBack = (libraryID: string) =>
-      Effect.gen(function* () {
-        const library = yield* find(libraryID)
-        const documents = yield* db
-          .select({
-            path: KnowledgeDocumentTable.path,
-            name: KnowledgeDocumentTable.name,
-            kind: KnowledgeDocumentTable.kind,
-            size: KnowledgeDocumentTable.size,
-          })
-          .from(KnowledgeDocumentTable)
-          .where(eq(KnowledgeDocumentTable.library_id, libraryID))
-          .all()
-          .pipe(Effect.orDie)
-        const withText = yield* Effect.forEach(documents, (document) =>
-          readText(libraryID, document.path).pipe(Effect.map((text) => ({ ...document, text }))),
-        )
-
-        return { library, input: { name: library.name, description: library.description ?? undefined, documents: withText } }
-      })
-
     const markReady = (libraryID: string) =>
       db
         .update(KnowledgeLibraryTable)
@@ -302,77 +276,54 @@ const layer = Layer.effect(
         .run()
         .pipe(Effect.orDie)
 
-    /** One hidden Session per index run, using the cheapest model available, removed afterwards. */
-    const summarize = Effect.fn("Knowledge.summarize")(function* (
-      libraryID: string,
-      input: KnowledgeSchema.SyncInput,
-      project: Project.Info,
-    ) {
-      const model = yield* summaryModel(project).pipe(Effect.catch(() => Effect.succeed(undefined)))
-      if (!model) return false
-
-      const documents = input.documents.slice(0, 24)
-      const body = documents
-        .map((document) => `## ${document.name} (${document.path})\n${document.text.slice(0, SUMMARY_DOCUMENT)}`)
-        .join("\n\n")
-        .slice(0, SUMMARY_BUDGET)
-
-      const created = yield* sessions
-        .create({
-          location: { directory: project.canonical },
-          agent: Agent.ID.make("knowledge"),
-          model: { id: model.id, providerID: model.providerID },
-          title: `Knowledge index: ${input.name}`,
-        })
-        .pipe(Effect.catch(() => Effect.succeed(undefined)))
-      if (!created) return false
-
-      const generated = yield* sessions
-        .generate({
-          sessionID: created.id,
-          prompt: [
-            `Library: ${input.name}`,
-            input.description ? `Purpose: ${input.description}` : "",
-            "Documents:",
-            body,
-            'Reply with JSON only: {"summary": "one or two sentences about what this library covers", "keywords": ["up to", "eight", "short", "terms"]}.',
-          ]
-            .filter(Boolean)
-            .join("\n\n"),
-        })
-        .pipe(Effect.catch(() => Effect.succeed("")))
-
-      yield* sessions.remove(created.id).pipe(Effect.catch(() => Effect.void))
-
-      const decoded = Schema.decodeUnknownOption(Schema.fromJsonString(Summary))(stripFence(generated))
-      const written = Option.getOrUndefined(decoded)
-      yield* db
+    /** A configured runtime that could not embed is a server fault, not the lexical fallback. */
+    const markFailed = (libraryID: string) =>
+      db
         .update(KnowledgeLibraryTable)
-        .set({
-          status: "ready",
-          model: `${model.providerID}/${model.id}`,
-          indexed_at: Date.now(),
-          time_updated: Date.now(),
-          ...(written ? { summary: written.summary, keywords: written.keywords.slice(0, 8) } : {}),
-        })
+        .set({ status: "failed", time_updated: Date.now() })
         .where(eq(KnowledgeLibraryTable.id, libraryID))
         .run()
         .pipe(Effect.orDie)
 
-      return true
-    })
+    /** Vectors actually stored per library, so a silently lexical-only index becomes visible. */
+    const embeddedCounts = (libraryIDs: ReadonlyArray<string>) =>
+      libraryIDs.length === 0
+        ? Effect.succeed(new Map<string, number>())
+        : db
+            .select({ libraryID: KnowledgeChunkTable.library_id, total: count() })
+            .from(KnowledgeChunkTable)
+            .where(
+              and(
+                inArray(KnowledgeChunkTable.library_id, libraryIDs),
+                isNotNull(KnowledgeChunkTable.embedding),
+              ),
+            )
+            .groupBy(KnowledgeChunkTable.library_id)
+            .all()
+            .pipe(
+              Effect.orDie,
+              Effect.map((rows) => new Map(rows.map((row) => [row.libraryID, row.total]))),
+            )
 
     /**
      * Fills vectors for chunks the index has not embedded yet. `ensureEmbedder` is the process-wide
-     * runtime owner, so knowledge starts the server on its own when memory's plugin never ran;
-     * no runtime configured at all leaves the lexical channel in charge — the designed fallback.
+     * runtime owner, so knowledge starts the server on its own when memory's plugin never ran; a
+     * host with no runtime configured leaves the lexical channel in charge, which is the designed
+     * fallback. A configured runtime that fails is reported, so it cannot degrade quietly.
      */
     const embedChunks = Effect.fn("Knowledge.embedChunks")(function* (libraryID: string) {
+      const configured = resolveEmbedding() !== undefined
       const embedder = yield* Effect.tryPromise(() => sharedEmbedder()).pipe(
         Effect.catch(() => Effect.succeed(undefined)),
       )
-      if (!embedder) return
+      if (!embedder) {
+        if (!configured) return { unavailable: false, embedded: 0, rejected: 0 }
+        yield* Effect.logError("knowledge.embedding.unavailable", { libraryID })
+        return { unavailable: true, embedded: 0, rejected: 0 }
+      }
 
+      const refused = new Set<number>()
+      let embedded = 0
 
       while (true) {
         const pending = yield* db
@@ -382,28 +333,43 @@ const layer = Layer.effect(
             and(
               eq(KnowledgeChunkTable.library_id, libraryID),
               or(isNull(KnowledgeChunkTable.embedding), ne(KnowledgeChunkTable.embed_version, embedder.version)),
+              // A refused slice stays unembedded. Without excluding it, every pass would select it
+              // again and the loop could never finish.
+              refused.size === 0 ? undefined : notInArray(KnowledgeChunkTable.id, [...refused]),
             ),
           )
           .limit(EMBED_BATCH)
           .all()
           .pipe(Effect.orDie)
 
-        if (pending.length === 0) return
-        const vectors = yield* Effect.tryPromise(() => embedder.embedAll(pending.map((row) => row.text))).pipe(
-          Effect.catch(() => Effect.succeed(undefined)),
-        )
-        if (!vectors) return
+        if (pending.length === 0) return { unavailable: false, embedded, rejected: refused.size }
+
+        const batch = yield* Effect.tryPromise(() => embedDescending(embedder, pending))
+        embedded += batch.vectors.size
+
+        // Every slice in the batch failed at the transport level: the runtime is unreachable, and a
+        // ready-but-empty index is exactly the silent degradation this check exists to prevent.
+        if (batch.unreachable) {
+          yield* Effect.logError("knowledge.embedding.unreachable", { libraryID })
+          return { unavailable: true, embedded, rejected: refused.size }
+        }
+
+        for (const id of batch.rejected) refused.add(id)
+        if (batch.rejected.length > 0)
+          yield* Effect.logWarning("knowledge.embedding.rejected", {
+            libraryID,
+            count: batch.rejected.length,
+          })
+        if (batch.vectors.size === 0) continue
 
         yield* db
           .transaction((tx) =>
             Effect.gen(function* () {
-              for (const [index, row] of pending.entries()) {
-                const vector = vectors[index]
-                if (!vector) continue
+              for (const [id, vector] of batch.vectors) {
                 yield* tx
                   .update(KnowledgeChunkTable)
                   .set({ embedding: encodeVector(vector), embed_version: embedder.version })
-                  .where(eq(KnowledgeChunkTable.id, row.id))
+                  .where(eq(KnowledgeChunkTable.id, id))
                   .run()
               }
             }),
@@ -412,40 +378,21 @@ const layer = Layer.effect(
       }
     })
 
-    /**
-     * Runs in the background after content changes or a first assignment. A library with no assigned
-     * Project still indexes its chunks, so a later assignment only adds the summary.
-     */
+    /** Runs in the background after content changes or a reindex: vectors, then the searchable index. */
     const index = Effect.fn("Knowledge.index")(function* (libraryID: string) {
-      yield* embedChunks(libraryID)
-      const linked = yield* db
-        .select({ projectID: ProjectKnowledgeTable.project_id })
-        .from(ProjectKnowledgeTable)
-        .where(eq(ProjectKnowledgeTable.library_id, libraryID))
-        .all()
-        .pipe(Effect.orDie)
-      const project =
-        linked.length === 0
-          ? undefined
-          : yield* projects.get(linked[0].projectID).pipe(Effect.catch(() => Effect.succeed(undefined)))
-      if (!project) {
-        yield* markReady(libraryID)
-        return
-      }
-
-      const { input } = yield* readBack(libraryID)
-      const indexed = yield* summarize(libraryID, input, project).pipe(
-        Effect.catch(() => Effect.succeed(false)),
-      )
-      // Slices are searchable without a summary. A model that is missing, offline, or too slow must
-      // not report the library as failed when its index is already usable.
-      if (!indexed) yield* markReady(libraryID)
+      const result = yield* embedChunks(libraryID)
+      // No runtime at all is the documented lexical fallback; a configured one that failed is not.
+      if (result.unavailable) return yield* markFailed(libraryID)
+      if (result.rejected > 0)
+        yield* Effect.logWarning("knowledge.embedding.incomplete", { libraryID, rejected: result.rejected })
+      yield* markReady(libraryID)
     })
 
     return Service.of({
       list: Effect.fn("Knowledge.list")(function* () {
         const rows = yield* db.select().from(KnowledgeLibraryTable).all().pipe(Effect.orDie)
-        return rows.map(toInfo)
+        const counts = yield* embeddedCounts(rows.map((row) => row.id))
+        return rows.map((row) => toInfo(row, counts.get(row.id) ?? 0))
       }),
       /**
        * Merges the documents the desktop app just read into the library. The app keeps no local copy
@@ -509,7 +456,6 @@ const layer = Layer.effect(
                 id: libraryID,
                 name: input.name,
                 description: input.description ?? null,
-                keywords: [],
                 status: "indexing",
                 document_count: 0,
                 chunk_count: 0,
@@ -576,7 +522,8 @@ const layer = Layer.effect(
         // Indexing continues after the upload returns, on the service's process lifetime.
         if (rebuild.length > 0 || retry) yield* index(libraryID).pipe(Effect.forkIn(scope), Effect.asVoid)
 
-        return toInfo(yield* find(libraryID))
+        const counts = yield* embeddedCounts([libraryID])
+        return toInfo(yield* find(libraryID), counts.get(libraryID) ?? 0)
       }),
       /** One stored document's text; the server is the only place it exists. */
       read: Effect.fn("Knowledge.read")(function* (libraryID: string, path: string) {
@@ -625,7 +572,7 @@ const layer = Layer.effect(
       remove: Effect.fn("Knowledge.remove")(function* (libraryID) {
         yield* db.delete(KnowledgeLibraryTable).where(eq(KnowledgeLibraryTable.id, libraryID)).run().pipe(Effect.orDie)
       }),
-      /** Rebuilds what the stored documents already allow: missing vectors and the summary. */
+      /** Rebuilds what the stored documents already allow: missing vectors. */
       reindex: Effect.fn("Knowledge.reindex")(function* (libraryID: string) {
         const row = yield* lookup(libraryID)
         if (Option.isNone(row)) return
@@ -659,9 +606,10 @@ const layer = Layer.effect(
             Effect.catchTag("EffectDrizzleQueryError", (error) => Effect.die(error)),
           )
 
-        // A library synced before anyone assigned it has chunks but no summary; assignment adds that context.
+        // A library synced before anyone assigned it may still be missing vectors; a first
+        // assignment only made its chunks available to the Project.
         const row = yield* lookup(input.libraryID)
-        if (Option.isSome(row) && row.value.document_count > 0 && (!row.value.indexed_at || !row.value.model))
+        if (Option.isSome(row) && row.value.document_count > 0 && !row.value.indexed_at)
           yield* index(input.libraryID).pipe(Effect.forkIn(scope), Effect.asVoid)
       }),
       unassign: Effect.fn("Knowledge.unassign")(function* (input) {
@@ -689,7 +637,8 @@ const layer = Layer.effect(
           .where(eq(ProjectKnowledgeTable.project_id, projectID))
           .all()
           .pipe(Effect.orDie)
-        return rows.map((row) => toInfo(row.library))
+        const counts = yield* embeddedCounts(rows.map((row) => row.library.id))
+        return rows.map((row) => toInfo(row.library, counts.get(row.library.id) ?? 0))
       }),
       search: Effect.fn("Knowledge.search")(function* (input) {
         const query = input.query.trim()
@@ -804,7 +753,7 @@ const layer = Layer.effect(
 export const node: LayerNode.Provider<Service, never, typeof Node.tags.values.global> = makeGlobalNode({
   service: Service,
   layer,
-  deps: [Database.node, Project.node, Session.node, LocationServiceMap.node],
+  deps: [Database.node, Project.node],
 })
 
 // A missing library only reaches us as SQLite's foreign key failure, which also covers a missing Project.

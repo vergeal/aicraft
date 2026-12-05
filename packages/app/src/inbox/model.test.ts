@@ -45,10 +45,10 @@ function knowledge(overrides: Partial<KnowledgeInfo> = {}): KnowledgeInfo {
   return {
     id: "lib_1",
     name: "Handbook",
-    keywords: [],
     status: "ready",
     documentCount: 12,
     chunkCount: 40,
+    embeddedChunkCount: 40,
     time: { created: 1_000, updated: 2_000 },
     ...overrides,
   }

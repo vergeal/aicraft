@@ -97,9 +97,6 @@ export type KnowledgeImportProgress = {
   skipped: number
 }
 
-/** Opening text of one kept document, used to describe the library. */
-export type KnowledgeFileExcerpt = { path: string; excerpt: string }
-
 type PlatformName = "web" | "desktop"
 
 type DesktopOS = "macos" | "windows" | "linux"
@@ -223,7 +220,6 @@ type PlatformBase = {
     files: ReadonlyArray<KnowledgeFileEntry>
     documents: ReadonlyArray<KnowledgeDocument>
     stats: KnowledgeImportStats
-    excerpts: ReadonlyArray<KnowledgeFileExcerpt>
     discards: ReadonlyArray<KnowledgeDiscard>
   }>
   deleteKnowledgeFiles?(libraryID: string, paths: string[]): Promise<void>

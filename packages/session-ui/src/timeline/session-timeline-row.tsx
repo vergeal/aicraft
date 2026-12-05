@@ -28,6 +28,7 @@ import { enter, Spring, frameLoop, prefersReducedMotion } from "@aicraft/ui/moti
 import { springStyle } from "@aicraft/ui/motion/solid"
 import { Dynamic } from "solid-js/web"
 import type { SessionUserActions, SessionUserAttachmentReference, SessionUserComment } from "../actions"
+import { memoryNoticeLabel } from "../answer/memory-items"
 import { useData } from "../context"
 import { useSources } from "../context/sources"
 import { turnSources } from "../sources/sources"
@@ -669,7 +670,7 @@ export function createSessionTimelineRowRenderer(input: {
       return { label: i18n.t("ui.sessionTimeline.notice.background") }
 
     if (message.metadata?.notice === "memory" || Array.isArray(message.metadata?.memories))
-      return { label: i18n.t("ui.sessionTimeline.notice.memory") }
+      return { label: memoryNoticeLabel(i18n, message.metadata?.memories) }
 
     if (message.metadata?.notice === "context") return { label: i18n.t("ui.answer.context.change") }
 

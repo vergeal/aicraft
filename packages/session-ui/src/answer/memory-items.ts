@@ -1,3 +1,4 @@
+import type { useI18n } from "@aicraft/ui/context/i18n"
 import { Predicate } from "effect"
 import type { NodePayload } from "./types"
 
@@ -62,4 +63,31 @@ export function memoryItems(tool: ToolNode): readonly MemoryItem[] {
     return Array.isArray(output?.entries) ? output.entries.flatMap((entry) => memoryItem(entry) ?? []) : []
 
   return []
+}
+
+/** Which scopes a settled memory row covers, so its notice title can name them. */
+function memoryScopeKind(values: unknown) {
+  const scopes = new Set(
+    (Array.isArray(values) ? values : []).flatMap((value) => {
+      const scope = record(value)?.scope
+      return Predicate.isString(scope) ? [scope] : []
+    }),
+  )
+  const project = scopes.has("project")
+  const global = scopes.has("global")
+
+  if (project && global) return "both" as const
+  if (project) return "project" as const
+  if (global) return "global" as const
+  return "none" as const
+}
+
+/** The notice title for a settled memory row: 已加载项目/全局/项目和全局记忆. */
+export function memoryNoticeLabel(i18n: ReturnType<typeof useI18n>, values: unknown) {
+  const kind = memoryScopeKind(values)
+
+  if (kind === "both") return i18n.t("ui.answer.notice.memoryBoth")
+  if (kind === "project") return i18n.t("ui.answer.notice.memoryProject")
+  if (kind === "global") return i18n.t("ui.answer.notice.memoryGlobal")
+  return i18n.t("ui.answer.notice.memory")
 }

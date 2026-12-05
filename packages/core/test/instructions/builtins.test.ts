@@ -15,7 +15,7 @@ import { readInitial, readUpdate } from "../lib/instructions"
 
 const directory = AbsolutePath.make(FSUtil.resolve("/repo/packages/core"))
 const projectDirectory = AbsolutePath.make(FSUtil.resolve("/repo"))
-const sessionID = SessionSchema.ID.make("ses_builtins")
+const session = { id: SessionSchema.ID.make("ses_builtins"), title: "Test session" }
 const timestamp = Date.parse("2026-06-03T12:00:00.000Z")
 const temporary = os.tmpdir()
 const localDate = (time: number) => new Date(time).toISOString().slice(0, 10)
@@ -40,18 +40,15 @@ describe("InstructionBuiltIns", () => {
     Effect.gen(function* () {
       yield* TestClock.setTime(timestamp)
       const context = yield* InstructionBuiltIns.Service
-      const initialized = yield* readInitial(yield* context.load(sessionID))
+      const initialized = yield* readInitial(yield* context.load(session))
 
       expect(initialized.text).toBe(
         [
-          "<env>",
-          `  Working directory: ${directory}`,
-          `  Workspace root folder: ${projectDirectory}`,
-          "  Is directory a git repo: yes",
-          `  Platform: ${process.platform}`,
-          `  Session: ${sessionID}`,
-          `  Prefer ${temporary} over generic system temporary directories such as /tmp; it is pre-created and approved for external access.`,
-          "</env>",
+          `Working directory: ${directory}`,
+          `Session: ${session.title}`,
+          `Temporary: ${temporary}`,
+          `System: ${os.type()} ${os.release()}`,
+          "",
           `Today's date: ${localDate(timestamp)}`,
         ].join("\n"),
       )
@@ -62,13 +59,12 @@ describe("InstructionBuiltIns", () => {
     Effect.gen(function* () {
       yield* TestClock.setTime(timestamp)
       const context = yield* InstructionBuiltIns.Service
-      const initialized = yield* readInitial(yield* context.load(sessionID))
+      const initialized = yield* readInitial(yield* context.load(session))
 
       yield* TestClock.setTime(timestamp + 24 * 60 * 60 * 1000)
-      const refreshed = yield* readUpdate(yield* context.load(sessionID), initialized)
+      const refreshed = yield* readUpdate(yield* context.load(session), initialized)
 
-      expect(refreshed.text).toContain(`Today's date: ${localDate(timestamp + 24 * 60 * 60 * 1000)}`)
-      expect(refreshed.text).toStartWith("You are running in a new environment:")
+      expect(refreshed.text).toBe(`Today's date is now: ${localDate(timestamp + 24 * 60 * 60 * 1000)}`)
     }),
   )
 
@@ -76,10 +72,10 @@ describe("InstructionBuiltIns", () => {
     Effect.gen(function* () {
       yield* TestClock.setTime(timestamp)
       const context = yield* InstructionBuiltIns.Service
-      const initialized = yield* readInitial(yield* context.load(sessionID))
+      const initialized = yield* readInitial(yield* context.load(session))
 
       yield* TestClock.setTime(timestamp + 60 * 60 * 1000)
-      expect((yield* readUpdate(yield* context.load(sessionID), initialized)).changed).toBe(false)
+      expect((yield* readUpdate(yield* context.load(session), initialized)).changed).toBe(false)
     }),
   )
 })

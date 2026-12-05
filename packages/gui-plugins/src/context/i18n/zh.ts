@@ -156,6 +156,7 @@ export default {
   "assembly.source.core/language": "语言偏好",
   "assembly.source.core/tool-economy": "工具调用节制",
   "assembly.source.core/environment": "运行环境",
+  "assembly.source.core/date": "日期",
   "assembly.source.core/codemode": "代码模式目录",
   "assembly.source.core/mcp-guidance": "MCP 使用指引",
   "assembly.source.core/skill-guidance": "技能说明",

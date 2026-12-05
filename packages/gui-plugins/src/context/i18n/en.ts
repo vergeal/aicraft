@@ -162,6 +162,7 @@ export default {
   "assembly.source.core/language": "Language preference",
   "assembly.source.core/tool-economy": "Tool-call economy",
   "assembly.source.core/environment": "Environment",
+  "assembly.source.core/date": "Date",
   "assembly.source.core/codemode": "Code mode catalog",
   "assembly.source.core/mcp-guidance": "MCP guidance",
   "assembly.source.core/skill-guidance": "Skill guidance",

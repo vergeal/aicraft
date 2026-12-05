@@ -61,7 +61,7 @@ import {
   toolOutput,
 } from "./tool"
 import { MemoryCard } from "./memory-card"
-import { memoryItem, memoryItems } from "./memory-items"
+import { memoryItem, memoryItems, memoryNoticeLabel } from "./memory-items"
 import { createRestoreState, transitionRestore, type RestoreEvent, type RestoreState } from "./restore-machine"
 import type {
   ChangedFile,
@@ -2374,7 +2374,7 @@ function NoticeRow(props: {
         : props.notice === "background"
           ? i18n.t("ui.answer.notice.background")
           : props.notice === "memory"
-            ? i18n.t("ui.answer.notice.memory")
+            ? memoryNoticeLabel(i18n, props.memories)
             : props.notice === "context"
               ? i18n.t("ui.answer.context.change")
               : props.text
@@ -2537,39 +2537,44 @@ function ContextRow(props: {
   const rows = useContext(RowDisclosureContext)
   const expanded = () => props.rowOpen ?? false
 
-  const label = (key: string) => {
-    const known = CONTEXT_LABELS[key]
-
-    if (known) return i18n.t(known)
-
-    return key.startsWith("api/") ? key.slice(4) : key
+  // Name and mark come from the same descriptor, so a block is described in one place and an unknown one
+  // falls back to a plain document instead of needing a branch here.
+  const describe = (key: string) => {
+    const block = CONTEXT_BLOCKS[key]
+    return {
+      label: block ? i18n.t(block.label) : untitledSource(key),
+      icon: block?.icon ?? FALLBACK_CONTEXT_ICON,
+    }
   }
 
   // A source that breaks down into files lists them directly; anything else is one entry of its own.
   const entries = () =>
-    props.sources.flatMap((source) =>
-      source.items && source.items.length > 0
+    props.sources.flatMap((source) => {
+      const block = describe(source.key)
+      return source.items && source.items.length > 0
         ? source.items.map((item, index) => ({
             key: `${props.cacheKey}:context:${source.key}:${index}`,
             title: item.name,
+            icon: block.icon,
             chars: item.chars,
             text: item.text,
           }))
         : [
             {
               key: `${props.cacheKey}:context:${source.key}`,
-              title: label(source.key),
+              title: block.label,
+              icon: block.icon,
               chars: source.chars,
               text: source.text,
             },
-          ],
-    )
+          ]
+    })
 
   return (
     <DisclosureRow
       title={i18n.t(props.change === "inject" ? "ui.answer.context.inject" : "ui.answer.context.change")}
       summary={
-        expanded() ? undefined : props.sources.map((source) => label(source.key)).join(i18n.t("ui.answer.step.comma"))
+        expanded() ? undefined : props.sources.map((source) => describe(source.key).label).join(i18n.t("ui.answer.step.comma"))
       }
       state="ok"
       expanded={expanded()}
@@ -2590,7 +2595,7 @@ function ContextRow(props: {
                     class="flex min-w-0 items-center gap-1.5 text-[length:var(--content-font-size,14px)] leading-[calc(var(--content-font-size,14px)+6px)]"
                     style={{ color: "var(--answer-ink-secondary)" }}
                   >
-                    <FlowIcon name="file-document" />
+                    <FlowIcon name={entry.icon} />
                     <bdi dir="auto" class="min-w-0 truncate">
                       {entry.title}
                     </bdi>
@@ -2606,15 +2611,24 @@ function ContextRow(props: {
                     summary={chars()}
                     state="ok"
                     expanded={open()}
-                    leading={<FlowIcon name="file-document" />}
+                    leading={<FlowIcon name={entry.icon} />}
                     onToggle={() => rows?.toggle(entry.key, !open())}
                   >
-                    <Markdown
-                      text={text()}
-                      cacheKey={`${entry.key}:text`}
-                      deferUntilReady
-                      class="answer-markdown ps-[30px] py-1 [overflow-wrap:anywhere]"
-                    />
+                    <Show
+                      when={hasMarkdownSyntax(text())}
+                      fallback={
+                        <pre class="ps-[30px] py-1 whitespace-pre-wrap break-words font-mono text-[11px] leading-[1.6] [overflow-wrap:anywhere]">
+                          {text()}
+                        </pre>
+                      }
+                    >
+                      <Markdown
+                        text={text()}
+                        cacheKey={`${entry.key}:text`}
+                        deferUntilReady
+                        class="answer-markdown ps-[30px] py-1 [overflow-wrap:anywhere]"
+                      />
+                    </Show>
                   </DisclosureRow>
                 )}
               </Show>
@@ -2626,24 +2640,38 @@ function ContextRow(props: {
   )
 }
 
-const CONTEXT_LABELS: Record<string, UiI18nOrdinaryKey> = {
-  system: "ui.answer.context.system",
-  "core/project": "ui.answer.context.project",
-  session: "ui.answer.context.session",
-  memory: "ui.answer.context.memory",
+/** How one injected context block presents itself: the name it is listed under and the mark beside it. */
+type ContextBlock = {
+  label: UiI18nOrdinaryKey
+  icon: IconName
+}
+
+const CONTEXT_BLOCKS: Record<string, ContextBlock> = {
+  system: { label: "ui.answer.context.system", icon: "answer-context-system" },
+  "core/project": { label: "ui.answer.context.project", icon: "answer-context-project" },
+  session: { label: "ui.answer.context.session", icon: "answer-context-session" },
+  memory: { label: "ui.answer.context.memory", icon: "answer-memory" },
   // The save-rules block reports under its own key, which is not the retrieval block above.
-  "memory/protocol": "ui.answer.context.memoryProtocol",
-  "core/language": "ui.answer.context.language",
-  "core/date": "ui.answer.context.date",
-  "core/environment": "ui.answer.context.environment",
-  "core/instructions": "ui.answer.context.instructions",
-  "core/mcp-guidance": "ui.answer.context.mcp",
-  "core/skill-guidance": "ui.answer.context.skills",
-  "core/codemode": "ui.answer.context.codemode",
-  "core/reference-guidance": "ui.answer.context.references",
-  "core/model-identity": "ui.answer.context.modelIdentity",
-  "core/tool-guidance": "ui.answer.context.toolGuidance",
-  "core/tool-economy": "ui.answer.context.toolEconomy",
+  "memory/protocol": { label: "ui.answer.context.memoryProtocol", icon: "answer-context-memory-rules" },
+  "core/language": { label: "ui.answer.context.language", icon: "answer-context-language" },
+  "core/date": { label: "ui.answer.context.date", icon: "answer-context-date" },
+  "core/environment": { label: "ui.answer.context.environment", icon: "answer-context-environment" },
+  "core/instructions": { label: "ui.answer.context.instructions", icon: "answer-context-instructions" },
+  "core/mcp-guidance": { label: "ui.answer.context.mcp", icon: "answer-context-mcp" },
+  "core/skill-guidance": { label: "ui.answer.context.skills", icon: "answer-context-skills" },
+  "core/codemode": { label: "ui.answer.context.codemode", icon: "answer-context-code" },
+  "core/reference-guidance": { label: "ui.answer.context.references", icon: "answer-context-references" },
+  "core/model-identity": { label: "ui.answer.context.modelIdentity", icon: "answer-context-model" },
+  "core/tool-guidance": { label: "ui.answer.context.toolGuidance", icon: "answer-context-tools" },
+  "core/tool-economy": { label: "ui.answer.context.toolEconomy", icon: "answer-context-tool-economy" },
+}
+
+/** A block contributed by something this build does not know about still gets a mark, not a hole. */
+const FALLBACK_CONTEXT_ICON: IconName = "file-document"
+
+/** Plugin blocks carry their own name after the `api/` prefix; anything else lists under its key. */
+function untitledSource(key: string) {
+  return key.startsWith("api/") ? key.slice(4) : key
 }
 
 function FlowIcon(props: { name: IconName }) {

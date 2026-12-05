@@ -506,6 +506,10 @@ function grow(
     if (!el.isConnected) {
       observer.disconnect()
       growing.delete(el)
+      // A cached route view moves its subtree out of the document without disposing it, so an element that ends up
+      // detached may still be alive. Land the animation where it was headed: a closing panel then finishes and
+      // unmounts instead of returning from another session inert, and an opening one drops its partial inline styles.
+      finish(el, state.open, state.done)
 
       return false
     }

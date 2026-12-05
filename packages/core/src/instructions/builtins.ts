@@ -1,6 +1,7 @@
 export * as InstructionBuiltIns from "./builtins.js"
 
 import { makeLocationNode } from "@aicraft/util/effect/app-node"
+import os from "os"
 import { Context, DateTime, Effect, Layer, Schema } from "effect"
 import { Global } from "@aicraft/util/global"
 import { Location } from "../location.js"
@@ -8,7 +9,10 @@ import type { SessionSchema } from "../session/schema.js"
 import { Instructions } from "./index.js"
 
 export interface Interface {
-  readonly load: (sessionID: SessionSchema.ID) => Effect.Effect<Instructions.List>
+  readonly load: (session: {
+    readonly id: SessionSchema.ID
+    readonly title?: string
+  }) => Effect.Effect<Instructions.List>
 }
 
 export class Service extends Context.Service<Service, Interface>()("@aicraft/InstructionBuiltIns") {}
@@ -19,37 +23,39 @@ const layer = Layer.effect(
     const global = yield* Global.Service
     const location = yield* Location.Service
     return Service.of({
-      load: (sessionID) =>
+      load: (session) =>
         Effect.succeed(
           Instructions.combine([
             Instructions.make({
               key: Instructions.Key.make("core/environment"),
-              // No turn layer. The directory, platform, scratch path, Session identity and date do not change
-              // while a Session runs, so declaring L5 re-sent the block on every one of 1536 steps. Frozen into
-              // the baseline, it reaches the request once; a location change becomes an L4 notice through the
-              // ledger, which is what `changed` below is for. The date shares this source rather than owning
-              // one: it is the same kind of runtime fact, and a second key header cost more than the
-              // day-crossing notice.
+              // No turn layer. The directory, scratch path and Session identity do not change while a Session
+              // runs, so declaring L5 re-sent the block on every one of 1536 steps. Frozen into the baseline,
+              // it reaches the request once; a location change becomes an L4 notice through the ledger, which
+              // is what `changed` below is for. The date is its own source: it changes at midnight without the
+              // environment changing, and this block does not repeat it.
               codec: Schema.toCodecJson(Schema.String),
-              read: Effect.gen(function* () {
-                const date = yield* DateTime.now
-                return [
-                  "<env>",
-                  `  Working directory: ${location.directory}`,
-                  `  Workspace root folder: ${location.project.directory}`,
-                  `  Is directory a git repo: ${location.vcs?.type === "git" ? "yes" : "no"}`,
-                  `  Platform: ${process.platform}`,
-                  `  Session: ${sessionID}`,
-                  `  Prefer ${global.tmp} over generic system temporary directories such as /tmp; it is pre-created and approved for external access.`,
-                  "</env>",
-                  `Today's date: ${DateTime.formatIsoDate(date)}`,
-                ].join("\n")
-              }),
+              read: Effect.succeed(
+                [
+                  `Working directory: ${location.directory}`,
+                  `Session: ${session.title?.trim() || session.id}`,
+                  `Temporary: ${global.tmp}`,
+                  `System: ${os.type()} ${os.release()}`,
+                ].join("\n"),
+              ),
               render: {
                 initial: (environment) => environment,
                 // The baseline stays frozen for the epoch, so a change is stated once as an L4 notice
                 // instead of rewriting L1 every step. The next compaction bakes it into the baseline.
                 changed: (_previous, environment) => ["You are running in a new environment:", environment].join("\n"),
+              },
+            }),
+            Instructions.make({
+              key: Instructions.Key.make("core/date"),
+              codec: Schema.toCodecJson(Schema.String),
+              read: Effect.map(DateTime.now, (date) => DateTime.formatIsoDate(date)),
+              render: {
+                initial: (date) => `Today's date: ${date}`,
+                changed: (_previous, date) => `Today's date is now: ${date}`,
               },
             }),
           ]),

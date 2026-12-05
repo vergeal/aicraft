@@ -218,9 +218,10 @@ const icons = {
     viewBox: "0 0 16 16",
     body: `<path d="M11.7779 4.66675H14.4446M11.7779 4.66675C11.7779 5.77132 10.8825 6.66675 9.77789 6.66675C8.67332 6.66675 7.77789 5.77132 7.77789 4.66675M11.7779 4.66675C11.7779 3.56218 10.8825 2.66675 9.77789 2.66675C8.67332 2.66675 7.77789 3.56218 7.77789 4.66675M1.55566 4.66675H7.77789M4.22233 11.3334H1.55566M4.22233 11.3334C4.22233 12.438 5.11776 13.3334 6.22233 13.3334C7.3269 13.3334 8.22233 12.438 8.22233 11.3334M4.22233 11.3334C4.22233 10.2288 5.11776 9.33341 6.22233 9.33341C7.3269 9.33341 8.22233 10.2288 8.22233 11.3334M14.4446 11.3334H8.22233" stroke="currentColor"/>`,
   },
+  // A back sheet behind a front one, both rounded: the square pair read as two windows at 14px.
   "outline-copy": {
     viewBox: "0 0 16 16",
-    body: `<path d="M9.5 3.5V1.5H1.5V10.5H4.5M6.5 14.5V5.5H14.5V14.5H6.5Z" stroke="currentColor"/>`,
+    body: `<g ${outline16}><rect x="5.6" y="5.6" width="9.1" height="9.1" rx="1.6"/><path d="M2.9 10.9c-.79 0-1.4-.61-1.4-1.4V3.1c0-.79.61-1.4 1.4-1.4h6.4c.79 0 1.4.61 1.4 1.4"/></g>`,
   },
   "outline-quote": {
     viewBox: "0 0 16 16",
@@ -397,6 +398,68 @@ const icons = {
   "answer-context": {
     viewBox: "0 0 14 14",
     body: `<path d="M2.6 7.4v3a1 1 0 0 0 1 1h6.8a1 1 0 0 0 1-1v-3M2.6 7.4h2.1M9.3 7.4h2.1M7 1.9v4.4M5.1 4.4 7 6.3l1.9-1.9" fill="none" stroke="currentColor" stroke-width="1.2" stroke-linecap="round" stroke-linejoin="round"/>`,
+  },
+  // The blocks a Step injects ahead of the conversation. Each is its own mark so the expanded list can be
+  // scanned by shape: at 18px they stay on a 14 grid with the 1.2 weight of the `answer-*` family.
+  "answer-context-system": {
+    viewBox: "0 0 14 14",
+    body: `<g fill="none" stroke="currentColor" stroke-width="1.2" stroke-linecap="round" stroke-linejoin="round"><path d="M7 2.6 11.4 5 7 7.4 2.6 5Z"/><path d="M2.6 7.2 7 9.6 11.4 7.2"/><path d="M2.6 9.2 7 11.6 11.4 9.2"/></g>`,
+  },
+  "answer-context-model": {
+    viewBox: "0 0 14 14",
+    body: `<g fill="none" stroke="currentColor" stroke-width="1.2" stroke-linecap="round" stroke-linejoin="round"><rect x="4.35" y="4.35" width="5.3" height="5.3" rx="1.1"/><path d="M5.8 2.5v1.85M8.2 2.5v1.85M5.8 9.65v1.85M8.2 9.65v1.85M2.5 5.8h1.85M2.5 8.2h1.85M9.65 5.8h1.85M9.65 8.2h1.85"/></g>`,
+  },
+  "answer-context-tools": {
+    viewBox: "0 0 14 14",
+    body: `<g fill="none" stroke="currentColor" stroke-width="1.2" stroke-linecap="round" stroke-linejoin="round"><rect x="2.6" y="5.3" width="8.8" height="5.7" rx="1"/><path d="M5.5 5.3V4.3c0-.66.54-1.2 1.2-1.2h.6c.66 0 1.2.54 1.2 1.2v1"/><path d="M2.6 7.6h8.8"/></g>`,
+  },
+  "answer-context-code": {
+    viewBox: "0 0 14 14",
+    body: `<g fill="none" stroke="currentColor" stroke-width="1.2" stroke-linecap="round" stroke-linejoin="round"><path d="M5.9 3.2C4.9 3.2 4.5 3.7 4.5 4.7V6C4.5 6.6 4.1 7 3.4 7C4.1 7 4.5 7.4 4.5 8V9.3C4.5 10.3 4.9 10.8 5.9 10.8"/><path d="M8.1 3.2C9.1 3.2 9.5 3.7 9.5 4.7V6C9.5 6.6 9.9 7 10.6 7C9.9 7 9.5 7.4 9.5 8V9.3C9.5 10.3 9.1 10.8 8.1 10.8"/></g>`,
+  },
+  "answer-context-mcp": {
+    viewBox: "0 0 14 14",
+    body: `<g fill="none" stroke="currentColor" stroke-width="1.2" stroke-linecap="round" stroke-linejoin="round"><path d="M5.3 2.9v2M8.7 2.9v2"/><path d="M4.3 4.9h5.4V7c0 1.8-1.2 3-2.7 3S4.3 8.8 4.3 7Z"/><path d="M7 10v1.6"/></g>`,
+  },
+  "answer-context-references": {
+    viewBox: "0 0 14 14",
+    body: `<g fill="none" stroke="currentColor" stroke-width="1.2" stroke-linecap="round" stroke-linejoin="round"><circle cx="4.4" cy="6.1" r="1.5"/><path d="M5.9 6.1c0 1.9-1 3.2-2.5 3.8"/><circle cx="9" cy="6.1" r="1.5"/><path d="M10.5 6.1c0 1.9-1 3.2-2.5 3.8"/></g>`,
+  },
+  "answer-context-skills": {
+    viewBox: "0 0 14 14",
+    body: `<g fill="none" stroke="currentColor" stroke-width="1.2" stroke-linecap="round" stroke-linejoin="round"><path d="M7 1.9 8.4 5.3 11.8 7 8.4 8.7 7 12.1 5.6 8.7 2.2 7 5.6 5.3Z"/></g>`,
+  },
+  "answer-context-instructions": {
+    viewBox: "0 0 14 14",
+    body: `<g fill="none" stroke="currentColor" stroke-width="1.2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3.7" width="8" height="7.7" rx="1"/><path d="M5.5 2.5h3"/><path d="M5.1 6.8h3.8M5.1 8.6h2.6"/></g>`,
+  },
+  "answer-context-language": {
+    viewBox: "0 0 14 14",
+    body: `<g fill="none" stroke="currentColor" stroke-width="1.2" stroke-linecap="round" stroke-linejoin="round"><circle cx="7" cy="7" r="4.3"/><ellipse cx="7" cy="7" rx="1.9" ry="4.3"/><path d="M2.7 7h8.6"/></g>`,
+  },
+  "answer-context-tool-economy": {
+    viewBox: "0 0 14 14",
+    body: `<g fill="none" stroke="currentColor" stroke-width="1.2" stroke-linecap="round" stroke-linejoin="round"><path d="M3.2 3.8h7.6L7.9 7.4v3L6.1 11V7.4Z"/></g>`,
+  },
+  "answer-context-memory-rules": {
+    viewBox: "0 0 14 14",
+    body: `<g fill="none" stroke="currentColor" stroke-width="1.2" stroke-linecap="round" stroke-linejoin="round"><path d="M4.1 2.9h5.8v8.4L7 8.9 4.1 11.3Z"/></g>`,
+  },
+  "answer-context-date": {
+    viewBox: "0 0 14 14",
+    body: `<g fill="none" stroke="currentColor" stroke-width="1.2" stroke-linecap="round" stroke-linejoin="round"><rect x="2.9" y="4.3" width="8.2" height="6.7" rx="1"/><path d="M2.9 6.5h8.2M5 3.1v2.4M9 3.1v2.4"/></g>`,
+  },
+  "answer-context-environment": {
+    viewBox: "0 0 14 14",
+    body: `<g fill="none" stroke="currentColor" stroke-width="1.2" stroke-linecap="round" stroke-linejoin="round"><rect x="2.7" y="3.6" width="8.6" height="6.9" rx="1.1"/><path d="M4.9 6 6.6 7.5 4.9 9M7.7 9.2h1.5"/></g>`,
+  },
+  "answer-context-project": {
+    viewBox: "0 0 14 14",
+    body: `<g fill="none" stroke="currentColor" stroke-width="1.2" stroke-linecap="round" stroke-linejoin="round"><path d="M2.7 4.7c0-.55.45-1 1-1h1.8L6.7 5h3.6c.55 0 1 .45 1 1v4c0 .55-.45 1-1 1H3.7c-.55 0-1-.45-1-1Z"/></g>`,
+  },
+  "answer-context-session": {
+    viewBox: "0 0 14 14",
+    body: `<g fill="none" stroke="currentColor" stroke-width="1.2" stroke-linecap="round" stroke-linejoin="round"><path d="M2.7 4.5c0-.55.45-1 1-1h6.6c.55 0 1 .45 1 1v4.1c0 .55-.45 1-1 1H6L4.3 11.3V9.6H3.7c-.55 0-1-.45-1-1Z"/></g>`,
   },
   // Memory being recalled reads as a flash of insight rather than a brain, so this is its own mark: the shared
   // `outline-brain` still serves thinking, models and the knowledge workspace. A bulb stays legible at 18px.

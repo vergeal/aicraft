@@ -200,7 +200,7 @@ describe("inbox knowledge source", () => {
   })
 
   test("leaves out libraries that are not finished", () => {
-    for (const status of ["empty", "indexing", "stale"] as const)
+    for (const status of ["empty", "indexing"] as const)
       expect(knowledgeItem({ server: "srv", library: knowledge({ status }), createdAt: 10, text })).toBe(undefined)
   })
 })

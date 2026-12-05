@@ -64,10 +64,19 @@ function openDatabase(file: string) {
     .all()
     .map((row) => (row as { name: string }).name)
 
-  if (columns.length > 0 && !columns.includes("hash")) db.exec("DROP TABLE knowledge_file")
+  if (columns.length > 0 && !columns.includes("hash")) {
+    db.exec("DROP TABLE knowledge_file")
+    columns.length = 0
+  }
   // An older install kept the converted text here too. The server is the only copy now, so the
   // column goes: nothing reads it, and leaving it would be a second copy that silently drifts.
-  else if (columns.includes("content")) db.exec("ALTER TABLE knowledge_file DROP COLUMN content")
+  if (columns.length > 0 && columns.includes("content")) db.exec("ALTER TABLE knowledge_file DROP COLUMN content")
+  // Rows written before this column existed are assumed uploaded: they were imported under the old
+  // flow, which never marked them. Only new and re-read documents need the retry.
+  if (columns.length > 0 && !columns.includes("synced_at")) {
+    db.exec("ALTER TABLE knowledge_file ADD COLUMN synced_at INTEGER")
+    db.exec("UPDATE knowledge_file SET synced_at = created_at WHERE synced_at IS NULL")
+  }
 
   db.exec(`
     CREATE TABLE IF NOT EXISTS knowledge_file (
@@ -82,6 +91,7 @@ function openDatabase(file: string) {
       signature TEXT NOT NULL,
       length INTEGER NOT NULL,
       created_at INTEGER NOT NULL,
+      synced_at INTEGER,
       PRIMARY KEY (library_id, path)
     )
   `)
@@ -91,12 +101,30 @@ function openDatabase(file: string) {
 
 function make(fs: FileSystem.FileSystem, path: Path.Path, db: DatabaseSync) {
   const insertFile = db.prepare(`
-    INSERT OR REPLACE INTO knowledge_file
-      (library_id, path, name, size, kind, root, source, hash, signature, length, created_at)
-    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+    INSERT INTO knowledge_file
+      (library_id, path, name, size, kind, root, source, hash, signature, length, created_at, synced_at)
+    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, NULL)
+    ON CONFLICT(library_id, path) DO UPDATE SET
+      name = excluded.name,
+      size = excluded.size,
+      kind = excluded.kind,
+      root = excluded.root,
+      source = excluded.source,
+      hash = excluded.hash,
+      signature = excluded.signature,
+      length = excluded.length,
+      synced_at = CASE
+        WHEN knowledge_file.hash = excluded.hash THEN knowledge_file.synced_at
+        ELSE NULL
+      END
   `)
   const deleteFile = db.prepare("DELETE FROM knowledge_file WHERE library_id = ? AND path = ?")
-  const selectIdentities = db.prepare("SELECT path, hash, signature, length FROM knowledge_file WHERE library_id = ?")
+  const selectIdentities = db.prepare(
+    "SELECT path, hash, signature, length, synced_at FROM knowledge_file WHERE library_id = ?",
+  )
+  const markSyncedStatement = db.prepare(
+    "UPDATE knowledge_file SET synced_at = ? WHERE library_id = ? AND path = ?",
+  )
   const selectEntries = db.prepare(
     "SELECT path, name, size, kind, root, source FROM knowledge_file WHERE library_id = ? ORDER BY path",
   )
@@ -121,16 +149,27 @@ function make(fs: FileSystem.FileSystem, path: Path.Path, db: DatabaseSync) {
 
       return Effect.gen(function* () {
         const stats = { scanned: 0, kept: 0, duplicates: 0, similar: 0, skipped: 0 }
-        const known: Array<KnownDocument> = yield* Effect.sync(() =>
-          (
-            selectIdentities.all(request.libraryID) as Array<{
-              path: string
-              hash: string
-              signature: string
-              length: number
-            }>
-          ).map((row) => ({ path: row.path, hash: row.hash, signature: row.signature, length: Number(row.length) })),
-        )
+
+        // SAFETY: `selectIdentities` is prepared from the statement right above, and its SELECT
+        // lists exactly these five columns, so every row has the shape the query describes.
+        const identities: Array<{
+          path: string
+          hash: string
+          signature: string
+          length: number
+          synced_at: number | null
+        }> = yield* Effect.sync(() => selectIdentities.all(request.libraryID) as typeof identities)
+
+        const known: Array<KnownDocument> = identities.map((row) => ({
+          path: row.path,
+          hash: row.hash,
+          signature: row.signature,
+          length: Number(row.length),
+        }))
+
+        // A document whose upload never reached the server is re-read on the next import even
+        // though its content is already known here; otherwise it could never be uploaded again.
+        const unsynced = new Set(identities.flatMap((row) => (row.synced_at === null ? [row.path] : [])))
 
         yield* report({ stage: "scan", current: "", processed: 0, total: 0, ...stats })
 
@@ -163,6 +202,13 @@ function make(fs: FileSystem.FileSystem, path: Path.Path, db: DatabaseSync) {
         stats.duplicates = selection.duplicates.length
         stats.similar = selection.similar.length
         stats.kept = selection.kept.length
+        const keptPaths = new Set(selection.kept.map((document) => document.path))
+        const rescan = scanned.documents.filter(
+          (document) => unsynced.has(document.path) && !keptPaths.has(document.path),
+        )
+        // Kept documents are new to the library; rescanned ones were imported before but never
+        // uploaded. Both go to the server, which merges them by content.
+        const uploading = [...selection.kept, ...rescan]
 
         // Everything the import left out, with enough detail to explain each decision.
         const discards: Array<Discard> = [
@@ -201,16 +247,18 @@ function make(fs: FileSystem.FileSystem, path: Path.Path, db: DatabaseSync) {
 
           try {
             const now = Date.now()
-            for (const file of kept) {
+            // A re-read document may have changed since it was first imported; its row keeps the
+            // identity of the text that is actually uploaded, not the stale one it replaced.
+            for (const file of uploading) {
               const identity = identify(file.content)
               insertFile.run(
                 request.libraryID,
-                file.entry.path,
-                file.entry.name,
-                file.entry.size,
-                file.entry.kind,
-                file.entry.root,
-                file.entry.source,
+                file.path,
+                file.name,
+                file.size,
+                file.kind,
+                file.root,
+                file.source,
                 identity.hash,
                 identity.signature,
                 identity.length,
@@ -235,11 +283,11 @@ function make(fs: FileSystem.FileSystem, path: Path.Path, db: DatabaseSync) {
         return {
           files: kept.map((file) => file.entry),
           // Handed to the renderer once, for the upload; the text is not written to this database.
-          documents: kept.map((file) => ({
-            path: file.entry.path,
-            name: file.entry.name,
-            kind: file.entry.kind,
-            size: file.entry.size,
+          documents: uploading.map((file) => ({
+            path: file.path,
+            name: file.name,
+            kind: file.kind,
+            size: file.size,
             text: file.content,
           })),
           stats,
@@ -255,6 +303,24 @@ function make(fs: FileSystem.FileSystem, path: Path.Path, db: DatabaseSync) {
 
         try {
           for (const file of paths) deleteFile.run(libraryID, file)
+          db.exec("COMMIT")
+        } catch (error) {
+          db.exec("ROLLBACK")
+          throw error
+        }
+
+        return {}
+      }),
+    /** Records that these documents reached the server, so a later import skips re-uploading them. */
+    markSynced: (libraryID: string, paths: ReadonlyArray<string>) =>
+      Effect.sync(() => {
+        if (paths.length === 0) return {}
+
+        db.exec("BEGIN")
+
+        try {
+          const now = Date.now()
+          for (const path of paths) markSyncedStatement.run(now, libraryID, path)
           db.exec("COMMIT")
         } catch (error) {
           db.exec("ROLLBACK")

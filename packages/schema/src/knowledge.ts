@@ -4,8 +4,8 @@ import { Schema } from "effect"
 import { DateTimeUtcFromMillis, NonNegativeInt, optional } from "./schema.js"
 import { ProjectID } from "./project-id.js"
 
-/** A library the server can search. `stale` means the documents changed since the last index. */
-export const Status = Schema.Literals(["empty", "indexing", "ready", "stale", "failed"]).annotate({
+/** A library the server can search. */
+export const Status = Schema.Literals(["empty", "indexing", "ready", "failed"]).annotate({
   identifier: "Knowledge.Status",
 })
 export type Status = typeof Status.Type

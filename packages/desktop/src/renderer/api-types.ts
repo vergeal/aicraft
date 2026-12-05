@@ -163,6 +163,7 @@ export type ElectronAPI = {
   pickKnowledgeSources(): Promise<{ paths: string[] }>
   importKnowledgePaths(input: { libraryID: string; paths: string[] }): Promise<KnowledgeImportResult>
   deleteKnowledgeFiles(libraryID: string, paths: string[]): Promise<void>
+  markKnowledgeSynced(libraryID: string, paths: string[]): Promise<void>
   listKnowledgeFiles(libraryID: string): Promise<{ files: KnowledgeFileEntry[] }>
   knowledgeImportStatus(libraryID: string): Promise<{ progress: KnowledgeImportProgress | null }>
   onKnowledgeImportProgress(cb: (progress: KnowledgeImportProgress) => void): () => void

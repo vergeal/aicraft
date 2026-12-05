@@ -29,7 +29,6 @@ export const KnowledgeDocumentTable = sqliteTable(
     kind: text().$type<Knowledge.DocumentKind>().notNull(),
     size: integer().notNull(),
     hash: text().notNull(),
-    text: text().notNull(),
   },
   (table) => [primaryKey({ columns: [table.library_id, table.path] })],
 )

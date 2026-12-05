@@ -10,6 +10,7 @@ import { useLanguage } from "@/runtime/i18n/language"
 import { usePlatform, type KnowledgeDiscard, type KnowledgeDiscardReason, type KnowledgeDocument } from "@/runtime/platform/platform"
 import { ServerConnection, useServers } from "@/runtime/server/registry"
 import { useGlobal } from "@/runtime/server/runtime"
+import { showToast } from "@/shell/notifications/toast"
 import { useLayout } from "@/shell/state/layout"
 import { DISCARD_GROUPS, discardGroup, type DiscardGroup } from "./display"
 import { importKnowledge, pickKnowledgeSources } from "./import"
@@ -225,21 +226,53 @@ export function createKnowledge() {
     if (!api || documents.length === 0) return
 
     await syncKnowledgeLibrary({ api, library: target, documents, onProgress })
+    // The local rows are marked only after the server accepted the text, so a failed upload is
+    // re-read and retried by the next import instead of being skipped as known content.
+    await platform.markKnowledgeSynced?.(
+      target.id,
+      documents.map((document) => document.path),
+    )
   }
 
-  /** Removing a document removes its text too: the server owns it and the local index only mirrors. */
-  const removeFromServer = (libraryID: string, paths: ReadonlyArray<string>) => {
+  /** Removes the server copy first: a local row that vanishes while the server keeps the text is a ghost hit. */
+  const removeFromServer = async (libraryID: string, paths: ReadonlyArray<string>) => {
     const api = knowledgeApi()
 
-    if (!api || paths.length === 0) return
-    void removeKnowledgeDocuments(api, libraryID, paths).catch(() => undefined)
+    if (!api || paths.length === 0) return true
+
+    try {
+      await removeKnowledgeDocuments(api, libraryID, paths)
+
+      return true
+    } catch (error) {
+      showToast({
+        variant: "error",
+        title: language.t("knowledge.remove.failed"),
+        description: error instanceof Error ? error.message : String(error),
+      })
+
+      return false
+    }
   }
 
-  const dropServerCopy = (libraryID: string) => {
+  const dropServerCopy = async (libraryID: string) => {
     const api = knowledgeApi()
 
-    if (!api) return
-    void removeKnowledgeLibraryFromServer(api, libraryID).catch(() => undefined)
+    if (!api) return true
+
+    try {
+      await removeKnowledgeLibraryFromServer(api, libraryID)
+
+      return true
+    } catch (error) {
+      showToast({
+        variant: "error",
+        title: language.t("knowledge.delete.failed"),
+        description: error instanceof Error ? error.message : String(error),
+      })
+
+      return false
+    }
   }
 
   /** The user decides: a flagged document stays unless they remove it, and the flag can be cleared. */
@@ -249,10 +282,10 @@ export function createKnowledge() {
         name={file.name}
         reason={flag.reason}
         onKeep={() => libraries.clearFlag(target.id, file.path)}
-        onRemove={() => {
+        onRemove={async () => {
+          if (!(await removeFromServer(target.id, [file.path]))) return
           forgetFiles(target, [file.path])
           libraries.removeFiles(target.id, [file.path])
-          removeFromServer(target.id, [file.path])
 
           if (previewPath(preview()) === file.path) closePreview()
         }}
@@ -284,12 +317,13 @@ export function createKnowledge() {
     libraries.clearFlags(target.id, paths)
   }
 
-  const removePaths = (target: KnowledgeLibrary, paths: ReadonlyArray<string>) => {
+  const removePaths = async (target: KnowledgeLibrary, paths: ReadonlyArray<string>) => {
     if (!paths.length) return
+
+    if (!(await removeFromServer(target.id, paths))) return
 
     forgetFiles(target, paths)
     libraries.removeFiles(target.id, paths)
-    removeFromServer(target.id, paths)
 
     if (paths.includes(previewPath(preview()))) closePreview()
     setState("selectedFiles", (current) => current.filter((path) => !paths.includes(path)))
@@ -316,13 +350,13 @@ export function createKnowledge() {
     void dialog.show(() => (
       <RemoveLibraryDialog
         name={target.name}
-        onConfirm={() => {
+        onConfirm={async () => {
+          if (!(await dropServerCopy(target.id))) return
           forgetFiles(
             target,
             target.files.map((file) => file.path),
           )
           libraries.remove(target.id)
-          dropServerCopy(target.id)
           layout.destination.knowledge.setLibrary(undefined)
           setState("selectedFiles", [])
           closePreview()

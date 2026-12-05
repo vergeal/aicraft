@@ -183,7 +183,7 @@ export function scheduleItem(input: {
   }
 }
 
-/** Maps a knowledge library that finished indexing or failed. Empty, indexing and stale libraries stay out. */
+/** Maps a knowledge library that finished indexing or failed. Empty and indexing libraries stay out. */
 export function knowledgeItem(input: {
   server: string
   library: KnowledgeInfo

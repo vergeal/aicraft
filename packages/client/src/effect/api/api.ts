@@ -3211,7 +3211,7 @@ export type ExperimentalServerKnowledgeListOutput = ReadonlyArray<{
   readonly description?: string | undefined
   readonly summary?: string | undefined
   readonly keywords: ReadonlyArray<string>
-  readonly status: "empty" | "indexing" | "ready" | "stale" | "failed"
+  readonly status: "empty" | "indexing" | "ready" | "failed"
   readonly model?: string | undefined
   readonly documentCount: number
   readonly chunkCount: number
@@ -3241,7 +3241,7 @@ export type ExperimentalServerKnowledgeSyncOutput = {
   readonly description?: string | undefined
   readonly summary?: string | undefined
   readonly keywords: ReadonlyArray<string>
-  readonly status: "empty" | "indexing" | "ready" | "stale" | "failed"
+  readonly status: "empty" | "indexing" | "ready" | "failed"
   readonly model?: string | undefined
   readonly documentCount: number
   readonly chunkCount: number
@@ -3304,7 +3304,7 @@ export type ExperimentalServerKnowledgeAssignedOutput = ReadonlyArray<{
   readonly description?: string | undefined
   readonly summary?: string | undefined
   readonly keywords: ReadonlyArray<string>
-  readonly status: "empty" | "indexing" | "ready" | "stale" | "failed"
+  readonly status: "empty" | "indexing" | "ready" | "failed"
   readonly model?: string | undefined
   readonly documentCount: number
   readonly chunkCount: number

@@ -1804,6 +1804,8 @@ export const dict = {
   "knowledge.import.progress": "{{processed}} / {{total}}",
   "knowledge.import.failed": "导入失败：{{message}}",
   "knowledge.import.uploadFailed": "内容已存到本地，但同步到服务端失败：{{message}}",
+  "knowledge.remove.failed": "无法从服务端删除这些文档：{{message}}",
+  "knowledge.delete.failed": "无法删除服务端副本：{{message}}",
   "knowledge.import.added.one": "已收录 {{count}} 个",
   "knowledge.import.added.other": "已收录 {{count}} 个",
   "knowledge.import.duplicates.one": "已去重 {{count}} 个",

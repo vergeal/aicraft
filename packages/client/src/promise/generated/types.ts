@@ -438,7 +438,7 @@ export type ConfigModelReasoning =
 
 export type ConfigShellOption = { path: string; name: string; acceptable: boolean }
 
-export type KnowledgeStatus = "empty" | "indexing" | "ready" | "stale" | "failed"
+export type KnowledgeStatus = "empty" | "indexing" | "ready" | "failed"
 
 export type KnowledgeSearchHit = {
   libraryID: string

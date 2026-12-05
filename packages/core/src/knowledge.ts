@@ -115,17 +115,41 @@ function hash(text: string) {
   return (value >>> 0).toString(16)
 }
 
+/**
+ * Slices text on a paragraph or line boundary near the end of the window when one exists, so a code
+ * block or table is less likely to be cut through the middle. Every slice still starts exactly
+ * CHUNK_OVERLAP characters before the previous one ended, which is what lets `readText` rebuild the
+ * document from its slices without storing the text twice.
+ */
 function chunks(text: string) {
   const characters = Array.from(text)
   if (characters.length === 0) return []
   const result: string[] = []
   let start = 0
   while (start < characters.length) {
-    result.push(characters.slice(start, start + CHUNK_SIZE).join(""))
-    if (start + CHUNK_SIZE >= characters.length) break
-    start += CHUNK_SIZE - CHUNK_OVERLAP
+    const limit = Math.min(start + CHUNK_SIZE, characters.length)
+    const floor = start + Math.floor(CHUNK_SIZE / 2)
+    let end = limit
+    if (limit < characters.length) {
+      for (let at = limit; at > floor; at--) {
+        if (characters[at - 1] === "\n") {
+          end = at
+          break
+        }
+      }
+    }
+    result.push(characters.slice(start, end).join(""))
+    if (end >= characters.length) break
+    start = end - CHUNK_OVERLAP
   }
   return result
+}
+
+/** Rebuilds one document from its slices; every slice after the first repeats the overlap prefix. */
+function joinChunks(texts: ReadonlyArray<string>) {
+  return texts
+    .map((text, index) => (index === 0 ? text : Array.from(text).slice(CHUNK_OVERLAP).join("")))
+    .join("")
 }
 
 /** Latin words plus CJK bigrams, which is enough to rank passages without a tokenizer dependency. */
@@ -154,17 +178,12 @@ function decodeVector(blob: Buffer | Uint8Array) {
 }
 
 function dot(left: readonly number[], right: Float32Array) {
+  // A stale vector from a different embedding recipe has a different width. Comparing a prefix
+  // would score it as a weak match instead of rejecting it, so an incompatible row is no vector.
+  if (left.length !== right.length) return undefined
   let sum = 0
-
-  for (let index = 0; index < Math.min(left.length, right.length); index++) sum += left[index] * right[index]
+  for (let index = 0; index < left.length; index++) sum += left[index] * right[index]
   return sum
-}
-
-const excerpt = (text: string, tokens: ReadonlyArray<string>) => {
-  const lower = text.toLocaleLowerCase()
-  const at = tokens.reduce((found, token) => (found === -1 ? lower.indexOf(token) : found), -1)
-  if (at <= 200) return text.slice(0, 400)
-  return `…${text.slice(at - 120, at + 280)}`
 }
 
 const Summary = Schema.Struct({
@@ -240,6 +259,19 @@ const layer = Layer.effect(
       )
     })
 
+    /** One document's stored slices, joined back into the text it was imported as. */
+    const readText = (libraryID: string, path: string) =>
+      db
+        .select({ text: KnowledgeChunkTable.text })
+        .from(KnowledgeChunkTable)
+        .where(and(eq(KnowledgeChunkTable.library_id, libraryID), eq(KnowledgeChunkTable.path, path)))
+        .orderBy(KnowledgeChunkTable.ordinal)
+        .all()
+        .pipe(
+          Effect.orDie,
+          Effect.map((rows) => joinChunks(rows.map((row) => row.text))),
+        )
+
     /** The stored text of a library, in the shape an index run consumes. */
     const readBack = (libraryID: string) =>
       Effect.gen(function* () {
@@ -250,28 +282,22 @@ const layer = Layer.effect(
             name: KnowledgeDocumentTable.name,
             kind: KnowledgeDocumentTable.kind,
             size: KnowledgeDocumentTable.size,
-            text: KnowledgeDocumentTable.text,
           })
           .from(KnowledgeDocumentTable)
           .where(eq(KnowledgeDocumentTable.library_id, libraryID))
           .all()
           .pipe(Effect.orDie)
+        const withText = yield* Effect.forEach(documents, (document) =>
+          readText(libraryID, document.path).pipe(Effect.map((text) => ({ ...document, text }))),
+        )
 
-        return { library, input: { name: library.name, description: library.description ?? undefined, documents } }
+        return { library, input: { name: library.name, description: library.description ?? undefined, documents: withText } }
       })
 
     const markReady = (libraryID: string) =>
       db
         .update(KnowledgeLibraryTable)
         .set({ status: "ready", indexed_at: Date.now(), time_updated: Date.now() })
-        .where(eq(KnowledgeLibraryTable.id, libraryID))
-        .run()
-        .pipe(Effect.orDie)
-
-    const markFailed = (libraryID: string) =>
-      db
-        .update(KnowledgeLibraryTable)
-        .set({ status: "failed", time_updated: Date.now() })
         .where(eq(KnowledgeLibraryTable.id, libraryID))
         .run()
         .pipe(Effect.orDie)
@@ -411,7 +437,9 @@ const layer = Layer.effect(
       const indexed = yield* summarize(libraryID, input, project).pipe(
         Effect.catch(() => Effect.succeed(false)),
       )
-      if (!indexed) yield* markFailed(libraryID)
+      // Slices are searchable without a summary. A model that is missing, offline, or too slow must
+      // not report the library as failed when its index is already usable.
+      if (!indexed) yield* markReady(libraryID)
     })
 
     return Service.of({
@@ -451,7 +479,6 @@ const layer = Layer.effect(
             kind: document.kind,
             size: document.size,
             hash: hash(document.text),
-            text: document.text,
           },
           pieces: chunks(document.text).map((text, ordinal) => ({
             library_id: libraryID,
@@ -505,7 +532,6 @@ const layer = Layer.effect(
                     kind: document.row.kind,
                     size: document.row.size,
                     hash: document.row.hash,
-                    text: document.row.text,
                   },
                 })
                 .run()
@@ -554,15 +580,8 @@ const layer = Layer.effect(
       }),
       /** One stored document's text; the server is the only place it exists. */
       read: Effect.fn("Knowledge.read")(function* (libraryID: string, path: string) {
-        const rows = yield* db
-          .select({ text: KnowledgeDocumentTable.text })
-          .from(KnowledgeDocumentTable)
-          .where(and(eq(KnowledgeDocumentTable.library_id, libraryID), eq(KnowledgeDocumentTable.path, path)))
-          .limit(1)
-          .all()
-          .pipe(Effect.orDie)
-
-        return rows[0]?.text.slice(0, MAX_DOCUMENT_READ) ?? ""
+        const text = yield* readText(libraryID, path)
+        return text.slice(0, MAX_DOCUMENT_READ)
       }),
       /** Drops documents and their slices. The desktop app removes the same entries from its index. */
       removeDocuments: Effect.fn("Knowledge.removeDocuments")(function* (
@@ -754,19 +773,22 @@ const layer = Layer.effect(
             const matches = hits + (tokens.length > 0 && name.toLocaleLowerCase().includes(tokens[0] ?? "") ? 1 : 0)
             const lexical = tokens.length === 0 ? 0 : hits / tokens.length
             const vector =
-              queryVector && row.embedding && embedder !== undefined && row.embed_version === embedder.version
-                ? Math.max(0, Math.min(1, dot(queryVector, decodeVector(row.embedding))))
+              queryVector && row.embedding && row.embed_version === embedder?.version
+                ? dot(queryVector, decodeVector(row.embedding))
                 : undefined
 
             if (matches === 0 && (vector === undefined || vector < VECTOR_FLOOR)) continue
-            keep(vector === undefined ? lexical : VECTOR_WEIGHT * vector + LEXICAL_WEIGHT * lexical, () => ({
-              libraryID: row.libraryID,
-              libraryName: row.libraryName,
-              path: row.path,
-              name,
-              ordinal: row.ordinal,
-              text: excerpt(row.text, tokens),
-            }))
+            keep(
+              vector === undefined ? lexical : VECTOR_WEIGHT * Math.max(0, Math.min(1, vector)) + LEXICAL_WEIGHT * lexical,
+              () => ({
+                libraryID: row.libraryID,
+                libraryName: row.libraryName,
+                path: row.path,
+                name,
+                ordinal: row.ordinal,
+                text: row.text,
+              }),
+            )
           }
 
           if (rows.length < SCAN_BATCH) break

@@ -102,6 +102,12 @@ export const KnowledgeDeleteFiles = Rpc.make("KnowledgeDeleteFiles", {
   success: Schema.Struct({}),
 })
 
+/** Records that the imported documents reached the server, so a failed upload can be retried. */
+export const KnowledgeMarkSynced = Rpc.make("KnowledgeMarkSynced", {
+  payload: { libraryID: Schema.String, paths: Schema.Array(Schema.String) },
+  success: Schema.Struct({}),
+})
+
 /** Everything a library already holds, so a reopened workspace rebuilds its index from storage. */
 export const KnowledgeListFiles = Rpc.make("KnowledgeListFiles", {
   payload: { libraryID: Schema.String },
@@ -118,6 +124,7 @@ export const KnowledgeRpcs = RpcGroup.make(
   KnowledgePickSources,
   KnowledgeImportPaths,
   KnowledgeDeleteFiles,
+  KnowledgeMarkSynced,
   KnowledgeListFiles,
   KnowledgeImportStatus,
 )

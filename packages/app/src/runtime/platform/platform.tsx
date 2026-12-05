@@ -227,6 +227,7 @@ type PlatformBase = {
     discards: ReadonlyArray<KnowledgeDiscard>
   }>
   deleteKnowledgeFiles?(libraryID: string, paths: string[]): Promise<void>
+  markKnowledgeSynced?(libraryID: string, paths: string[]): Promise<void>
   listKnowledgeFiles?(input: { libraryID: string }): Promise<{ files: ReadonlyArray<KnowledgeFileEntry> }>
   knowledgeImportStatus?(libraryID: string): Promise<{ progress: KnowledgeImportProgress | null }>
   onKnowledgeImportProgress?(callback: (progress: KnowledgeImportProgress) => void): () => void

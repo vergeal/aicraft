@@ -47,6 +47,7 @@ export const knowledgeHandlers = KnowledgeRpcs.toLayer(
           .pipe(Effect.orDie)
       },
       KnowledgeDeleteFiles: ({ libraryID, paths }) => knowledge.deleteFiles(libraryID, paths).pipe(Effect.orDie),
+      KnowledgeMarkSynced: ({ libraryID, paths }) => knowledge.markSynced(libraryID, paths).pipe(Effect.orDie),
       KnowledgeListFiles: ({ libraryID }) =>
         knowledge.entries(libraryID).pipe(
           Effect.map((files) => ({ files })),

@@ -104,7 +104,6 @@ const schema: Omit<DatabaseMigration.Migration, "id"> = {
           \`kind\` text NOT NULL,
           \`size\` integer NOT NULL,
           \`hash\` text NOT NULL,
-          \`text\` text NOT NULL,
           CONSTRAINT \`knowledge_document_pk\` PRIMARY KEY(\`library_id\`, \`path\`),
           CONSTRAINT \`fk_knowledge_document_library_id_knowledge_library_id_fk\` FOREIGN KEY (\`library_id\`) REFERENCES \`knowledge_library\`(\`id\`) ON DELETE CASCADE
         );

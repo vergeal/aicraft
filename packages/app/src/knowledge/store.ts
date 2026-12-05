@@ -56,14 +56,6 @@ export type KnowledgeFile = {
   processing?: KnowledgeFileProcessing
 }
 
-/** One Agent allowed to read a library. `write` is a local preference; the server index stays read-only. */
-export type KnowledgeAgentGrant = {
-  agentID: string
-  name: string
-  write: boolean
-  addedAt: number
-}
-
 /** A document the import judged off-topic for the library's own description. */
 export type KnowledgeFlag = {
   /** Library path of the flagged document. */
@@ -91,7 +83,6 @@ export type KnowledgeLibrary = {
   /** Last time the library was opened, for the recent list. */
   openedAt?: number
   updatedAt?: number
-  agents?: KnowledgeAgentGrant[]
   /** Folders the user created to file documents into, beyond the imported roots. */
   folders?: string[]
 }
@@ -140,13 +131,6 @@ const Flag = Persistence.struct({
   reason: Schema.String,
 })
 
-const AgentGrant = Persistence.struct({
-  agentID: Schema.String,
-  name: Schema.String,
-  write: Schema.Boolean,
-  addedAt: Schema.Finite,
-})
-
 const Library = Persistence.struct({
   id: Schema.String,
   name: Schema.String,
@@ -161,7 +145,6 @@ const Library = Persistence.struct({
   favorite: Persistence.optional(Schema.Boolean),
   openedAt: Persistence.optional(Schema.Finite),
   updatedAt: Persistence.optional(Schema.Finite),
-  agents: Persistence.optional(Persistence.array(AgentGrant)),
   folders: Persistence.optional(Persistence.array(Schema.String)),
 })
 
@@ -372,7 +355,6 @@ export function useKnowledgeLibraries() {
             : library,
         ),
       ),
-    setAgents: (id: string, agents: ReadonlyArray<KnowledgeAgentGrant>) => update(id, { agents: [...agents] }),
     removeFiles: (id: string, paths: ReadonlyArray<string>) => {
       const removed = new Set(paths)
 

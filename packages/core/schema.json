@@ -1,8 +1,8 @@
 {
   "version": "7",
   "dialect": "sqlite",
-  "id": "1b5b2523-8fd7-40f0-bebd-27ee476531fa",
-  "prevIds": ["35a0319c-80e3-4ada-ba69-a1d3c8252bf1"],
+  "id": "23d294d7-6a35-4316-9cc1-c3cbe7c2fec7",
+  "prevIds": ["1b5b2523-8fd7-40f0-bebd-27ee476531fa"],
   "ddl": [
     {
       "name": "account_state",
@@ -769,16 +769,6 @@
       "default": null,
       "generated": null,
       "name": "hash",
-      "entityType": "columns",
-      "table": "knowledge_document"
-    },
-    {
-      "type": "text",
-      "notNull": true,
-      "autoincrement": false,
-      "default": null,
-      "generated": null,
-      "name": "text",
       "entityType": "columns",
       "table": "knowledge_document"
     },

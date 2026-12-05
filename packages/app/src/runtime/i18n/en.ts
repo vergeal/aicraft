@@ -2157,6 +2157,8 @@ export const dict = {
   "knowledge.import.progress": "{{processed}} / {{total}}",
   "knowledge.import.failed": "Import failed: {{message}}",
   "knowledge.import.uploadFailed": "Saved locally, but the server copy failed: {{message}}",
+  "knowledge.remove.failed": "Could not remove these documents from the server: {{message}}",
+  "knowledge.delete.failed": "Could not delete the server copy: {{message}}",
   "knowledge.import.added.one": "{{count}} file added",
   "knowledge.import.added.other": "{{count}} files added",
   "knowledge.import.duplicates.one": "{{count}} duplicate skipped",

@@ -444,7 +444,7 @@ export function LibraryView() {
                               <Show when={toneOf(status)}>
                                 <span class="kb-dot" aria-hidden="true" />
                               </Show>
-                              {statusLabel(status)} <span class="n">{countOf(status)}</span>
+                              {statusLabel(status)} <span class="kb-count">{countOf(status)}</span>
                             </SegmentedControlItem>
                           </Show>
                         )}

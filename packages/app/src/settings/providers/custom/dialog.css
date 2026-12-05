@@ -312,7 +312,6 @@
 }
 
 .settings-provider-dialog-models-count {
-  margin-inline-start: var(--settings-space-1);
   color: var(--v2-text-text-faint);
   font-variant-numeric: tabular-nums;
 }

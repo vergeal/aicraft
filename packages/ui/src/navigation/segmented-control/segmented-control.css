@@ -2,6 +2,12 @@
   width: 100%;
 }
 
+/* A full-width control shares the track evenly; an auto-width one lets each
+   label take the room it needs instead of splitting the track in half. */
+[data-slot="segmented-control-v2"].segmented-control-v2--full-width [data-slot="segmented-control-v2-item"] {
+  flex: 1 1 0;
+}
+
 [data-slot="segmented-control-v2"] {
   position: relative;
   isolation: isolate;
@@ -65,7 +71,7 @@
   justify-content: center;
   align-items: center;
   padding: 0 12px;
-  flex: 1 1 0;
+  flex: 0 1 auto;
   min-width: 0;
   height: 28px;
   margin: 0;
@@ -121,6 +127,7 @@
   flex-direction: row;
   justify-content: center;
   align-items: center;
+  column-gap: 4px;
   padding: 0;
   min-width: 0;
   max-width: 100%;

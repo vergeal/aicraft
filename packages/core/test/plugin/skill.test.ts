@@ -37,14 +37,7 @@ describe("SkillPlugin.Plugin", () => {
       const skills = yield* skill.list()
       const report = skills.find((item) => item.id === "report")
 
-      expect(skills).toContainEqual(
-        expect.objectContaining({
-          id: "aicraft",
-          name: "AI Craft 使用指南",
-          path: "skill://aicraft/SKILL.md",
-          description: expect.stringContaining("回答一切关于 AI Craft 自身的问题"),
-        }),
-      )
+      expect(skills.some((item) => item.id === "aicraft")).toBe(false)
       expect(skills).toContainEqual(
         expect.objectContaining({
           id: "report",

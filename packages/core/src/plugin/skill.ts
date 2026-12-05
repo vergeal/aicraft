@@ -8,11 +8,9 @@ import { Document } from "@aicraft/schema/config"
 import { Effect } from "effect"
 import { Config } from "../config.js"
 import os from "os"
-import aicraftContent from "./skill/aicraft.md" with { type: "text" }
 import reportContent from "./skill/report.md" with { type: "text" }
 import creatorContent from "./skill/creator.md" with { type: "text" }
 
-export const AicraftContent = aicraftContent
 export const ReportContent = reportContent
 export const CreatorContent = creatorContent
 
@@ -22,7 +20,6 @@ export const Plugin = define({
     const reportContent = yield* reportContentWithDiagnostics(ctx.app)
     // Each built-in skill is the same SKILL.md package a published skill ships, read the same way.
     yield* ctx.skill.transform((editor) => {
-      editor.add(SkillPackage.read("aicraft", AicraftContent))
       editor.add(SkillPackage.read("report", reportContent))
       editor.add(SkillPackage.read("creator", CreatorContent))
     })

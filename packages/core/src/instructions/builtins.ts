@@ -9,10 +9,7 @@ import type { SessionSchema } from "../session/schema.js"
 import { Instructions } from "./index.js"
 
 export interface Interface {
-  readonly load: (session: {
-    readonly id: SessionSchema.ID
-    readonly title?: string
-  }) => Effect.Effect<Instructions.List>
+  readonly load: (session: { readonly id: SessionSchema.ID }) => Effect.Effect<Instructions.List>
 }
 
 export class Service extends Context.Service<Service, Interface>()("@aicraft/InstructionBuiltIns") {}
@@ -32,12 +29,14 @@ const layer = Layer.effect(
               // runs, so declaring L5 re-sent the block on every one of 1536 steps. Frozen into the baseline,
               // it reaches the request once; a location change becomes an L4 notice through the ledger, which
               // is what `changed` below is for. The date is its own source: it changes at midnight without the
-              // environment changing, and this block does not repeat it.
+              // environment changing, and this block does not repeat it. Only the Session ID is stated: the
+              // title is generated after the first Step and regenerated later, so including it would restate
+              // the whole environment as an L4 notice on every rename.
               codec: Schema.toCodecJson(Schema.String),
               read: Effect.succeed(
                 [
                   `Working directory: ${location.directory}`,
-                  `Session: ${session.title?.trim() || session.id}`,
+                  `Session: ${session.id}`,
                   `Temporary: ${global.tmp}`,
                   `System: ${os.type()} ${os.release()}`,
                 ].join("\n"),

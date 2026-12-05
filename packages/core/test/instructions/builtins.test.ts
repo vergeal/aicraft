@@ -15,7 +15,7 @@ import { readInitial, readUpdate } from "../lib/instructions"
 
 const directory = AbsolutePath.make(FSUtil.resolve("/repo/packages/core"))
 const projectDirectory = AbsolutePath.make(FSUtil.resolve("/repo"))
-const session = { id: SessionSchema.ID.make("ses_builtins"), title: "Test session" }
+const session = { id: SessionSchema.ID.make("ses_builtins") }
 const timestamp = Date.parse("2026-06-03T12:00:00.000Z")
 const temporary = os.tmpdir()
 const localDate = (time: number) => new Date(time).toISOString().slice(0, 10)
@@ -45,7 +45,7 @@ describe("InstructionBuiltIns", () => {
       expect(initialized.text).toBe(
         [
           `Working directory: ${directory}`,
-          `Session: ${session.title}`,
+          `Session: ${session.id}`,
           `Temporary: ${temporary}`,
           `System: ${os.type()} ${os.release()}`,
           "",

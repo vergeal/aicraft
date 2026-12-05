@@ -99,13 +99,13 @@ function encodeListCursor(messageID: string, order: "asc" | "desc", direction: "
   return btoa(binary).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "")
 }
 
-// A page fetched around a remembered row joins the transcript at its own place: message IDs are time-ordered,
-// so the merge sorts instead of assuming the page lands below (or above) everything already loaded.
-function mergeAround(existing: SessionMessageInfo[], fetched: SessionMessageInfo[]) {
-  const ids = new Set(existing.map((item) => item.id))
-  const fresh = fetched.filter((item) => !ids.has(item.id))
-  if (fresh.length === 0) return existing
-  return [...existing, ...fresh].sort((a, b) => (a.id < b.id ? -1 : a.id > b.id ? 1 : 0))
+// A restore page holds the remembered row and the rows before it, so it joins the newest window from the front.
+// A message id is allocated before its row is written: a prompt queued behind a running step or an injected
+// context block can carry an id that does not match its session sequence, so the transcript is never sorted by id.
+function mergeAround(existing: SessionMessageInfo[], fetched: SessionMessageInfo[], limit: number) {
+  const latest = existing.slice(-limit)
+  const ids = new Set(latest.map((item) => item.id))
+  return [...fetched.filter((item) => !ids.has(item.id)), ...latest]
 }
 
 // The transcript keeps the newest page plus the page around the remembered row. Each activation pages one
@@ -117,7 +117,8 @@ const messageWindow = 80
 function windowAround(messages: SessionMessageInfo[], anchorID: string, limit: number) {
   if (messages.length <= limit) return messages
 
-  const latest = messages.slice(-limit)
+  const latestStart = messages.length - limit
+  const latest = messages.slice(latestStart)
 
   if (latest.some((item) => item.id === anchorID)) return latest
 
@@ -126,8 +127,13 @@ function windowAround(messages: SessionMessageInfo[], anchorID: string, limit: n
   if (anchor === -1) return latest
 
   const half = Math.floor(limit / 4)
-  const around = messages.slice(Math.max(0, anchor - half), anchor + half + 1)
-  return [...around, ...latest].sort((a, b) => (a.id < b.id ? -1 : a.id > b.id ? 1 : 0))
+  const start = Math.max(0, anchor - half)
+  const end = anchor + half + 1
+
+  // The around slice already reaches the newest window: one slice keeps transcript order without repeating rows.
+  if (end > latestStart) return messages.slice(start)
+
+  return [...messages.slice(start, end), ...latest]
 }
 // Trailing window for event bursts that each ask for the same refetch.
 export const settleMs = 150
@@ -1987,7 +1993,11 @@ export function createData(config: CreateDataInput) {
               .catch(evictMissing)
             if (signal?.aborted) return "aborted"
             const messages = windowAround(
-              mergeAround(store.session.message[sessionID] ?? [], [...page.data.map(stored), stored(anchor)]),
+              mergeAround(
+                store.session.message[sessionID] ?? [],
+                [...page.data.map(stored), stored(anchor)],
+                messageWindow,
+              ),
               messageID,
               messageWindow,
             )

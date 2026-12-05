@@ -1548,6 +1548,51 @@ function activityFixture(read: () => Response | Promise<Response>, sessions: Ses
   }))
 }
 
+test("restores a remembered row in session order instead of by message id", async () => {
+  const rows = Array.from({ length: 80 }, (_, index) => ({
+    id: `msg_${String(index + 1).padStart(3, "0")}`,
+    type: "user",
+    text: `row ${index + 1}`,
+    time: { created: index + 1 },
+  }))
+  const api = Aicraft.make({
+    baseUrl: "http://aicraft.local",
+    fetch: async (input, init) => {
+      const url = new URL((input instanceof Request ? input : new Request(input, init)).url)
+      if (url.pathname === "/api/session/ses_refresh/message/msg_zzz")
+        return Response.json({ data: { id: "msg_zzz", type: "user", text: "restored", time: { created: 0 } } })
+      if (url.pathname === "/api/session/ses_refresh/message") {
+        if (url.searchParams.get("cursor"))
+          return Response.json({
+            data: [{ id: "msg_000", type: "user", text: "oldest", time: { created: 0 } }],
+            cursor: {},
+          })
+        return Response.json({ data: [...rows].reverse(), cursor: {} })
+      }
+      return Response.json({ data: [], cursor: {} })
+    },
+  })
+  const setup = createRoot((dispose) => ({
+    data: createData({
+      api: () => api,
+      directory: "/project",
+      initialMessageLimit: () => 80,
+      event: { on: () => () => {}, listen: () => () => {} },
+    }),
+    dispose,
+  }))
+  try {
+    await setup.data.session.message.sync("ses_refresh")
+    expect(await setup.data.session.message.loadAround("ses_refresh", "msg_zzz")).toBe("loaded")
+    // The anchor's id is newer than every loaded row, but it opens the transcript: never sort by id.
+    const ids = setup.data.session.message.list("ses_refresh").map((message) => message.id)
+    expect(ids).toEqual(["msg_000", "msg_zzz", ...rows.map((row) => row.id)])
+    expect(new Set(ids).size).toBe(ids.length)
+  } finally {
+    setup.dispose()
+  }
+})
+
 async function wait(check: () => boolean) {
   const started = Date.now()
   while (!check()) {

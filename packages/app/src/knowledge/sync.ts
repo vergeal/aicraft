@@ -10,18 +10,24 @@ export async function syncKnowledgeLibrary(input: {
   api: ServerApi
   platform: Platform
   library: KnowledgeLibrary
+  onProgress?: (progress: { read: number; total: number; current: string }) => void
 }) {
   const read = input.platform.readKnowledgeFile
 
   if (!read) throw new Error("Synchronizing a knowledge library needs the desktop app")
 
   const documents = []
+  const files = input.library.files
 
   // Reading through IPC one file at a time keeps a large library from stalling the main process.
-  for (const file of input.library.files) {
+  for (const [index, file] of files.entries()) {
+    input.onProgress?.({ read: index, total: files.length, current: file.name })
     const { text } = await read({ libraryID: input.library.id, path: file.path })
     documents.push({ path: file.path, name: file.name, kind: file.kind, size: file.size, text })
   }
+
+  // The whole copy leaves in one request, so the count runs out while the upload is still going.
+  input.onProgress?.({ read: files.length, total: files.length, current: "" })
 
   return input.api.experimental["server.knowledge"].sync({
     libraryID: input.library.id,

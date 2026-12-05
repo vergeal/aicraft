@@ -2,11 +2,12 @@ import { Icon } from "@aicraft/ui/icon"
 import { SegmentedControl, SegmentedControlItem } from "@aicraft/ui/segmented-control"
 import { useLanguage } from "@/runtime/i18n/language"
 import { usePlatform } from "@/runtime/platform/platform"
-import { createEffect, createMemo, For, Show } from "solid-js"
+import { createEffect, createMemo, For, on, Show } from "solid-js"
 import { DISCARD_GROUPS } from "../display"
 import { knowledgeImports } from "../import-status"
+import { ImportPanel } from "../model"
 import type { KnowledgeFileStatus } from "../store"
-import { FileStatus, View } from "./bits"
+import { FileStatus, Pager, View } from "./bits"
 import { useWorkspace } from "./context"
 import {
   FILE_TYPE_GROUPS,
@@ -25,6 +26,8 @@ import {
 import type { FileStatusFilter, MenuItem } from "./state"
 
 const ACTIVE_STATUSES: ReadonlyArray<KnowledgeFileStatus> = ["pending", "parsing", "indexing"]
+
+const PAGE_SIZE = 20
 
 /** What an import left out is explained per reason; the chip counts what the dialog can list. */
 const DISCARD_LABELS = {
@@ -99,9 +102,21 @@ export function LibraryView() {
       }),
   )
 
+  const pageCount = createMemo(() => Math.max(1, Math.ceil(filtered().length / PAGE_SIZE)))
+  const page = createMemo(() => Math.min(Math.max(1, ws.ui.store.filePage), pageCount()))
+  const paged = createMemo(() => filtered().slice((page() - 1) * PAGE_SIZE, page() * PAGE_SIZE))
+
+  // A new filter means a new result set: start it at the top instead of clamping the old page.
+  createEffect(
+    on(
+      () => [ws.ui.store.query, ws.ui.store.status, ws.ui.store.folder, ws.ui.store.type],
+      () => ws.ui.setStore("filePage", 1),
+      { defer: true },
+    ),
+  )
+
   const chunks = createMemo(() => own().reduce((total, file) => total + fileChunks(file), 0))
   const failed = createMemo(() => own().filter((file) => fileStatus(file) === "failed").length)
-
   const active = createMemo(() => own().filter((file) => ACTIVE_STATUSES.includes(fileStatus(file))).length)
 
   const ready = createMemo(() => own().length - active() - failed())
@@ -354,13 +369,12 @@ export function LibraryView() {
   }
 
   createEffect(() => {
-    // Entering the library directly (or after a reload) still needs the desktop file list.
+    // Entering the library directly (or after a reload) still needs the desktop file list. Reading the
+    // library here would make this effect depend on the list it refreshes: every refresh rewrites the
+    // files, reruns the effect, and detaches every row before a click can land.
     const id = ws.ui.store.libraryID
 
     if (!id) return
-    const lib = ws.knowledge.libraries.get(id)
-
-    if (!lib) return
     void ws.data.refreshLibrary(id).catch(() => undefined)
   })
 
@@ -473,6 +487,10 @@ export function LibraryView() {
                     }}
                   </For>
                 </div>
+              </Show>
+
+              <Show when={ws.knowledge.job()}>
+                {(job) => <ImportPanel job={job()} />}
               </Show>
 
               <Show when={own().length > 0}>
@@ -589,7 +607,7 @@ export function LibraryView() {
                 }
               >
                 <div class="kb-files">
-                  <For each={filtered()}>
+                  <For each={paged()}>
                     {(file) => (
                       <div
                         class="kb-file"
@@ -633,10 +651,12 @@ export function LibraryView() {
                       </div>
                     )}
                   </For>
+                  <Pager page={page()} count={pageCount()} onPage={(next) => ws.ui.setStore("filePage", next)} />
                   <p class="kb-foot">
-                    {language.t("knowledge.workspace.library.foot.shown", {
-                      shown: filtered().length,
-                      total: own().length,
+                    {language.t("knowledge.workspace.library.foot.range", {
+                      from: (page() - 1) * PAGE_SIZE + 1,
+                      to: Math.min(page() * PAGE_SIZE, filtered().length),
+                      total: filtered().length,
                     })}
                     <Show when={importing()}>
                       {(job) => (

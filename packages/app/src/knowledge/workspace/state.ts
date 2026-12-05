@@ -52,6 +52,8 @@ type WorkspaceStore = {
   status: FileStatusFilter
   sort: FileSort
   query: string
+  /** 1-based page of the file list; the view clamps it against the filtered length. */
+  filePage: number
   selected: string[]
   jobTab: JobTab
   agentLibraryID: string | undefined
@@ -77,6 +79,7 @@ export function createWorkspaceState() {
     status: "all",
     sort: "updated",
     query: "",
+    filePage: 1,
     selected: [],
     jobTab: "active",
     agentLibraryID: undefined,
@@ -107,6 +110,7 @@ export function createWorkspaceState() {
       type: "all",
       status: "all",
       query: "",
+      filePage: 1,
       selected: [],
       docPath: undefined,
     })
@@ -124,7 +128,8 @@ export function createWorkspaceState() {
 
   const closeDoc = () => setStore("docPath", undefined)
 
-  const clearFileFilters = () => setStore({ folder: "all", type: "all", status: "all", query: "", selected: [] })
+  const clearFileFilters = () =>
+    setStore({ folder: "all", type: "all", status: "all", query: "", filePage: 1, selected: [] })
 
   const toggleSelected = (path: string, checked: boolean) =>
     setStore("selected", (current) =>

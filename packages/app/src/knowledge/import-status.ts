@@ -3,7 +3,7 @@ import type { KnowledgeImportProgress } from "@/runtime/platform/platform"
 
 /** One import the workspace is following; `summarize` is the description request after the files land. */
 export type KnowledgeImportJob = Omit<KnowledgeImportProgress, "stage"> & {
-  stage: KnowledgeImportProgress["stage"] | "summarize"
+  stage: KnowledgeImportProgress["stage"] | "summarize" | "upload"
 }
 
 const [state, setState] = createStore<{ jobs: Record<string, KnowledgeImportJob> }>({ jobs: {} })
@@ -32,6 +32,17 @@ export const knowledgeImports = {
     if (!state.jobs[libraryID]) return
 
     setState("jobs", libraryID, "stage", stage)
+  },
+  /** The server copy is read from disk after the files land; that read is the slow part. */
+  upload: (libraryID: string, progress: { read: number; total: number; current: string }) => {
+    if (!state.jobs[libraryID]) return
+
+    setState("jobs", libraryID, {
+      stage: "upload",
+      processed: progress.read,
+      total: progress.total,
+      current: progress.current,
+    })
   },
   end: (libraryID: string) =>
     setState("jobs", (jobs) => {

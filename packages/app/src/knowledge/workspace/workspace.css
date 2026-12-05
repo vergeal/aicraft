@@ -665,24 +665,21 @@
 /* ---------------------------------------------------------------------
    List rows
 
-   结果行 36–48 高、圆角 8、内边距 6 12；行之间 0.5px 分隔。
+   结果行 48–58 高、圆角 8、内边距 10 12；行与行之间留 2px。
    --------------------------------------------------------------------- */
 
 .kbw .kb-rows {
   display: flex;
   flex-direction: column;
-}
-
-.kbw .kb-rows > * + * {
-  border-top: 0.5px solid var(--v2-border-border-muted);
+  gap: 2px;
 }
 
 .kbw .kb-row {
   display: grid;
-  min-height: 48px;
+  min-height: 52px;
   align-items: center;
   gap: 12px;
-  padding: 6px 12px;
+  padding: 10px 12px;
   grid-template-columns: 28px minmax(0, 1fr) 104px 16px;
   border-radius: var(--radius-md);
 }
@@ -697,7 +694,7 @@
 
 /* 最近打开只有名称、位置与时间。 */
 .kbw .kb-row[data-kind="recent"] {
-  min-height: 44px;
+  min-height: 48px;
   grid-template-columns: 28px minmax(0, 1fr) 96px;
 }
 
@@ -791,6 +788,71 @@
   display: flex;
   justify-content: flex-end;
   gap: 4px;
+}
+
+/* ---------------------------------------------------------------------
+   Pager
+
+   分页控件与列表同一列居中：上一页/下一页是文字按钮，页码 28 高，
+   当前页用 layer-02 底色，不换颜色。
+   --------------------------------------------------------------------- */
+
+.kbw .kb-pager {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  margin-top: 16px;
+  font-variant-numeric: tabular-nums;
+}
+
+.kbw .kb-pager-step,
+.kbw .kb-pager-num {
+  display: inline-flex;
+  height: 28px;
+  min-width: 28px;
+  align-items: center;
+  justify-content: center;
+  padding: 0 8px;
+  border-radius: var(--radius-sm);
+  color: var(--v2-text-text-muted);
+  font-size: 12px;
+  line-height: 16px;
+  font-weight: 500;
+  transition:
+    background-color 85ms ease-out,
+    color 85ms ease-out;
+}
+
+.kbw .kb-pager-step:hover,
+.kbw .kb-pager-num:hover {
+  background: var(--v2-overlay-simple-overlay-hover);
+  color: var(--v2-text-text-base);
+}
+
+.kbw .kb-pager-num[aria-current="page"] {
+  background: var(--v2-background-bg-layer-02);
+  color: var(--v2-text-text-base);
+  font-weight: 600;
+}
+
+.kbw .kb-pager-step:disabled {
+  cursor: default;
+  opacity: 0.4;
+}
+
+.kbw .kb-pager-step:disabled:hover {
+  background: transparent;
+  color: var(--v2-text-text-muted);
+}
+
+.kbw .kb-pager-gap {
+  display: inline-flex;
+  min-width: 20px;
+  justify-content: center;
+  color: var(--v2-text-text-faint);
+  font-size: 12px;
+  line-height: 16px;
 }
 
 /* ---------------------------------------------------------------------
@@ -915,32 +977,22 @@
 .kbw .kb-files {
   display: flex;
   flex-direction: column;
+  gap: 4px;
   margin-top: 20px;
 }
 
 .kbw .kb-file {
   position: relative;
   display: grid;
-  min-height: 44px;
+  min-height: 50px;
   align-items: center;
   gap: 12px;
   margin: 0 -12px;
-  padding: 6px 12px;
+  padding: 9px 12px;
   grid-template-columns: minmax(0, 1fr) 104px 80px 28px;
   border-radius: var(--radius-md);
   cursor: pointer;
   transition: background-color 85ms ease-out;
-}
-
-.kbw .kb-file + .kb-file::before {
-  position: absolute;
-  top: 0;
-  right: 12px;
-  left: 12px;
-  height: 0.5px;
-  background: var(--v2-border-border-muted);
-  content: "";
-  pointer-events: none;
 }
 
 .kbw .kb-file:hover {

@@ -215,16 +215,17 @@ export function createKnowledge() {
    * A server copy exists only after a project linked the library. Edits keep that copy current, and
    * libraries nobody linked stay local.
    */
-  const mirrorServerCopy = (libraryID: string) => {
+  const mirrorServerCopy = async (
+    libraryID: string,
+    onProgress?: (progress: { read: number; total: number; current: string }) => void,
+  ) => {
     const api = knowledgeApi()
     const target = libraries.get(libraryID)
 
     if (!api || !target || platform.platform !== "desktop" || !platform.readKnowledgeFile) return
+    if (!(await isKnowledgeLibraryOnServer(api, libraryID))) return
 
-    void (async () => {
-      if (!(await isKnowledgeLibraryOnServer(api, libraryID))) return
-      await syncKnowledgeLibrary({ api, platform, library: target })
-    })().catch(() => undefined)
+    await syncKnowledgeLibrary({ api, platform, library: target, onProgress })
   }
 
   const dropServerCopy = (libraryID: string) => {
@@ -244,7 +245,7 @@ export function createKnowledge() {
         onRemove={() => {
           forgetFiles(target, [file.path])
           libraries.removeFiles(target.id, [file.path])
-          mirrorServerCopy(target.id)
+          void mirrorServerCopy(target.id).catch(() => undefined)
 
           if (previewPath(preview()) === file.path) closePreview()
         }}
@@ -281,7 +282,7 @@ export function createKnowledge() {
 
     forgetFiles(target, paths)
     libraries.removeFiles(target.id, paths)
-    mirrorServerCopy(target.id)
+    void mirrorServerCopy(target.id).catch(() => undefined)
 
     if (paths.includes(previewPath(preview()))) closePreview()
     setState("selectedFiles", (current) => current.filter((path) => !paths.includes(path)))
@@ -353,10 +354,22 @@ export function createKnowledge() {
 
       if (stored) libraries.setFiles(target.id, stored.files)
 
-      mirrorServerCopy(target.id)
-
       setState("selectedFiles", [])
       closePreview()
+
+      // The server keeps the copy the knowledge agent searches, so its upload keeps reporting after
+      // the files land. A failure here does not undo the import, so it is reported apart from it.
+      try {
+        await mirrorServerCopy(target.id, (progress) => knowledgeImports.upload(target.id, progress))
+      } catch (error) {
+        setState(
+          "importError",
+          language.t("knowledge.import.uploadFailed", {
+            message: error instanceof Error ? error.message : String(error),
+          }),
+        )
+      }
+
       knowledgeImports.stage(target.id, "summarize")
 
       // Re-importing a folder adds nothing, and an empty excerpt set cannot describe the library.
@@ -438,7 +451,7 @@ export function createKnowledge() {
 
     forgetFiles(target, paths)
     libraries.removeFiles(target.id, paths)
-    mirrorServerCopy(target.id)
+    void mirrorServerCopy(target.id).catch(() => undefined)
 
     if (paths.includes(previewPath(preview()))) closePreview()
     setState("selectedFiles", [])
@@ -725,7 +738,7 @@ function FlaggedFileDialog(props: { name: string; reason: string; onKeep: () => 
   )
 }
 
-type ImportStage = "scan" | "convert" | "dedupe" | "summarize"
+type ImportStage = "scan" | "convert" | "dedupe" | "upload" | "summarize"
 
 /** Shows the import pipeline: which step runs, the file being read and what has been kept so far. */
 export function ImportPanel(props: { job: KnowledgeImportJob }) {

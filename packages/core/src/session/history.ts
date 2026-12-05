@@ -243,7 +243,7 @@ const messageEntries = Effect.fnUntraced(function* (
  *
  * A compaction is the one reset point: the new epoch freezes the system segment with the current values, so
  * every statement that only said "this changed" is spent. Instruction notices (`<system-reminder>` blocks)
- * are dropped, and memory rows (`<mem id seq op>`) are folded to the newest statement per id — a removal
+ * are dropped, and memory rows (`<mem id seq state>`) are folded to the newest statement per id — a removal
  * drops the id entirely, because the record it named no longer exists.
  *
  * The durable rows stay in place: this shapes what the next request reads, not what the user can review.
@@ -256,8 +256,7 @@ export const foldEpochText = (text: string) => {
       const id = /<mem id="([^"]+)"/.exec(line)?.[1]
       if (id === undefined) continue
       const seq = Number(/\bseq="(\d+)"/.exec(line)?.[1] ?? 0)
-      // Rows written before the attribute was renamed still say `op="delete"`; keep reading them.
-      const removed = /\b(?:state="removed"|op="(?:delete|removed)")/.test(line)
+      const removed = /\bstate="removed"/.test(line)
       const current = kept.get(id)
       if (current !== undefined && current.seq >= seq) continue
       kept.set(id, { line: removed ? "" : line, seq, removed })

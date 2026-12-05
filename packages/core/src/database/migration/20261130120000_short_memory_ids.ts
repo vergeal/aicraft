@@ -87,7 +87,7 @@ const migration: DatabaseMigration.Migration = {
           memory.id = id
           const stored = topics.get(id)
           const attr = stored === undefined ? "" : ` topic="${stored.join(",")}"`
-          if (memory.hash === "removed") return [`<mem id="${id}"${attr} seq="${next}" op="delete"/>`]
+          if (memory.hash === "removed") return [`<mem id="${id}"${attr} seq="${next}" state="removed"/>`]
           // The body is looked up by the id the old line actually used, which is the pre-shortened one.
           return [`<mem id="${id}"${attr} seq="${next}">${bodyOf(data.text!, before)}</mem>`]
         })

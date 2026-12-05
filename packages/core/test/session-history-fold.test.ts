@@ -38,13 +38,6 @@ describe("foldEpochText", () => {
     expect(foldEpochText(text)).toBe("")
   })
 
-  test("reads a removal written in the old attribute form", () => {
-    const text = ["<memory>", '<mem id="m1" seq="1">body</mem>', '<mem id="m1" seq="2" op="delete"/>', "</memory>"].join(
-      "\n",
-    )
-    expect(foldEpochText(text)).toBe("")
-  })
-
   test("leaves text without notices or memory untouched", () => {
     expect(foldEpochText("plain history")).toBe("plain history")
   })

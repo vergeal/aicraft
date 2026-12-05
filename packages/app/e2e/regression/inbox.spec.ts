@@ -27,7 +27,6 @@ const schedule = {
 const library = {
   id: "lib_inbox",
   name: "Handbook",
-  keywords: [],
   status: "ready",
   documentCount: 12,
   chunkCount: 40,

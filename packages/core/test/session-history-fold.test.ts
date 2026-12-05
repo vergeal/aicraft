@@ -18,17 +18,27 @@ describe("foldEpochText", () => {
       "<memory>",
       '<mem id="m1" seq="1">old body</mem>',
       '<mem id="m2" seq="2">other</mem>',
-      '<mem id="m1" seq="3" op="update">new body</mem>',
+      '<mem id="m1" seq="3">new body</mem>',
       "</memory>",
     ].join("\n")
     expect(foldEpochText(text)).toBe(
-      ["<memory>", '<mem id="m1" seq="3" op="update">new body</mem>', '<mem id="m2" seq="2">other</mem>', "</memory>"].join(
+      ["<memory>", '<mem id="m1" seq="3">new body</mem>', '<mem id="m2" seq="2">other</mem>', "</memory>"].join(
         "\n",
       ),
     )
   })
 
   test("a removal drops the whole id", () => {
+    const text = [
+      "<memory>",
+      '<mem id="m1" seq="1">body</mem>',
+      '<mem id="m1" seq="2" state="removed"/>',
+      "</memory>",
+    ].join("\n")
+    expect(foldEpochText(text)).toBe("")
+  })
+
+  test("reads a removal written in the old attribute form", () => {
     const text = ["<memory>", '<mem id="m1" seq="1">body</mem>', '<mem id="m1" seq="2" op="delete"/>', "</memory>"].join(
       "\n",
     )

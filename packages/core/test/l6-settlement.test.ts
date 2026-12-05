@@ -97,7 +97,7 @@ describe("L6Settlement", () => {
     }),
   )
 
-  it.effect("states an edited memory under op=update, keeping the id and topic", () =>
+  it.effect("states an edited memory as a plain row, keeping the id and topic", () =>
     Effect.gen(function* () {
       const sessionID = SessionSchema.ID.make("ses_l6_edit")
       const db = yield* setup(sessionID)
@@ -109,7 +109,7 @@ describe("L6Settlement", () => {
       const next = L6Settlement.settle({ known: state.known, absent: [], delivered: [edited], seq: state.nextSeq })
 
       expect(next.append).toBe(
-        '<memory>\n<mem id="mem_ec4aec2f" topic="pp" seq="2" op="update">用户说 pp 表示提交并推送，且只提自己的改动</mem>\n</memory>',
+        '<memory>\n<mem id="mem_ec4aec2f" topic="pp" seq="2">用户说 pp 表示提交并推送，且只提自己的改动</mem>\n</memory>',
       )
       expect(next.items).toEqual([edited])
     }),
@@ -129,7 +129,7 @@ describe("L6Settlement", () => {
         delivered: [],
         seq: state.nextSeq,
       })
-      expect(next.append).toBe('<memory>\n<mem id="mem_ec4aec2f" topic="pp" seq="2" op="delete"/>\n</memory>')
+      expect(next.append).toBe('<memory>\n<mem id="mem_ec4aec2f" topic="pp" seq="2" state="removed"/>\n</memory>')
       expect(next.removed.map((entry) => entry.name)).toEqual(["mem_ec4aec2f"])
 
       // Written down, it stops repeating: the tombstone retires the id.

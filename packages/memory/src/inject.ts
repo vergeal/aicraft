@@ -10,19 +10,20 @@ export const MAX_ENTRY_CHARS = 400
  * baseline as an instruction source (`memory/protocol`) rather than being re-declared by the plugin on every
  * step. It carries the same `<system-reminder>` wrapper the rest of the kernel's system notes use.
  *
- * Two halves, because the model needs both: when to write a memory, and how to read one back out of the
- * transcript. The reading half is a fixed three-step procedure — the settled rows in history are the whole
- * index, so there is no lookup to invent. `seq` is what resolves a memory stated more than once, which is why
- * the rule says to look at the highest one rather than the nearest: a compaction can put an older statement
- * later in the text than a newer one.
+ * Three parts, because the model needs all of them: when to write, how triggers work, and how to read.
+ * The write half is judgement. The trigger half has no other home — tools only say what the field is, not
+ * that matching is whole-form and that one form per array item is required. The read half covers both
+ * shapes the model actually sees: the per-turn `Relevant memory` block and the settled `<mem>` rows, where
+ * `seq` picks the newest statement of an id and `state="removed"` retires one.
  *
- * Kept near 400 characters: this text rides every step inside the cached prefix, so it earns its bytes or it
- * does not ship.
+ * Kept under 620 characters: this text rides every step inside the cached prefix, so it earns its bytes
+ * or it does not ship.
  */
 export const PROTOCOL_SHORT = [
   "<system-reminder>",
-  "Save when the user corrects you in a way that will apply again, states a lasting habit, convention, or important fact — judge by meaning, not wording. scope=global for personal habits, else this project. Update instead of keeping contradictions; search when unsure. Never store secrets.",
-  "To read memory: when the user says a word, match it against <mem topic>. Among matches use the highest seq, wherever it sits. op=\"update\" or no op means usable; op=\"delete\" means the memory is gone — forget it.",
+  "Save when the user corrects you where it applies again, or states a lasting habit, convention, or important fact. scope=global for personal habits, else project. Search first; update, never duplicate. Never store secrets.",
+  'Triggers: one exact form per array item; matching is exact, so a combined string matches nothing.',
+  'Read: a "Relevant memory" block may appear — background, the current request wins. Settled rows are <mem id topic seq>; take the highest seq per id. A row marked state="removed" carries no body and means the memory is gone.',
   "</system-reminder>",
 ].join("\n")
 

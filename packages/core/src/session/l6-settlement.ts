@@ -67,12 +67,12 @@ const hash = (text: string) => {
 }
 
 /**
- * How a row is recognized when it is read back, and the `op` it renders under.
+ * How a row is recognized when it is read back, and the `state` a removed memory is stated under.
  *
- * `update` is the value a revised memory is stated with; `delete` is also the tombstone a settled entry
- * carries once removed, so reading a row back retires the id by the same rule that renders it.
+ * A removal is the only thing a row says beyond its body: `seq` already decides which statement of an id is
+ * newest, so a revision needs no marker. A tombstone retires the id by the same value that renders it.
  */
-export const marker = { kind: "memory", updated: "update", removed: "delete" } as const
+export const marker = { kind: "memory", removed: "removed" } as const
 
 /**
  * One settled block.
@@ -91,12 +91,12 @@ const oneLine = (text: string) => text.replaceAll(/\s*\n\s*/g, " ").trim()
 const topicAttr = (topic: ReadonlyArray<string> | undefined) =>
   topic === undefined || topic.length === 0 ? "" : ` topic="${topic.join(",")}"`
 
-const memLine = (entry: Delivered, seq: number, op?: string) =>
-  `<mem id="${entry.name}"${topicAttr(entry.topic)} seq="${seq}"${op === undefined ? "" : ` op="${op}"`}>${oneLine(entry.text)}</mem>`
+const memLine = (entry: Delivered, seq: number) =>
+  `<mem id="${entry.name}"${topicAttr(entry.topic)} seq="${seq}">${oneLine(entry.text)}</mem>`
 
 /** A removal states itself: the record is gone, so there is no body to carry and the tag closes empty. */
 const tombstone = (entry: Delivered, seq: number) =>
-  `<mem id="${entry.name}"${topicAttr(entry.topic)} seq="${seq}" op="${marker.removed}"/>`
+  `<mem id="${entry.name}"${topicAttr(entry.topic)} seq="${seq}" state="${marker.removed}"/>`
 
 /**
  * Works out what this turn has to add to the conversation.
@@ -128,7 +128,7 @@ export const settle = (input: {
   return {
     append: render([
       ...fresh.map((entry) => memLine(entry, input.seq)),
-      ...changed.map((entry) => memLine(entry, input.seq, marker.updated)),
+      ...changed.map((entry) => memLine(entry, input.seq)),
       ...removed.map((entry) => tombstone(entry, input.seq)),
     ]),
     items: [...fresh, ...changed],

@@ -256,7 +256,8 @@ export const foldEpochText = (text: string) => {
       const id = /<mem id="([^"]+)"/.exec(line)?.[1]
       if (id === undefined) continue
       const seq = Number(/\bseq="(\d+)"/.exec(line)?.[1] ?? 0)
-      const removed = /\bop="(delete|removed)"/.test(line)
+      // Rows written before the attribute was renamed still say `op="delete"`; keep reading them.
+      const removed = /\b(?:state="removed"|op="(?:delete|removed)")/.test(line)
       const current = kept.get(id)
       if (current !== undefined && current.seq >= seq) continue
       kept.set(id, { line: removed ? "" : line, seq, removed })

@@ -895,21 +895,17 @@
     },
     "plugins/itsm": {
       "name": "@aicraft/plugin-itsm",
-      "version": "0.1.4",
+      "version": "0.1.0",
       "dependencies": {
         "@aicraft/aix": "workspace:*",
+        "@aicraft/plugin-webwright": "workspace:*",
         "@aicraft/schema": "workspace:*",
-        "@aicraft/util": "workspace:*",
         "effect": "catalog:",
       },
       "devDependencies": {
-        "@babel/core": "7.29.7",
-        "@babel/preset-typescript": "7.27.1",
         "@tsconfig/bun": "catalog:",
         "@types/bun": "catalog:",
         "@typescript/native": "catalog:",
-        "babel-preset-solid": "1.9.16",
-        "solid-js": "catalog:",
         "typescript": "catalog:",
       },
     },

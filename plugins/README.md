@@ -13,4 +13,3 @@ Every other package here is built into an `.aix`: `packages/desktop/script/distr
 | [Webwright](webwright/README.md) | `plugins/webwright` | built-in |
 | [DBRO](dbro/README.md)       | `plugins/dbro`   | built-in |
 | [Orchestrator](orchestrator/README.md) | `plugins/orchestrator` | `.aix` |
-| [IT 工单](itsm/README.md)    | `plugins/itsm`   | `.aix`      |

@@ -1,0 +1,74 @@
+# 流程模板：普通账号 - 系统管理账号权限申请（堡垒机）
+# 与人无关，可跨人导入导出。任何人的具体值都来自 profile / request，不写在这里。
+id: changhong.itsm.baoleiji.manage-account
+version: 1
+
+target:
+  urlPrefix: https://itsm.changhong.com:18081/docp/
+
+source:
+  modelId: 8bc6b3c54537492583a6a984b180e9ae
+  serviceItemId: 1be312e3bd3e4e6da5115fd851c292f6
+  catalogId: 6073dd99131940328c5b7c64adcaf48f
+  # ITSM 没有独立登录入口，只能从 OA 工作台点「IT服务」带会话跳进来。
+  oaUrl: https://oa.changhong.com/
+  createUrl: https://itsm.changhong.com:18081/docp/dosm/dosm/orderCreate?modelId=8bc6b3c54537492583a6a984b180e9ae&showType=create&catalogId=6073dd99131940328c5b7c64adcaf48f&testFlag=0&serviceItemId=1be312e3bd3e4e6da5115fd851c292f6
+
+guard:
+  stopBeforeSubmit: true
+
+stages:
+  - id: create
+    name: 首次填写
+    steps:
+      - id: title
+        control: input
+        anchor: { label: 工单标题 }
+        value: ${request.title}
+
+      - id: projectType
+        control: radio
+        anchor: { label: 项目类型 }
+        value: ${profile.defaults.projectType}
+
+      - id: downtime
+        control: radio
+        anchor: { label: 使用账号停机停服 }
+        value: ${profile.defaults.downtime}
+
+      - id: scope
+        control: radio
+        anchor: { label: 账号处理用户范围 }
+        value: ${profile.defaults.scope}
+
+      - id: businessTypes
+        control: checkbox
+        anchor: { label: 处理业务类型-多选 }
+        value: ${profile.defaults.businessTypes}
+
+      - id: reason
+        control: richText
+        anchor: { label: 申请原因 }
+        value: ${profile.defaults.reason}
+
+      - id: resources
+        control: tableForm
+        anchor: { label: 已备案资源查询 }
+        open: { text: 关联数据 }
+        modalTitle: 堡垒机资源
+        confirm: { text: 确定 }
+        value: ${request.resources}
+
+      - id: supervisor
+        control: treeSelect
+        anchor: { label: 部门运维主管/项目技术负责人 }
+        expand: { text: 部门运维负责人 }
+        value: ${profile.defaults.supervisor}
+
+  - id: submit
+    name: 首次提交
+    steps: []
+
+  - id: supplement
+    name: 补充信息与二次提交
+    steps: []

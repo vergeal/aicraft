@@ -1,0 +1,945 @@
+/**
+ * 确定性重放引擎：读模板 + 档案 + 本次请求，在浏览器里按步骤执行。
+ * 不做任何判断——判断全在 YAML 里；只有三种硬信号会打断执行并上报。
+ */
+import { BrowserRuntime } from "@aicraft/plugin-webwright/browser"
+import { Database } from "bun:sqlite"
+import { spawn, spawnSync } from "node:child_process"
+import { existsSync } from "node:fs"
+import { homedir, platform } from "node:os"
+import { join } from "node:path"
+
+export type Event =
+  | { t: "run.start"; template: string }
+  | { t: "step.start"; id: string }
+  | { t: "step.done"; id: string; ms: number; detail?: unknown }
+  | { t: "step.skip"; id: string; why: string }
+  | { t: "run.reset"; reason: string; count: number }
+  | { t: "needs_human"; id: string; code: Code; detail: unknown }
+  | { t: "done"; elapsed: number }
+
+export type Code = "LOCATOR_MISMATCH" | "FIELD_AMBIGUOUS" | "UNKNOWN_DIALOG" | "PAGE_UNAVAILABLE" | "NEED_LOGIN"
+
+export type Drive = ReturnType<typeof BrowserRuntime.create>
+
+/** 三种硬信号之外的一切都由引擎自己吃掉。 */
+export class NeedsHuman extends Error {
+  constructor(
+    readonly code: Code,
+    readonly step: string,
+    readonly detail: unknown = {},
+  ) {
+    super(`${code}@${step}`)
+  }
+}
+
+type Scope = Record<string, unknown>
+
+function resolve(value: unknown, scope: Scope): unknown {
+  if (typeof value !== "string") return value
+  const match = /^\$\{([^}]+)\}$/u.exec(value)
+  if (!match) return value
+  return match[1]!.split(".").reduce<unknown>((node, key) => (node as Scope | undefined)?.[key], scope)
+}
+
+function scopeOf(template: Scope, profile: Scope, request: Scope) {
+  return { profile, request, template }
+}
+
+/** 页面里共用的小工具，拼在每段脚本前面。 */
+const PRELUDE = `
+const items = () => Array.from(document.querySelectorAll('.dosm-form-item'));
+const labelOf = (it) => it.querySelector('.dosm-form-item-label')?.innerText.trim() ?? '';
+const byLabel = (t) => items().find((it) => labelOf(it) === t);
+const setValue = (el, v) => {
+  const setter = Object.getOwnPropertyDescriptor(window.HTMLInputElement.prototype, 'value').set;
+  setter.call(el, v);
+  el.dispatchEvent(new Event('input', { bubbles: true }));
+  el.dispatchEvent(new Event('change', { bubbles: true }));
+};
+// 不用固定 sleep：DOM 一变就检查一次；只有一直没变化才靠超时兜底。
+const waitFor = (fn, maxMs = 8000) =>
+  new Promise((resolve) => {
+    let timer;
+    const done = (value) => {
+      clearTimeout(timer);
+      observer.disconnect();
+      resolve(value);
+    };
+    const check = () => {
+      try {
+        const hit = fn();
+        if (hit !== undefined && hit !== null && hit !== false) done(hit);
+      } catch {
+        // 页面正在重建时查询会抛错，等下一次变化即可。
+      }
+    };
+    const observer = new MutationObserver(check);
+    observer.observe(document.documentElement, { childList: true, subtree: true, attributes: true, characterData: true });
+    timer = setTimeout(() => done(undefined), maxMs);
+    check();
+  });
+const no = (err, detail) => ({ err, detail });
+// 有些按钮被同层遮罩盖住，真实指针点不到；派发完整鼠标序列可以触发同一套处理器。
+const tapEvent = (el) => {
+  const rect = el.getBoundingClientRect();
+  const opts = { bubbles: true, cancelable: true, composed: true, clientX: rect.x + rect.width / 2, clientY: rect.y + rect.height / 2, button: 0 };
+  el.dispatchEvent(new PointerEvent('pointerdown', { ...opts, pointerId: 1, isPrimary: true }));
+  el.dispatchEvent(new MouseEvent('mousedown', opts));
+  el.dispatchEvent(new PointerEvent('pointerup', { ...opts, pointerId: 1, isPrimary: true }));
+  el.dispatchEvent(new MouseEvent('mouseup', opts));
+  el.dispatchEvent(new MouseEvent('click', opts));
+};
+`
+
+async function page<T>(drive: Drive, tabID: number, body: string): Promise<T> {
+  const script = `(async () => {${PRELUDE}${body}})()`
+  const result = await drive.evaluate(tabID, script)
+  return result.value as T
+}
+
+type Picked<T> = T | { err: string; detail?: unknown }; 
+
+function unwrap<T>(step: string, value: Picked<T>): T {
+  if (value !== null && typeof value === "object" && "err" in (value as object)) {
+    const failure = value as { err: string; detail?: unknown }
+    throw new NeedsHuman(failure.err === "option" ? "FIELD_AMBIGUOUS" : "LOCATOR_MISMATCH", step, failure.detail ?? {})
+  }
+  return value as T
+}
+
+type Filled = { value: string }
+
+async function fill(drive: Drive, tabID: number, step: string, label: string, value: string) {
+  const result = await page<Filled | { err: string; detail?: unknown }>(
+    drive,
+    tabID,
+    `
+    const it = byLabel(${JSON.stringify(label)});
+    if (!it) return no('locator', { label: ${JSON.stringify(label)} });
+    const input = it.querySelector('input');
+    if (!input) return no('locator', { label: ${JSON.stringify(label)}, control: 'input' });
+    setValue(input, ${JSON.stringify(value)});
+    return { value: input.value };
+  `,
+  )
+  const filled = unwrap(step, result)
+  if (filled.value !== value)
+    throw new NeedsHuman("FIELD_AMBIGUOUS", step, { label, wanted: value, got: filled.value })
+}
+
+async function choose(drive: Drive, tabID: number, step: string, label: string, value: string, kind: "radio" | "checkbox") {
+  const result = await page<{ checked: string[] } | { err: string; detail?: unknown }>(
+    drive,
+    tabID,
+    `
+    const it = byLabel(${JSON.stringify(label)});
+    if (!it) return no('locator', { label: ${JSON.stringify(label)} });
+    const cls = ${JSON.stringify(kind === "radio" ? "label.dosm-radio-wrapper" : "label.dosm-checkbox-wrapper")};
+    const all = Array.from(it.querySelectorAll(cls));
+    const want = ${JSON.stringify(value)};
+    const target = all.find((x) => x.innerText.trim() === want);
+    if (!target) return no('option', { label: ${JSON.stringify(label)}, wanted: want, options: all.map((x) => x.innerText.trim()) });
+    if (!target.querySelector('input').checked) target.click();
+    await waitFor(() => target.querySelector('input').checked, 2000);
+    const checked = all.filter((x) => x.querySelector('input').checked).map((x) => x.innerText.trim());
+    return { checked };
+  `,
+  )
+  const picked = unwrap(step, result)
+  if (!picked.checked.includes(value))
+    throw new NeedsHuman("FIELD_AMBIGUOUS", step, { label, wanted: value, got: picked.checked })
+}
+
+async function checkAll(drive: Drive, tabID: number, step: string, label: string, values: string[]) {
+  for (const value of values) await choose(drive, tabID, step, label, value, "checkbox")
+}
+
+/** 富文本编辑器是 slate，只认选区 + execCommand。 */
+async function type(drive: Drive, tabID: number, step: string, label: string, value: string) {
+  const result = await page<{ text: string } | { err: string; detail?: unknown }>(
+    drive,
+    tabID,
+    `
+    const editor = document.querySelector('[contenteditable="true"]');
+    if (!editor) return no('locator', { label: ${JSON.stringify(label)} });
+    if (editor.innerText.trim() === ${JSON.stringify(value)}) return { text: editor.innerText.trim() };
+    editor.focus();
+    const selection = window.getSelection();
+    const range = document.createRange();
+    range.selectNodeContents(editor);
+    selection.removeAllRanges();
+    selection.addRange(range);
+    document.execCommand('insertText', false, ${JSON.stringify(value)});
+    await waitFor(() => editor.innerText.trim().includes(${JSON.stringify(value)}), 5000);
+    return { text: editor.innerText.trim() };
+  `,
+  )
+  const typed = unwrap(step, result)
+  if (!typed.text.includes(value))
+    throw new NeedsHuman("FIELD_AMBIGUOUS", step, { label, wanted: value, got: typed.text })
+}
+
+/** 树形下拉：点触发框 → 展开节点 → 点人名 → 收起。 */
+async function treeSelect(drive: Drive, tabID: number, step: string, spec: { label: string; expand: string; pick: string }) {
+  const opened = await page<{ ok: true } | { err: string; detail?: unknown }>(
+    drive,
+    tabID,
+    `
+    const it = byLabel(${JSON.stringify(spec.label)});
+    if (!it) return no('locator', { label: ${JSON.stringify(spec.label)} });
+    const trigger = it.querySelector('.dosm-dropdown-trigger');
+    if (!trigger) return no('locator', { label: ${JSON.stringify(spec.label)}, control: 'treeSelect' });
+    trigger.scrollIntoView({ block: 'center' });
+    trigger.click();
+    return { ok: true };
+  `,
+  )
+  unwrap(step, opened)
+
+  const root = await page<{ nodes: string[] } | { err: string; detail?: unknown }>(
+    drive,
+    tabID,
+    `
+    const dropdown = await waitFor(() =>
+      Array.from(document.querySelectorAll('.dosm-dropdown')).find((d) => d.offsetParent !== null && d.querySelector('.dosm-tree')),
+    );
+    if (!dropdown) return no('locator', { dropdown: 'dosm-dropdown' });
+    const nodes = Array.from(dropdown.querySelectorAll('.dosm-tree-treenode')).map((n) => n.innerText.replace(/\\s+/g, ' ').trim());
+    return { nodes };
+  `,
+  )
+  const tree = unwrap(step, root)
+
+  unwrap(
+    step,
+    await page<{ ok: true } | { err: string; detail?: unknown }>(
+      drive,
+      tabID,
+      `
+    const dropdown = Array.from(document.querySelectorAll('.dosm-dropdown')).find((d) => d.offsetParent !== null && d.querySelector('.dosm-tree'));
+    if (!dropdown) return no('locator', { dropdown: 'dosm-dropdown' });
+    const root = Array.from(dropdown.querySelectorAll('.dosm-tree-treenode')).find((n) => n.innerText.includes(${JSON.stringify(spec.expand)}));
+    if (root) tapEvent(root.querySelector('.dosm-tree-switcher'));
+    const target = await waitFor(() =>
+      Array.from(dropdown.querySelectorAll('.dosm-tree-treenode'))
+        .find((n) => n.innerText.trim() === ${JSON.stringify(spec.pick)}),
+    );
+    if (!target) return no('option', { wanted: ${JSON.stringify(spec.pick)}, nodes: ${JSON.stringify(tree.nodes)} });
+    tapEvent(target.querySelector('.dosm-tree-node-content-wrapper') ?? target);
+    const applied = await waitFor(() => {
+      const item = byLabel(${JSON.stringify(spec.label)});
+      const text = item.querySelector('.dosm-form-item-control-input-content').innerText.replace(/\\s+/g, ' ').trim();
+      return text.includes(${JSON.stringify(spec.pick)}) ? text : undefined;
+    }, 3000);
+    if (!applied) return no('option', { wanted: ${JSON.stringify(spec.pick)}, nodes: ${JSON.stringify(tree.nodes)} });
+    return { ok: true };
+  `,
+    ),
+  )
+
+  const closed = await page<{ value: string } | { err: string; detail?: unknown }>(
+    drive,
+    tabID,
+    `
+    const it = byLabel(${JSON.stringify(spec.label)});
+    const field = it.querySelector('.dosm-form-item-control-input-content').innerText.replace(/\\s+/g, ' ').trim();
+    tapEvent(it.querySelector('.dosm-dropdown-trigger'));
+    return { value: field };
+  `,
+  )
+  const settled = unwrap(step, closed)
+  if (!settled.value.includes(spec.pick))
+    throw new NeedsHuman("FIELD_AMBIGUOUS", step, { label: spec.label, wanted: spec.pick, got: settled.value })
+}
+
+type Condition = { column: string; op: string; keyword: string }
+
+/** 关联数据：开弹窗 → 开筛选 → 逐条件填 → 全选 → 关弹窗 → 校验回填。 */
+async function relate(
+  drive: Drive,
+  tabID: number,
+  step: string,
+  spec: { label: string; open: string; conditions: Condition[]; matchLogic: string; confirmText: string; modalTitle: string },
+) {
+  const opened = await page<{ total?: string } | { err: string; detail?: unknown }>(
+    drive,
+    tabID,
+    `
+    const area = document.querySelector('.com-TABLE_FORM');
+    if (!area) return no('locator', { tableForm: true });
+    // 表格里已有资源说明这是上一次运行留下的，累加会算错，先停下来。
+    const existing = Number((area.innerText.match(/共\\s*(\\d+)\\s*条/) || [])[1] ?? 0);
+    if (existing > 0) return no('conflict', { existing });
+    const buttons = Array.from(area.querySelectorAll('button')).filter((b) => b.innerText.trim() === ${JSON.stringify(spec.open)});
+    // 表格工具栏上的按钮和某个表单项里的同名按钮长得不一样，只有工具栏那个能开弹窗。
+    const button = buttons.find((b) => b.className.includes('dosm-btn')) ?? buttons[0];
+    if (!button) return no('locator', { button: ${JSON.stringify(spec.open)} });
+    tapEvent(button);
+    const modal = await waitFor(() => {
+      const found = Array.from(document.querySelectorAll('.ant-modal-wrap')).find((x) => getComputedStyle(x).display !== 'none' && x.innerText.includes(${JSON.stringify(spec.modalTitle)}));
+      // 表格行渲染出来之前，工具栏按钮的事件还没绑好，点了没反应。
+      return found && found.querySelector('tbody tr') ? found : undefined;
+    }, 20000);
+    if (!modal) return no('locator', { modal: ${JSON.stringify(spec.modalTitle)} });
+    return { total: (modal.innerText.match(/共\\s*(\\d+)\\s*条/) || [])[1] };
+  `,
+  )
+  unwrap(step, opened)
+
+  const filterButton = unwrap(
+    step,
+    await page<{ ok: true; attempt: number } | { err: string; detail?: unknown }>(
+      drive,
+      tabID,
+      `
+    const modal = await waitFor(() => Array.from(document.querySelectorAll('.ant-modal-wrap')).find((x) => getComputedStyle(x).display !== 'none' && x.innerText.includes(${JSON.stringify(spec.modalTitle)})));
+    if (!modal) return no('locator', { modal: ${JSON.stringify(spec.modalTitle)} });
+    const button = Array.from(document.querySelectorAll('button')).find((b) => b.offsetParent !== null && b.innerText.trim() === '筛选');
+    if (!button) return no('locator', { button: '筛选' });
+    const opened = () => Array.from(document.querySelectorAll('.ant-modal-title')).some((x) => x.innerText.trim() === '筛选条件');
+    // 弹窗刚出现时按钮的事件偶发未绑定，第一次没开就再点一次。
+    for (let attempt = 1; attempt <= 3; attempt++) {
+      tapEvent(button);
+      const hit = await waitFor(opened, 1500);
+      if (hit) return { ok: true, attempt };
+    }
+    return no('locator', { panel: '筛选条件' });
+  `,
+    ),
+  )
+  unwrap(step, filterButton)
+
+  unwrap(
+    step,
+    await page<{ ok: true } | { err: string; detail?: unknown }>(
+      drive,
+      tabID,
+      `
+    const panel = await waitFor(() => Array.from(document.querySelectorAll('.ant-modal')).find((x) => x.querySelector('.ant-modal-title')?.innerText.trim() === '筛选条件'));
+    if (!panel) return no('locator', { panel: '条件组1' });
+    return { ok: true };
+  `,
+    ),
+  )
+
+  for (const [index, condition] of spec.conditions.entries()) {
+    if (index > 0) {
+      // 新增条件是点上一行的「或」，不是点「+」。
+      const point = await page<{ x: number; y: number } | { err: string; detail?: unknown }>(
+        drive,
+        tabID,
+        `
+        const panel = Array.from(document.querySelectorAll('.ant-modal')).find((x) => x.querySelector('.ant-modal-title')?.innerText.trim() === '筛选条件');
+    if (!panel) return no('locator', { panel: true });
+        const rows = Array.from(panel.querySelectorAll('.circle-btn')).filter((e) => e.offsetParent !== null);
+        const or = rows.find((b) => b.innerText.trim() === '或');
+        if (!or) return no('locator', { or: true });
+        const rect = or.getBoundingClientRect();
+        return { x: Math.round(rect.x + rect.width / 2), y: Math.round(rect.y + rect.height / 2) };
+      `,
+      )
+      const spot = unwrap(step, point)
+      await drive.clickAt(tabID, spot.x, spot.y, {})
+    }
+
+    const cascader = await page<{ x: number; y: number } | { err: string; detail?: unknown }>(
+      drive,
+      tabID,
+      `
+      const panel = Array.from(document.querySelectorAll('.ant-modal')).find((x) => x.querySelector('.ant-modal-title')?.innerText.trim() === '筛选条件');
+    if (!panel) return no('locator', { panel: true });
+      const fields = Array.from(panel.querySelectorAll('.ant-cascader')).filter((e) => e.offsetParent);
+      const target = fields[${index}];
+      if (!target) return no('locator', { condition: ${index} });
+      // 条件一多面板会滚，量之前先把它滚进视口，否则点到的坐标是空的。
+      target.scrollIntoView({ block: 'center' });
+      const rect = target.getBoundingClientRect();
+      return { x: Math.round(rect.x + rect.width / 2), y: Math.round(rect.y + rect.height / 2) };
+    `,
+    )
+    const rect = unwrap(step, cascader)
+    // 级联菜单只认真实指针事件。
+    await drive.clickAt(tabID, rect.x, rect.y, {})
+
+    const picked = await page<{ ok: true } | { err: string; detail?: unknown }>(
+      drive,
+      tabID,
+      `
+      const dropdown = await waitFor(() => {
+        const all = Array.from(document.querySelectorAll('.ant-select-dropdown, .ant-cascader-menus')).filter((e) => e.offsetParent !== null);
+        return all[all.length - 1];
+      });
+      if (!dropdown) return no('locator', { dropdown: 'cascader' });
+      const option = Array.from(dropdown.querySelectorAll('li')).find((l) => l.innerText.trim() === ${JSON.stringify(condition.column)});
+      if (!option) return no('option', { wanted: ${JSON.stringify(condition.column)} });
+      option.click();
+      await waitFor(() => !Array.from(document.querySelectorAll('.ant-cascader-menus')).some((e) => e.offsetParent !== null), 2000);
+      return { ok: true };
+    `,
+    )
+    unwrap(step, picked)
+
+    const judge = await page<{ ok: true } | { err: string; detail?: unknown }>(
+      drive,
+      tabID,
+      `
+      const panel = Array.from(document.querySelectorAll('.ant-modal')).find((x) => x.querySelector('.ant-modal-title')?.innerText.trim() === '筛选条件');
+    if (!panel) return no('locator', { panel: true });
+      const selects = Array.from(panel.querySelectorAll('.ant-select')).filter((e) => e.offsetParent);
+      const current = selects[selects.length - 1];
+      (current.querySelector('.ant-select-selection') ?? current.querySelector('.ant-select-selector')).click();
+      const dropdown = await waitFor(() => {
+        const all = Array.from(document.querySelectorAll('.ant-select-dropdown')).filter((e) => e.offsetParent !== null);
+        return all[all.length - 1];
+      });
+      if (!dropdown) return no('locator', { dropdown: 'judge' });
+      const option = Array.from(dropdown.querySelectorAll('.ant-select-dropdown-menu-item')).find((l) => l.innerText.split('\\n')[0].trim() === ${JSON.stringify(condition.op)});
+      if (!option) return no('option', { wanted: ${JSON.stringify(condition.op)} });
+      option.click();
+      await waitFor(() => !Array.from(document.querySelectorAll('.ant-select-dropdown')).some((e) => e.offsetParent !== null), 2000);
+      return { ok: true };
+    `,
+    )
+    unwrap(step, judge)
+
+    const typed = await page<{ ok: true } | { err: string; detail?: unknown }>(
+      drive,
+      tabID,
+      `
+      const panel = Array.from(document.querySelectorAll('.ant-modal')).find((x) => x.querySelector('.ant-modal-title')?.innerText.trim() === '筛选条件');
+    if (!panel) return no('locator', { panel: true });
+      const inputs = Array.from(panel.querySelectorAll('input')).filter((i) => i.placeholder === '请输入参数');
+      const input = inputs[${index}];
+      if (!input) return no('locator', { param: ${index} });
+      setValue(input, ${JSON.stringify(condition.keyword)});
+      return { ok: true };
+    `,
+    )
+    unwrap(step, typed)
+  }
+
+  const filtered = await page<{ ok: true } | { err: string; detail?: unknown }>(
+    drive,
+    tabID,
+    `
+    const buttons = Array.from(document.querySelectorAll('button')).filter((b) => b.offsetParent && b.innerText.trim() === '确定');
+    const confirm = buttons.find((b) => b.closest('.ant-modal')?.querySelector('.ant-modal-title')?.innerText.trim() === '筛选条件');
+    if (!confirm) return no('locator', { confirm: '筛选条件' });
+    const rect = confirm.getBoundingClientRect();
+    return { x: Math.round(rect.x + rect.width / 2), y: Math.round(rect.y + rect.height / 2) };
+  `,
+  )
+  const confirmAt = unwrap(step, filtered) as unknown as { x: number; y: number }
+  await drive.clickAt(tabID, confirmAt.x, confirmAt.y, {})
+
+  // 记一下筛选之后弹窗里到底剩多少条：这一条数不对，后面全选回填的就是全表。
+  const filteredTotal = await page<{ total?: string }>(
+    drive,
+    tabID,
+    `
+    const modal = await waitFor(() => Array.from(document.querySelectorAll('.ant-modal-wrap')).find((x) => getComputedStyle(x).display !== 'none' && x.innerText.includes(${JSON.stringify(spec.modalTitle)})));
+    return { total: modal ? (modal.innerText.match(/共\\s*(\\d+)\\s*条/) || [])[1] : undefined };
+  `,
+  ).catch(() => ({ total: undefined }))
+
+  const selected = await page<{ ok: true; total: string } | { err: string; detail?: unknown }>(
+    drive,
+    tabID,
+    `
+    const modal = await waitFor(() => Array.from(document.querySelectorAll('.ant-modal-wrap')).find((x) => getComputedStyle(x).display !== 'none' && x.innerText.includes(${JSON.stringify(spec.modalTitle)})));
+    const head = modal.querySelector('thead input[type=checkbox]');
+    if (!head) return no('locator', { selectAll: true });
+    if (!head.checked) head.click();
+    await waitFor(() => modal.querySelectorAll('tbody input[type=checkbox]:checked').length > 0, 5000);
+    const buttons = Array.from(document.querySelectorAll('button')).filter((b) => b.offsetParent && b.innerText.trim() === ${JSON.stringify(spec.confirmText)});
+    const confirm = buttons.find((b) => b.closest('.ant-modal')?.querySelector('.ant-modal-title')?.innerText.trim()?.includes(${JSON.stringify(spec.modalTitle)}));
+    if (!confirm) return no('locator', { confirm: ${JSON.stringify(spec.modalTitle)} });
+    const rect = confirm.getBoundingClientRect();
+    confirm.click();
+    return { ok: true, total: (modal.innerText.match(/共\\s*(\\d+)\\s*条/) || [])[1] };
+  `,
+  )
+  unwrap(step, selected)
+
+  const filled = await page<{ total: string } | { err: string; detail?: unknown }>(
+    drive,
+    tabID,
+    `
+    const area = document.querySelector('.com-TABLE_FORM');
+    const total = await waitFor(() => {
+      const current = area.innerText.match(/共\\s*(\\d+)\\s*条/);
+      return current && current[1] !== '0' ? current[1] : undefined;
+    }, 20000);
+    if (!total) return no('locator', { filled: 0 });
+    return { total };
+  `,
+  )
+  const result = unwrap(step, filled) as unknown as { total: string }
+  return { filtered: filteredTotal.total, filled: result.total }
+}
+
+export async function run(input: {
+  template: Record<string, any>
+  profile: Record<string, any>
+  request: Record<string, any>
+  options?: Record<string, unknown>
+  emit?: (event: Event) => void
+}): Promise<Event[]> {
+  const events: Event[] = []
+  const emit = (event: Event) => {
+    events.push(event)
+    input.emit?.(event)
+  }
+  const started = Date.now()
+  const scope = scopeOf(input.template, input.profile, input.request)
+  const template = input.template
+  emit({ t: "run.start", template: String(template.id) })
+
+  const configured = input.options?.cdp
+  const cdp = typeof configured === "string" ? configured : await ensureBrowser(emit)
+  if (cdp === undefined) return events
+  const drive = BrowserRuntime.create({ ...input.options, cdp } as never)
+  try {
+    const target = await ensurePage(template, input.profile, drive, emit).catch((error: unknown) => {
+      emit({
+        t: "needs_human",
+        id: "page",
+        code: "PAGE_UNAVAILABLE",
+        detail: { message: error instanceof Error ? error.message : String(error) },
+      })
+      return undefined
+    })
+    if (target === undefined) return events
+    const tab = target
+
+    for (const stage of template.stages as Array<Record<string, any>>) {
+      if (stage.id !== "create") continue
+      for (const step of stage.steps as Array<Record<string, any>>) {
+        emit({ t: "step.start", id: String(step.id) })
+        const at = Date.now()
+        try {
+          const detail = await execute(drive, tab, String(step.id), step, scope)
+          emit({ t: "step.done", id: String(step.id), ms: Date.now() - at, detail })
+        } catch (error) {
+          if (error instanceof NeedsHuman) {
+            emit({ t: "needs_human", id: error.step, code: error.code, detail: error.detail })
+            return events
+          }
+          emit({
+            t: "needs_human",
+            id: String(step.id),
+            code: "LOCATOR_MISMATCH",
+            detail: { message: error instanceof Error ? error.message : String(error) },
+          })
+          return events
+        }
+      }
+    }
+    emit({ t: "done", elapsed: Date.now() - started })
+    return events
+  } finally {
+    await drive.dispose()
+  }
+}
+
+type PageState = "ready" | "login" | "other"
+
+const PROFILE = join(homedir(), ".aicraft", "webwright", "chrome-profile")
+/** 脚本自己那个 Chrome 的固定端口；用户手开的浏览器多半在这几个里。 */
+const PORT = 9333
+const PORTS = [9333, 9222, 9223, 9224]
+const START_TIMEOUT_MS = 20_000
+
+function chromePath() {
+  const candidates =
+    platform() === "darwin"
+      ? ["/Applications/Google Chrome.app/Contents/MacOS/Google Chrome"]
+      : platform() === "win32"
+        ? [join(process.env.PROGRAMFILES ?? "C:\\Program Files", "Google", "Chrome", "Application", "chrome.exe")]
+        : ["/usr/bin/google-chrome", "/usr/bin/google-chrome-stable", "/opt/google/chrome/chrome"]
+  return candidates.find((path) => existsSync(path))
+}
+
+async function probe(port: number) {
+  const response = await fetch(`http://127.0.0.1:${port}/json/version`, {
+    signal: AbortSignal.timeout(500),
+  }).catch(() => undefined)
+  if (!response?.ok) return false
+  const body = (await response.json().catch(() => undefined)) as Record<string, unknown> | undefined
+  // Electron 客户端也开 CDP，但它不是浏览器，不接管。
+  return typeof body?.webSocketDebuggerUrl === "string" && !String(body["User-Agent"]).includes("Electron/")
+}
+
+/**
+ * 用户日常那个 Chrome 没开调试端口，webwright 就不会另起一个（它怕在别人背后弹窗）。
+ * 脚本要无人值守，所以自己把带调试端口的那个 Chrome 拉起来：独立 profile，不碰用户正在用的窗口。
+ */
+async function ensureBrowser(emit: (event: Event) => void): Promise<string | undefined> {
+  for (const port of PORTS) {
+    if (await probe(port)) return `http://127.0.0.1:${port}`
+  }
+  const chrome = chromePath()
+  if (chrome === undefined) {
+    emit({ t: "needs_human", id: "page", code: "PAGE_UNAVAILABLE", detail: { chrome: "not installed" } })
+    return undefined
+  }
+  // 端口写死：上一次跑起来的那个 Chrome 还活着时，这一句就能直接接管，不用再起一个。
+  // 端口交给 Chrome 自己挑的话，下一次运行就再也找不回它在哪个端口上了。
+  const child = spawn(
+    chrome,
+    [`--user-data-dir=${PROFILE}`, `--remote-debugging-port=${PORT}`, "--no-first-run", "--no-default-browser-check"],
+    { detached: true, stdio: "ignore" },
+  )
+  child.unref()
+  const deadline = Date.now() + START_TIMEOUT_MS
+  // 这里等的是「外部进程把端口打开」这件事：页面还不存在，没有 DOM 可观察，只能按小间隔探端口。
+  while (Date.now() < deadline) {
+    if (await probe(PORT)) return `http://127.0.0.1:${PORT}`
+    await new Promise((resolve) => setTimeout(resolve, 200))
+  }
+  emit({
+    t: "needs_human",
+    id: "page",
+    code: "PAGE_UNAVAILABLE",
+    detail: { chrome: "did not expose CDP", port: PORT, profile: PROFILE },
+  })
+  return undefined
+}
+
+/** 页面自己找、自己开、自己等。浏览器被关掉、OA 掉登录、页面没渲染，都在这里判。 */
+async function ensurePage(
+  template: Record<string, any>,
+  profile: Record<string, any>,
+  drive: Drive,
+  emit: (event: Event) => void,
+): Promise<number | undefined> {
+  const prefix = String(template.target.urlPrefix)
+  const createUrl = String(template.source.createUrl)
+  const oaUrl = String(template.source.oaUrl)
+  const fail = (code: Code, detail: unknown) => {
+    emit({ t: "needs_human", id: "page", code, detail })
+    return undefined
+  }
+
+  // 浏览器没开、或者连不上调试端口，webwright 自己会去找、去起；连它也失败才算错。
+  const listed = await drive.tabs().catch(() => undefined)
+  if (listed === undefined) return fail("PAGE_UNAVAILABLE", { browser: "unreachable" })
+
+  // ITSM 没有独立登录入口，只能从 OA 工作台点「IT服务」跳进来。已经有 ITSM 标签页就直接接着用。
+  const existing = listed.tabs.find((tab) => tab.url.startsWith(prefix))
+  let tab: number
+  if (existing === undefined) {
+    const entered = await enterFromOa(drive, template, profile, emit)
+    if (entered === undefined) return undefined
+    tab = entered
+  } else {
+    tab = existing.id
+  }
+  // 命中的 tab 可能已经 SPA 跳到别的页面了，不在创建页就拉回来。
+  if ((await state(drive, tab)) !== "ready") await drive.navigate(tab, createUrl).catch(() => undefined)
+
+  const settled = await state(drive, tab, 20000)
+  // 刚从 OA 跳进来还是登录页，说明单点没换到会话：这不是脚本能自己解决的，等人处理。
+  if (settled === "login") return fail("NEED_LOGIN", { url: oaUrl, why: "itsm-sso" })
+  if (settled !== "ready") return fail("PAGE_UNAVAILABLE", { state: settled })
+
+  // 创建页没提交就可丢弃：上一次运行留下的资源和草稿一并清掉，重新来。
+  const stale = await page<{ count: number }>(
+    drive,
+    tab,
+    `
+    const area = document.querySelector('.com-TABLE_FORM');
+    const count = area ? Number((area.innerText.match(/共\\s*(\\d+)\\s*条/) || [])[1] ?? 0) : 0;
+    return { count };
+  `,
+  ).catch(() => ({ count: 0 }))
+  if (stale.count > 0) {
+    if (String(template.guard?.onExisting ?? "reset") === "stop")
+      return fail("LOCATOR_MISMATCH", { existing: stale.count })
+    emit({ t: "run.reset", reason: "resources", count: stale.count })
+    await drive.navigate(tab, createUrl).catch(() => undefined)
+    const again = await state(drive, tab, 20000)
+    if (again !== "ready") return fail("PAGE_UNAVAILABLE", { state: again })
+  }
+  return tab
+}
+
+type OaState = "home" | "login" | "other"
+
+type Ref = { ref: string; role: string; name: string; extra: string }
+
+/** snapshot 的每一行就是 `[e12] role "名字" 其余属性`，按角色和名字就够定位了。 */
+function refsOf(content: string): Ref[] {
+  return content.split("\n").flatMap((line) => {
+    const match = /^\[(e\d+)\] (\w+)(?: "(.*?)")?(.*)$/u.exec(line)
+    if (match === null) return []
+    return [{ ref: match[1]!, role: match[2]!, name: match[3] ?? "", extra: match[4]! }]
+  })
+}
+
+/**
+ * OA 的登录态只活在那个标签页的内存里：另开一个标签页就是未登录。
+ * 所以登录和「点 IT服务 跳 ITSM」必须在同一个标签页里完成。
+ */
+async function enterFromOa(
+  drive: Drive,
+  template: Record<string, any>,
+  profile: Record<string, any>,
+  emit: (event: Event) => void,
+): Promise<number | undefined> {
+  const oaUrl = String(template.source.oaUrl)
+  const host = new URL(oaUrl).host
+  const live = (await drive.tabs()).tabs.find((tab) => tab.url.includes(host) && tab.url.includes("#/sd-frame"))
+  let oa: number
+  if (live !== undefined) {
+    oa = live.id
+  } else {
+    const opened = await drive.open({ url: oaUrl }).catch(() => undefined)
+    if (opened === undefined) {
+      emit({ t: "needs_human", id: "enter", code: "PAGE_UNAVAILABLE", detail: { open: oaUrl } })
+      return undefined
+    }
+    oa = opened.id
+    const phase = await oaPhase(drive, oa, 20000)
+    if (phase === "other") {
+      emit({ t: "needs_human", id: "enter", code: "PAGE_UNAVAILABLE", detail: { oa: phase } })
+      return undefined
+    }
+    if (phase === "login" && !(await oaLogin(drive, oa, profile, emit))) return undefined
+  }
+
+  // 工作台上的「IT服务」是 ITSM 的唯一入口：点它才会带着 OA 会话开出一个已登录的 ITSM 标签页。
+  const seen = new Set((await drive.tabs()).tabs.map((tab) => tab.id))
+  if (!(await clickText(drive, oa, "IT服务"))) {
+    emit({ t: "needs_human", id: "enter", code: "LOCATOR_MISMATCH", detail: { entry: "IT服务" } })
+    return undefined
+  }
+  const itsm = await waitTab(drive, seen, String(template.target.urlPrefix), 20000)
+  if (itsm === undefined) {
+    emit({ t: "needs_human", id: "enter", code: "PAGE_UNAVAILABLE", detail: { entry: "IT服务", why: "no-tab" } })
+    return undefined
+  }
+  return itsm
+}
+
+async function oaLogin(
+  drive: Drive,
+  tabID: number,
+  profile: Record<string, any>,
+  emit: (event: Event) => void,
+) {
+  const login = (profile.login ?? {}) as { account?: string; password?: string; keychain?: string }
+  const account = login.account
+  if (account === undefined) {
+    emit({ t: "needs_human", id: "login", code: "FIELD_AMBIGUOUS", detail: { field: "profile.login.account" } })
+    return false
+  }
+  const password = login.password ?? readPassword(login.keychain ?? "changhong-oa")
+  if (password === undefined) {
+    emit({
+      t: "needs_human",
+      id: "login",
+      code: "NEED_LOGIN",
+      detail: {
+        account,
+        why: "password",
+        hint: `security add-generic-password -a ${account} -s ${login.keychain ?? "changhong-oa"} -w`,
+      },
+    })
+    return false
+  }
+
+  const db = join(homedir(), "Documents", "CHFile", `cs${account}`, "chatmsg.db")
+  const before = latestCode(db)
+
+  const form = refsOf((await drive.snapshot(tabID, 3000)).content)
+  const accountRef = form.find((item) => item.role === "input" && item.extra.includes("type=text"))?.ref
+  const passwordRef = form.find((item) => item.role === "input" && item.extra.includes("type=password"))?.ref
+  if (accountRef === undefined || passwordRef === undefined) {
+    emit({ t: "needs_human", id: "login", code: "LOCATOR_MISMATCH", detail: { field: "登录表单" } })
+    return false
+  }
+  // 这两个框必须走真实输入：合成 input 事件在这个页面上改不动它的表单状态，提交时会说"请先输入账号"。
+  await drive.fill(tabID, accountRef, account).catch(() => undefined)
+  await drive.fill(tabID, passwordRef, password).catch(() => undefined)
+
+  if (!(await clickText(drive, tabID, "获取虹云通验证码"))) {
+    emit({ t: "needs_human", id: "login", code: "LOCATOR_MISMATCH", detail: { field: "获取虹云通验证码" } })
+    return false
+  }
+
+  const code = await waitCode(db, before.id, 60_000)
+  if (code === undefined) {
+    emit({ t: "needs_human", id: "login", code: "NEED_LOGIN", detail: { why: "code", hint: "虹云通没收到验证码" } })
+    return false
+  }
+
+  const after = refsOf((await drive.snapshot(tabID, 3000)).content)
+  const codeRef = after
+    .filter((item) => item.role === "input" && item.extra.includes("type=text") && item.name === "")
+    .map((item) => item.ref)
+    .pop()
+  if (codeRef === undefined) {
+    emit({ t: "needs_human", id: "login", code: "LOCATOR_MISMATCH", detail: { field: "验证码" } })
+    return false
+  }
+  await drive.fill(tabID, codeRef, code).catch(() => undefined)
+
+  if (!(await clickText(drive, tabID, "登录"))) {
+    emit({ t: "needs_human", id: "login", code: "LOCATOR_MISMATCH", detail: { field: "登录" } })
+    return false
+  }
+
+  const done = await oaPhase(drive, tabID, 25000)
+  if (done === "home") return true
+  emit({ t: "needs_human", id: "login", code: "NEED_LOGIN", detail: { why: "rejected", phase: done } })
+  return false
+}
+
+/** 登录页和登录后的工作台都靠 hash 路由区分，登录页没有 .dosm-form-item，不能复用 ITSM 那套判断。 */
+async function oaPhase(drive: Drive, tabID: number, limit = 20000): Promise<OaState> {
+  const deadline = Date.now() + limit
+  for (;;) {
+    const remaining = deadline - Date.now()
+    if (remaining <= 0) return "other"
+    const result = await page<{ state: OaState }>(
+      drive,
+      tabID,
+      `
+    const hit = await waitFor(() => {
+      if (/#\\/sd-frame/u.test(location.href)) return 'home';
+      if (Array.from(document.querySelectorAll('input')).some((item) => item.placeholder === '请输入您的账号')) return 'login';
+      return undefined;
+    }, ${Math.min(3000, remaining)});
+    return { state: hit ?? 'other' };
+  `,
+    ).catch(() => ({ state: "other" as OaState }))
+    if (result.state !== "other") return result.state
+  }
+}
+
+/** OA 的按钮和输入框都认真实点击/输入，合成事件在那边不生效，所以走 ref。 */
+function clickText(drive: Drive, tabID: number, text: string) {
+  return drive.snapshot(tabID, 3000).then((snap) => {
+    const item = refsOf(snap.content).find((entry) => entry.name === text)
+    if (item === undefined) return false
+    return drive
+      .click(tabID, item.ref, {})
+      .then(() => true)
+      .catch(() => false)
+  })
+}
+
+/** 点「IT服务」是新开标签页：等的是新页面出现这件事，只能按小间隔看标签页列表。 */
+async function waitTab(drive: Drive, seen: Set<number>, prefix: string, limit: number) {
+  const deadline = Date.now() + limit
+  while (Date.now() < deadline) {
+    const hit = (await drive.tabs()).tabs.find((tab) => !seen.has(tab.id) && tab.url.startsWith(prefix))
+    if (hit !== undefined) return hit.id
+    await new Promise((resolve) => setTimeout(resolve, 300))
+  }
+  return undefined
+}
+
+/** 密码不进模板：档案里写了就用档案，否则钥匙串，再否则环境变量。 */
+function readPassword(keychain: string) {
+  const env = process.env.CHANGHONG_OA_PASSWORD
+  if (env !== undefined && env.length > 0) return env
+  const out = spawnSync("security", ["find-generic-password", "-s", keychain, "-w"], { encoding: "utf8" })
+  const value = out.status === 0 ? out.stdout.trim() : ""
+  return value.length > 0 ? value : undefined
+}
+
+function queryCode(db: string, after: number) {
+  try {
+    const store = new Database(db, { readonly: true })
+    try {
+      const row = store
+        .query<{ id: number; data: string }, [number]>(
+          "select Id as id, UserData as data from chatmsg where Sender='biz_ch_oa' and MsgType=150 and Id > ? order by Id limit 1",
+        )
+        .get(after)
+      if (row === undefined || row === null) return undefined
+      const title = (JSON.parse(row.data) as { main_title?: string }).main_title
+      const code = /验证码是(\d{6})/u.exec(String(title))?.[1]
+      return code === undefined ? undefined : { id: row.id, code }
+    } finally {
+      store.close()
+    }
+  } catch {
+    return undefined
+  }
+}
+
+function latestCode(db: string) {
+  return queryCode(db, 0) ?? { id: 0, code: "" }
+}
+
+/** 验证码是外部进程（虹云通）推过来的，没有 DOM 可观察，只能小间隔看本机消息库。 */
+async function waitCode(db: string, after: number, limit: number) {
+  const deadline = Date.now() + limit
+  while (Date.now() < deadline) {
+    const hit = queryCode(db, after)
+    if (hit !== undefined) return hit.code
+    await new Promise((resolve) => setTimeout(resolve, 700))
+  }
+  return undefined
+}
+
+
+async function state(drive: Drive, tabID: number, limit = 20000): Promise<PageState> {
+  // 页面一跳转，上一份文档里的 MutationObserver 就死了、等不到任何变化，
+  // 所以观察要分段做：每段等不到就重跑一次，落到新的文档上继续等。
+  const deadline = Date.now() + limit
+  for (;;) {
+    const remaining = deadline - Date.now()
+    if (remaining <= 0) return "other"
+    const result = await page<{ state: PageState }>(
+      drive,
+      tabID,
+      `
+    const hit = await waitFor(() => {
+      if (document.querySelectorAll('.dosm-form-item').length > 5) return 'ready';
+      if (/\\/(login|passport|oauth|sso|signin)/i.test(location.href)) return 'login';
+      return undefined;
+    }, ${Math.min(3000, remaining)});
+    return { state: hit ?? 'other' };
+  `,
+    ).catch(() => ({ state: "other" as PageState }))
+    if (result.state !== "other") return result.state
+  }
+}
+
+async function execute(drive: Drive, tabID: number, id: string, step: Record<string, any>, scope: Scope) {
+  const value = resolve(step.value, scope)
+  const anchor = (step.anchor ?? {}) as Record<string, string>
+
+  switch (step.control ?? anchor.control) {
+    case "input":
+      return fill(drive, tabID, id, anchor.label!, String(value))
+    case "radio":
+      return choose(drive, tabID, id, anchor.label!, String(value), "radio")
+    case "checkbox":
+      return checkAll(drive, tabID, id, anchor.label!, value as string[])
+    case "richText":
+      return type(drive, tabID, id, anchor.label!, String(value))
+    case "treeSelect":
+      return treeSelect(drive, tabID, id, {
+        label: anchor.label!,
+        expand: String(step.expand?.text ?? ""),
+        pick: String(value),
+      })
+    case "tableForm":
+      return relate(drive, tabID, id, {
+        label: anchor.label!,
+        open: String(step.open?.text ?? "关联数据"),
+        conditions: (value as Record<string, any>).match as Condition[],
+        matchLogic: String((value as Record<string, any>).matchLogic ?? "or"),
+        confirmText: String(step.confirm?.text ?? "确定"),
+        modalTitle: String(step.modalTitle ?? "堡垒机资源"),
+      })
+    default:
+      throw new NeedsHuman("LOCATOR_MISMATCH", id, { control: step.control ?? anchor.control })
+  }
+}

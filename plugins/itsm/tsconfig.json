@@ -7,10 +7,9 @@
     "rootDir": ".",
     "outDir": "dist",
     "declaration": true,
-    "lib": ["ESNext"],
+    "lib": ["ESNext", "DOM"],
     "noUncheckedIndexedAccess": false,
     "resolveJsonModule": true
   },
-  "include": ["src", "server"],
-  "exclude": ["src/ipc.ts"]
+  "include": ["src"]
 }

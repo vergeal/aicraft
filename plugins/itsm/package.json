@@ -1,8 +1,8 @@
 {
   "$schema": "https://json.schemastore.org/package.json",
   "name": "@aicraft/plugin-itsm",
-  "version": "0.1.4",
-  "description": "Fill Changhong ITSM tickets in an embedded browser and stop before submit",
+  "version": "0.1.0",
+  "description": "长虹 ITSM 工单自动填报：模板 + 个人档案驱动确定性重放",
   "type": "module",
   "license": "MIT",
   "private": true,
@@ -13,27 +13,19 @@
     ".": "./server/main.ts"
   },
   "scripts": {
-    "build": "bun run script/build.ts",
-    "pack": "bun run script/pack.ts",
-    "typecheck": "bun check --no-script -p tsconfig.test.json",
-    "typecheck:gui": "bun check --no-script -p tsconfig.gui.json",
-    "typecheck:tsc": "tsc --noEmit -p tsconfig.test.json",
-    "test": "bun test"
+    "run": "bun src/cli.ts",
+    "typecheck": "bun check --no-script -p tsconfig.json"
   },
   "dependencies": {
     "@aicraft/aix": "workspace:*",
+    "@aicraft/plugin-webwright": "workspace:*",
     "@aicraft/schema": "workspace:*",
-    "@aicraft/util": "workspace:*",
     "effect": "catalog:"
   },
   "devDependencies": {
-    "@babel/core": "7.29.7",
-    "@babel/preset-typescript": "7.27.1",
     "@tsconfig/bun": "catalog:",
     "@types/bun": "catalog:",
     "@typescript/native": "catalog:",
-    "babel-preset-solid": "1.9.16",
-    "solid-js": "catalog:",
     "typescript": "catalog:"
   }
 }

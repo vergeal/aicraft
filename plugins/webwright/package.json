@@ -18,7 +18,8 @@
   ],
   "exports": {
     ".": "./server/main.ts",
-    "./rpc": "./src/rpc.ts"
+    "./rpc": "./src/rpc.ts",
+    "./browser": "./src/browser.ts"
   },
   "scripts": {
     "build": "bun run script/build.ts",

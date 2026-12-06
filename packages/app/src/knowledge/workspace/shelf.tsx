@@ -25,10 +25,13 @@ export function Shelf(props: { away: boolean }) {
   const chunks = (library: KnowledgeLibrary) =>
     documents(library).reduce((total, file) => total + fileChunks(file), 0)
 
+  const vectors = (library: KnowledgeLibrary) => library.index.embedded
+
   const totalDocuments = createMemo(() =>
     libraries().reduce((total, library) => total + documents(library).length, 0),
   )
   const totalChunks = createMemo(() => libraries().reduce((total, library) => total + chunks(library), 0))
+  const totalVectors = createMemo(() => libraries().reduce((total, library) => total + vectors(library), 0))
 
   const rows = createMemo(() => {
     const needle = query()
@@ -66,9 +69,24 @@ export function Shelf(props: { away: boolean }) {
         onSelect: () => ws.openLibrary(library.id),
       },
       {
+        label: language.t("knowledge.workspace.library.addFiles"),
+        icon: "outline-square-arrow",
+        onSelect: () => {
+          // The import belongs to an open library, so the card hands over to its book and the picker
+          // runs there, where the progress banner already lives.
+          ws.openLibrary(library.id)
+          void ws.knowledge.runImport()
+        },
+      },
+      {
         label: language.t("knowledge.workspace.menu.rename"),
         icon: "edit",
         onSelect: () => ws.ui.openDialog({ type: "rename-library", libraryID: library.id }),
+      },
+      {
+        label: language.t("knowledge.workspace.library.newFolder"),
+        icon: "folder",
+        onSelect: () => ws.ui.openDialog({ type: "new-folder", libraryID: library.id }),
       },
       {
         label: language.t("knowledge.workspace.menu.settings"),
@@ -148,6 +166,10 @@ export function Shelf(props: { away: boolean }) {
                 <span class="kb-bar" aria-hidden="true" />
                 <span>
                   <b>{totalChunks()}</b> {language.t("knowledge.workspace.shelf.chunks")}
+                </span>
+                <span class="kb-bar" aria-hidden="true" />
+                <span>
+                  <b>{totalVectors()}</b> {language.t("knowledge.workspace.shelf.vectors")}
                 </span>
               </p>
             </div>

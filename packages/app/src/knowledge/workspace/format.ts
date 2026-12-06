@@ -50,6 +50,11 @@ export function fileChunks(file: KnowledgeFile) {
   return file.processing?.chunks ?? 0
 }
 
+/** Slices of this document the server has already embedded. */
+export function fileVectors(file: KnowledgeFile) {
+  return file.processing?.embedded ?? 0
+}
+
 export function fileProgress(file: KnowledgeFile) {
   return file.processing?.progress ?? 0
 }

@@ -2266,6 +2266,7 @@ const EndpointExperimentalServerKnowledgePatchDocuments =
           label: input["label"],
           folder: input["folder"],
           favorite: input["favorite"],
+          opened: input["opened"],
           deleted: input["deleted"],
           flag: input["flag"],
         },

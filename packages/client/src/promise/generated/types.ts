@@ -1149,6 +1149,8 @@ export type KnowledgeDocumentInfo = {
   hash: string
   signature: string
   length: number
+  chunkCount?: number
+  embeddedChunkCount?: number
   label?: string
   folder?: string
   favorite: boolean
@@ -5379,6 +5381,7 @@ export type ExperimentalServerKnowledgePatchDocumentsInput = {
   readonly label?: string | null | undefined
   readonly folder?: string | null | undefined
   readonly favorite?: boolean | undefined
+  readonly opened?: boolean | undefined
   readonly deleted?: boolean | undefined
   readonly flag?: string | null | undefined
 }

@@ -3346,6 +3346,8 @@ export type ExperimentalServerKnowledgeDocumentListOutput = ReadonlyArray<{
   readonly hash: string
   readonly signature: string
   readonly length: number
+  readonly chunkCount?: number | undefined
+  readonly embeddedChunkCount?: number | undefined
   readonly label?: string | undefined
   readonly folder?: string | undefined
   readonly favorite: boolean
@@ -3364,6 +3366,7 @@ export type ExperimentalServerKnowledgePatchDocumentsInput = {
   readonly label?: string | null | undefined
   readonly folder?: string | null | undefined
   readonly favorite?: boolean | undefined
+  readonly opened?: boolean | undefined
   readonly deleted?: boolean | undefined
   readonly flag?: string | null | undefined
 }

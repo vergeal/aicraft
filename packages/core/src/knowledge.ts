@@ -148,6 +148,7 @@ function groupPaths(rows: ReadonlyArray<{ readonly libraryID: string; readonly p
 
 const toDocumentInfo = (
   row: typeof KnowledgeDocumentTable.$inferSelect,
+  slices: { readonly total: number; readonly embedded: number } | undefined,
 ): KnowledgeSchema.DocumentInfo => ({
   path: row.path,
   name: row.name,
@@ -158,6 +159,8 @@ const toDocumentInfo = (
   hash: row.hash,
   signature: row.signature,
   length: row.length,
+  chunkCount: slices?.total ?? 0,
+  embeddedChunkCount: slices?.embedded ?? 0,
   label: row.label ?? undefined,
   folder: row.folder ?? undefined,
   favorite: row.favorite,
@@ -560,7 +563,21 @@ const layer = Layer.effect(
           .orderBy(KnowledgeDocumentTable.path)
           .all()
           .pipe(Effect.orDie)
-        return rows.map(toDocumentInfo)
+        // The document list carries its slice totals, so the workspace can show what the index holds
+        // per document instead of only for the library.
+        const slices = yield* db
+          .select({
+            path: KnowledgeChunkTable.path,
+            total: count(),
+            embedded: count(KnowledgeChunkTable.embedding),
+          })
+          .from(KnowledgeChunkTable)
+          .where(eq(KnowledgeChunkTable.library_id, libraryID))
+          .groupBy(KnowledgeChunkTable.path)
+          .all()
+          .pipe(Effect.orDie)
+        const counted = new Map(slices.map((row) => [row.path, row]))
+        return rows.map((row) => toDocumentInfo(row, counted.get(row.path)))
       }),
       patchDocuments: Effect.fn("Knowledge.patchDocuments")(function* (libraryID, input) {
         if (input.paths.length === 0) return

@@ -17,6 +17,7 @@ import {
   fileStatus,
   fileType,
   fileUpdatedAt,
+  fileVectors,
   formatBytes,
   statusLabelKey,
   typeLabelKey,
@@ -67,10 +68,17 @@ export function Book() {
   const paged = createMemo(() => filtered().slice((page() - 1) * PAGE_SIZE, page() * PAGE_SIZE))
 
   const chunks = createMemo(() => own().reduce((total, file) => total + fileChunks(file), 0))
+  /** The library's own vector total; the server reports it while the index builds. */
+  const vectors = createMemo(() => library()?.index.embedded ?? 0)
+  /** The server cuts and embeds in the background; the book says so instead of looking finished. */
+  const indexing = () => library()?.index.status === "indexing"
 
-  /** Folders these documents are filed into; an import keeps its own path as the default folder. */
+  /**
+   * Folders the library declares plus the ones its documents are filed into. A folder created before any
+   * document lands in it only exists on the library, so reading the documents alone hid it.
+   */
   const folderOptions = createMemo(() => {
-    const folders = new Set<string>()
+    const folders = new Set<string>(library()?.folders ?? [])
 
     for (const file of own()) {
       const folder = fileFolder(file)
@@ -242,46 +250,6 @@ export function Book() {
     ws.ui.openMenu({ x: rect.right, y: rect.bottom + 4, items })
   }
 
-  const libraryMenu = (event: MouseEvent, target: KnowledgeLibrary) => {
-    event.stopPropagation()
-
-    if (!(event.currentTarget instanceof HTMLElement)) return
-
-    const rect = event.currentTarget.getBoundingClientRect()
-
-    const items: MenuItem[] = [
-      {
-        label: language.t("knowledge.workspace.library.addFiles"),
-        icon: "outline-square-arrow",
-        onSelect: () => void upload(),
-      },
-      {
-        label: language.t("knowledge.workspace.menu.rename"),
-        icon: "edit",
-        onSelect: () => ws.ui.openDialog({ type: "rename-library", libraryID: target.id }),
-      },
-      {
-        label: language.t("knowledge.workspace.library.newFolder"),
-        icon: "folder",
-        onSelect: () => ws.ui.openDialog({ type: "new-folder", libraryID: target.id }),
-      },
-      {
-        label: language.t("knowledge.workspace.menu.settings"),
-        icon: "settings-gear",
-        onSelect: () => ws.ui.openDialog({ type: "settings", libraryID: target.id }),
-      },
-      { separator: true },
-      {
-        label: language.t("knowledge.workspace.menu.deleteLibrary"),
-        icon: "outline-trash",
-        danger: true,
-        onSelect: () => ws.ui.openDialog({ type: "delete-library", libraryID: target.id }),
-      },
-    ]
-
-    ws.ui.openMenu({ x: rect.right, y: rect.bottom + 4, items })
-  }
-
   const drop = async (event: DragEvent) => {
     event.preventDefault()
     ws.ui.setDragging(false)
@@ -339,14 +307,6 @@ export function Book() {
                 <Icon name="outline-square-arrow" />
                 {language.t("knowledge.workspace.library.addFiles")}
               </button>
-              <button
-                class="kb-icon-only"
-                type="button"
-                aria-label={language.t("knowledge.workspace.library.more")}
-                onClick={(event) => libraryMenu(event, current())}
-              >
-                <Icon name="outline-dots" />
-              </button>
             </div>
           </div>
 
@@ -402,7 +362,18 @@ export function Book() {
                 <p class="kb-toc-sub">
                   {language.plural("knowledge.files", own().length, { count: own().length })}
                   {` · ${language.plural("knowledge.workspace.chunks", chunks(), { count: chunks() })}`}
+                  {` · ${language.plural("knowledge.workspace.vectors", vectors(), { count: vectors() })}`}
                 </p>
+
+                <Show when={indexing()}>
+                  <p class="kb-toc-index">
+                    <Loader class="kb-import-spin" />
+                    {language.t("knowledge.workspace.indexing", {
+                      embedded: vectors(),
+                      chunks: library()?.index.chunks ?? 0,
+                    })}
+                  </p>
+                </Show>
 
                 <Show when={importing()}>
                   {(job) => (
@@ -588,6 +559,12 @@ export function Book() {
                               <span>
                                 {language.plural("knowledge.workspace.chunks", fileChunks(entry()), {
                                   count: fileChunks(entry()),
+                                })}
+                              </span>
+                              <span class="kb-bar" aria-hidden="true" />
+                              <span>
+                                {language.plural("knowledge.workspace.vectors", fileVectors(entry()), {
+                                  count: fileVectors(entry()),
                                 })}
                               </span>
                             </p>

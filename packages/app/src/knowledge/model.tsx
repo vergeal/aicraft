@@ -249,6 +249,10 @@ export function createKnowledge() {
           }),
         })
 
+      // The documents landed while their vectors were still building, so their per-document counts
+      // are only right once the index settles.
+      await libraries.refresh().catch(() => undefined)
+
       return
     }
   }
@@ -273,6 +277,9 @@ export function createKnowledge() {
     if (!api) return
 
     await syncKnowledgeLibrary({ api, library: target, ...imported, onProgress })
+    // The server holds the documents now; rebuilding vectors runs behind the request. Ending here keeps
+    // the "uploading" banner from covering the refresh that follows, or waiting on it forever.
+    knowledgeImports.end(target.id)
     await libraries.refresh()
     void trackIndexHealth(target.id)
   }

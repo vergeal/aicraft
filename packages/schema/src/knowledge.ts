@@ -102,6 +102,10 @@ export const DocumentInfo = Schema.Struct({
   hash: Schema.String,
   signature: Schema.String,
   length: NonNegativeInt,
+  /** Slices the server cut this document into. Absent while a server older than the field is running. */
+  chunkCount: NonNegativeInt.pipe(optional),
+  /** Slices that carry a vector; below `chunkCount` while the index builds or when it degraded. */
+  embeddedChunkCount: NonNegativeInt.pipe(optional),
   /** A user-written name, when it differs from `name`. */
   label: Schema.String.pipe(optional),
   /** The folder the user filed it into. */

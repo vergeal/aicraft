@@ -17,6 +17,8 @@ export type KnowledgeFileProcessing = {
   progress?: number
   /** Slices the index holds for this document, when the server reports them. */
   chunks?: number
+  /** Slices of that document that already carry a vector. */
+  embedded?: number
   error?: string
   /** When the last processing run touched the document. */
   at?: number
@@ -258,11 +260,27 @@ function make(api: () => ServerApi | undefined) {
 
       if (target) settle(target.update({ libraryID: id, favorite }))
     },
-    /** Swaps one library's view-facing details for the server's current answer. */
+    /**
+     * Swaps one library's view-facing details for the server's current answer. The documents stay as
+     * they are: an index poll only changes the library's status, and a full refresh replaces them.
+     */
     applyInfo: (info: KnowledgeInfo) =>
       setState("libraries", (current) =>
         current.map((library) =>
-          library.id === info.id ? { ...library, ...toLibrary(info, library.files, library.discards) } : library,
+          library.id === info.id
+            ? {
+                ...library,
+                name: info.name,
+                description: info.description,
+                sources: [...info.sources],
+                stats: info.stats,
+                favorite: info.favorite,
+                openedAt: info.openedAt,
+                updatedAt: info.time.updated,
+                folders: [...info.folders],
+                index: { status: info.status, embedded: info.embeddedChunkCount, chunks: info.chunkCount },
+              }
+            : library,
         ),
       ),
     setFileFavorite: (id: string, path: string, favorite: boolean) => patchFile(id, path, { favorite }),
@@ -341,7 +359,7 @@ function toLibrary(
   documents: ReadonlyArray<KnowledgeDocumentInfo>,
   discards: ReadonlyArray<KnowledgeDiscard>,
 ): KnowledgeLibrary {
-  const files = documents.map(toFile)
+  const files = documents.map((document) => toFile(document, info.status))
 
   return {
     id: info.id,
@@ -363,7 +381,7 @@ function toLibrary(
   }
 }
 
-function toFile(document: KnowledgeDocumentInfo): KnowledgeFile {
+function toFile(document: KnowledgeDocumentInfo, status: KnowledgeInfo["status"]): KnowledgeFile {
   return {
     path: document.path,
     name: document.name,
@@ -381,5 +399,24 @@ function toFile(document: KnowledgeDocumentInfo): KnowledgeFile {
     updatedAt: document.updatedAt,
     deletedAt: document.deletedAt,
     flag: document.flag,
+    processing: processingOf(document, status),
   }
+}
+
+/**
+ * The server indexes in the background: a library reports `indexing` while slices wait for a vector,
+ * and a document whose slices are all embedded is already readable. Only the library itself reports
+ * failure, so every document shares that status.
+ */
+function processingOf(
+  document: KnowledgeDocumentInfo,
+  status: KnowledgeInfo["status"],
+): KnowledgeFileProcessing {
+  const chunks = document.chunkCount ?? 0
+  const embedded = document.embeddedChunkCount ?? 0
+
+  if (status === "failed") return { status: "failed", chunks, embedded }
+  if (status === "indexing" && embedded < chunks) return { status: "indexing", chunks, embedded }
+
+  return { status: "ready", chunks, embedded }
 }

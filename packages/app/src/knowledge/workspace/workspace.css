@@ -9,6 +9,10 @@
 .kbw {
   --kb-serif: "Songti SC", "Songti TC", "Source Han Serif SC", "Noto Serif CJK SC", "STSong", "SimSun", serif;
 
+  /* The page's text column starts here. The reader bar rides the same edge, so its back button lines up with
+     the contents heading instead of drifting right when the window outgrows the old centred stage. */
+  --kb-page-pad-left: 34px;
+
   /* The desk is the workspace canvas, the same surface every other route paints behind its content. */
   --kb-desk: var(--color-main);
   --kb-desk-deep: color-mix(in srgb, var(--color-main) 92%, var(--v2-text-text-base));
@@ -640,12 +644,10 @@ html[data-os="windows"] .kb-topbar {
   z-index: 20;
   top: 12px;
   right: 40px;
-  left: 40px;
+  left: var(--kb-page-pad-left);
   display: flex;
   align-items: center;
   justify-content: space-between;
-  max-width: 1200px;
-  margin: 0 auto;
   /* The shelf's top bar keeps `-webkit-app-region: drag`; on macOS that region swallows mouse downs even when the
      reader is painted above it, so the bar's own controls must opt out explicitly. */
   -webkit-app-region: no-drag;
@@ -834,7 +836,7 @@ html[data-os="windows"] .kb-topbar {
 }
 
 .kb-page-left {
-  padding: 62px 24px 22px 34px;
+  padding: 62px 24px 22px var(--kb-page-pad-left);
 }
 
 .kb-page-right {
@@ -889,6 +891,18 @@ html[data-os="windows"] .kb-topbar {
 .kb-toc-sub {
   margin: 0;
   font-size: 10.5px;
+  color: var(--kb-ink-3);
+}
+
+/* The server builds vectors after the upload returns, so the contents page reports the run instead
+   of looking as if nothing came of the import. */
+.kb-toc-index {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin: 6px 0 0;
+  font-size: 10.5px;
+  font-variant-numeric: tabular-nums;
   color: var(--kb-ink-3);
 }
 
@@ -1835,6 +1849,11 @@ html[data-os="windows"] .kb-topbar {
 }
 
 @media (max-width: 760px) {
+  /* The contents page is gone, so the bar follows the chapter page's own inset. */
+  .kbw {
+    --kb-page-pad-left: 26px;
+  }
+
   .kb-spread {
     grid-template-columns: 1fr;
   }

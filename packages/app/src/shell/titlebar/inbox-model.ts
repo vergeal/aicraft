@@ -167,11 +167,16 @@ export function createSessionInbox(options: { archived?: boolean } = {}) {
         const notification = item.ctx.notification.session
         const server = ServerConnection.key(item.conn)
 
-        // A root session counts as working while any session in its family is busy.
-        const busyRoots = new Set(
-          [...data.session.list().map((session) => session.id), ...data.session.active()].flatMap((id) =>
-            sessionBusy(data, id) ? [data.session.root(id)] : [],
-          ),
+        // A subagent has no row of its own, so its work belongs to the root that displays it. A plain
+        // child session is listed beside its parent, and lending its work to the parent made the
+        // parent spin while the session that was actually running showed nothing.
+        const known = new Map(data.session.list().map((session) => [session.id, session] as const))
+        const busy = new Set(
+          [...known.keys(), ...data.session.active()].flatMap((id) => {
+            if (!sessionBusy(data, id)) return []
+            const session = known.get(id)
+            return [session === undefined || session.subagent ? data.session.root(id) : id]
+          }),
         )
 
         const status = (session: SessionInfo, requests: SessionRequests): InboxStatus => {
@@ -179,7 +184,7 @@ export function createSessionInbox(options: { archived?: boolean } = {}) {
 
           if (requests.form) return "input"
 
-          if (busyRoots.has(session.id)) return "working"
+          if (busy.has(session.id)) return "working"
 
           if (!notification.unread(session.id, session)) return "ready"
 

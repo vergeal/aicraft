@@ -64,13 +64,16 @@ const setValue = (el, v) => {
   el.dispatchEvent(new Event('input', { bubbles: true }));
   el.dispatchEvent(new Event('change', { bubbles: true }));
 };
-// 不用固定 sleep：DOM 一变就检查一次；只有一直没变化才靠超时兜底。
+// 固定间隔轮询条件，不用 sleep，也不按 DOM 变化逐次触发：整表重渲染会产生上万次
+// mutation，每次都跑一遍全表检查等于给渲染再加一层负担，反而把主线程占满。
+// 150ms 的检测延迟对秒级操作无感，超时兜底照旧。
 const waitFor = (fn, maxMs = 8000) =>
   new Promise((resolve) => {
     let timer;
+    let poll;
     const done = (value) => {
       clearTimeout(timer);
-      observer.disconnect();
+      clearInterval(poll);
       resolve(value);
     };
     const check = () => {
@@ -78,15 +81,40 @@ const waitFor = (fn, maxMs = 8000) =>
         const hit = fn();
         if (hit !== undefined && hit !== null && hit !== false) done(hit);
       } catch {
-        // 页面正在重建时查询会抛错，等下一次变化即可。
+        // 页面正在重建时查询会抛错，等下一次检查即可。
       }
     };
-    const observer = new MutationObserver(check);
-    observer.observe(document.documentElement, { childList: true, subtree: true, attributes: true, characterData: true });
+    poll = setInterval(check, 150);
     timer = setTimeout(() => done(undefined), maxMs);
     check();
   });
 const no = (err, detail) => ({ err, detail });
+// 分页组件的 props 里就有 onShowSizeChange，直接调用；开下拉再点选项既慢又容易点偏。
+const pagerOf = (label) => {
+  const select = byLabel(label)?.querySelector('.dosm-pagination-page-select');
+  if (!select) return null;
+  const key = Object.keys(select).find((name) => name.startsWith('__reactFiber$'));
+  let fiber = key ? select[key] : null;
+  for (let i = 0; i < 15 && fiber; i++) {
+    const props = fiber.memoizedProps;
+    if (props && 'pageSize' in props && typeof props.onShowSizeChange === 'function') return { props, select };
+    fiber = fiber.return;
+  }
+  return null;
+};
+// 大表格默认一页看全，省得翻页漏行。
+const setPageSize = async (label, size) => {
+  const want = '每页' + size + '条';
+  const hit = await waitFor(() => pagerOf(label) ?? undefined, 15000);
+  if (!hit) return no('locator', { pager: label, item: !!byLabel(label) });
+  if (hit.select.textContent.includes(want)) return { size: hit.select.textContent.trim(), skipped: true };
+  hit.props.onShowSizeChange(hit.props.current, size);
+  const applied = await waitFor(() => {
+    const now = pagerOf(label);
+    return now && now.select.textContent.includes(want) ? { size: now.select.textContent.trim() } : undefined;
+  }, 20000);
+  return applied ?? no('locator', { pager: want });
+};
 // 有些按钮被同层遮罩盖住，真实指针点不到；派发完整鼠标序列可以触发同一套处理器。
 const tapEvent = (el) => {
   const rect = el.getBoundingClientRect();
@@ -582,9 +610,11 @@ export async function run(input: {
     const tab = target
 
     // 阶段 1 只填基本信息；guard.stopBeforeSubmit 为真时停在提交前。
+    // only 用于单独重跑某个阶段（例如已经提交过，只补阶段 2）。
+    const only = typeof input.options?.only === "string" ? input.options.only : undefined
     const stopBeforeSubmit = template.guard?.stopBeforeSubmit === true
     for (const stage of template.stages as Array<Record<string, any>>) {
-      if (stopBeforeSubmit && stage.id !== "create") break
+      if (only ? stage.id !== only : stopBeforeSubmit && stage.id !== "create") continue
       for (const step of stage.steps as Array<Record<string, any>>) {
         emit({ t: "step.start", id: String(step.id) })
         const at = Date.now()
@@ -902,8 +932,14 @@ async function enterFromOa(
   if (oa === undefined) return undefined
 
   // 换票优先：不点页面、不开新标签、不要验证码，看起来就像直接打开了表单页。
-  const token = await oaToken(drive, oa)
-  const ticket = token === undefined ? undefined : await ticketFromOa(drive, oa, token, createUrl, itsmOrigin(template))
+  const ticketOf = async (token: string | undefined) =>
+    token === undefined ? undefined : ticketFromOa(drive, oa, token, createUrl, itsmOrigin(template))
+  let ticket = await ticketOf(await oaToken(drive, oa))
+  // 页面上的 JWT 可能比会话先过期：票换不出来时别直接放弃，登录页面前真登一次再换。
+  if (ticket === undefined && (await oaPhase(drive, oa, 5000)) === "login") {
+    if (!(await oaLogin(drive, oa, profile, emit))) return undefined
+    ticket = await ticketOf(await oaToken(drive, oa, 10000))
+  }
   if (ticket !== undefined) {
     const liveTab = (await drive.tabs()).tabs.find((item) => item.url.startsWith(prefix))?.id
     const tab = liveTab ?? (await drive.open({ url: `${itsmOrigin(template)}/docp/` }).catch(() => undefined))?.id
@@ -1283,6 +1319,330 @@ async function pressButton(drive: Drive, tabID: number, step: string, label: str
   throw new NeedsHuman("SUBMIT_REJECTED", step, { ...detail, timedOut: true })
 }
 
+/**
+ * 待办列表里找到刚提交的那张单，打开补充信息页。
+ * 同一标题的多张单不猜，直接报给用户。
+ */
+async function openTodo(
+  drive: Drive,
+  tabID: number,
+  step: string,
+  title: string,
+  match: { status: string; node: string },
+) {
+  const current = (await drive.tabs()).tabs.find((tab) => tab.id === tabID)?.url ?? ""
+  const listUrl = new URL("/docp/dosm/dosm/list/dosm_my_task?viewTag=MY_TODO", current).toString()
+  await drive.navigate(tabID, listUrl)
+  // 之前打开过的工单页还在标签栏里，导航后必须切回「我的待办」，否则读到的是详情页 DOM。
+  const todoTab = unwrap(
+    step,
+    await page<{ x: number; y: number; selected: boolean } | { err: string; detail?: unknown }>(
+      drive,
+      tabID,
+      `
+    const tab = await waitFor(
+      () => Array.from(document.querySelectorAll('[role=tab]')).find((x) => x.innerText.trim().startsWith('我的待办')),
+      15000,
+    );
+    if (!tab) return no('locator', { tab: '我的待办' });
+    const rect = tab.getBoundingClientRect();
+    return { x: Math.round(rect.x + rect.width / 2), y: Math.round(rect.y + rect.height / 2), selected: tab.getAttribute('aria-selected') === 'true' };
+  `,
+    ),
+  )
+  if (!todoTab.selected) await drive.clickAt(tabID, todoTab.x, todoTab.y, {})
+  const hit = unwrap(
+    step,
+    await page<{ x: number; y: number; bizKey: string; others: number } | { err: string; detail?: unknown }>(
+      drive,
+      tabID,
+      `
+    const rows = () => Array.from(document.querySelectorAll('tbody tr')).filter((tr) => tr.innerText.trim());
+    const found = await waitFor(() => {
+      const all = rows();
+      if (!all.length) return undefined;
+      const hits = all.filter(
+        (tr) =>
+          tr.innerText.includes(${JSON.stringify(title)}) &&
+          tr.innerText.includes(${JSON.stringify(match.status)}) &&
+          tr.innerText.includes(${JSON.stringify(match.node)}),
+      );
+      return hits.length ? hits : undefined;
+    }, 20000);
+    if (!found) return no('locator', { order: ${JSON.stringify(title)}, list: rows().length });
+    // 列表按创建时间倒序，刚提交的那张一定在最前面；更早的同名单留给人工处理。
+    const row = found[0];
+    const span = row.querySelector('.order_name') ?? row.querySelector('span.workOrder-name');
+    if (!span) return no('locator', { order: ${JSON.stringify(title)}, title: false });
+    span.scrollIntoView({ block: 'center' });
+    const rect = span.getBoundingClientRect();
+    const bizKey = (row.innerText.match(/[A-Za-z0-9-]{10,}/) || [''])[0];
+    return { x: Math.round(rect.x + Math.min(60, rect.width / 2)), y: Math.round(rect.y + rect.height / 2), bizKey, others: found.length - 1 };
+  `,
+    ),
+  )
+  await drive.clickAt(tabID, hit.x, hit.y, {})
+
+  const opened = unwrap(
+    step,
+    await page<{ url: string } | { err: string; detail?: unknown }>(
+      drive,
+      tabID,
+      `
+    const hit = await waitFor(
+      () => document.querySelector('.com-TABLE_FORM') && document.body.innerText.includes('申请信息')
+        ? { url: location.href }
+        : undefined,
+      20000,
+    );
+    if (!hit) return no('locator', { detail: '补充信息' });
+    return hit;
+  `,
+    ),
+  )
+  return { order: hit.bizKey, others: hit.others, url: opened.url }
+}
+
+/** 把审批情况表切到 100 条/页，避免只处理第一页。 */
+async function pageSize(drive: Drive, tabID: number, step: string, label: string, size: number) {
+  const result = await page<Record<string, unknown> | { err: string; detail?: unknown }>(
+    drive,
+    tabID,
+    `
+    const sized = await setPageSize(${JSON.stringify(label)}, ${size});
+    if (sized.err) return no('locator', sized.detail);
+    const it = byLabel(${JSON.stringify(label)});
+    return { ...sized, total: (it?.textContent.match(/共\\s*(\\d+)\\s*条/) || [])[0] ?? null };
+  `,
+  )
+  return unwrap(step, result)
+}
+
+function globSource(pattern: string) {
+  return `^${pattern.replace(/[.+?^${}()|[\]\\]/gu, "\\$&").replace(/\*/gu, ".*")}$`
+}
+
+/**
+ * 补充信息的账号列：先删掉没有可用账号的行，再一次性把选中值写进表格状态。
+ * 选项来自 linkFieldContent 的缓存，不再逐个开下拉。
+ */
+async function accounts(
+  drive: Drive,
+  tabID: number,
+  step: string,
+  label: string,
+  column: string,
+  size: number,
+  rule: { ignore?: string[]; prefer?: string[] },
+) {
+  const ignore = JSON.stringify(rule.ignore ?? ["[Empty]"])
+  const prefer = JSON.stringify((rule.prefer ?? []).map(globSource))
+  const result = await page<Record<string, unknown> | { err: string; detail?: unknown }>(
+    drive,
+    tabID,
+    `
+    // 页面可能被重置、控件可能消失，卡住时必须说清楚卡在哪一步，而不是把整步拖到超时。
+    const trace = [];
+    const t0 = Date.now();
+    let frames = 0;
+    const tick = () => { frames++; requestAnimationFrame(tick); };
+    requestAnimationFrame(tick);
+    // 超时时必须能分清是「页面在算」还是「标签页被节流」：帧数不动就是后者。
+    const probe = () => ({
+      vis: document.visibilityState,
+      frames,
+      req: performance.getEntriesByType('resource').filter((e) => e.name.includes('linkFieldContent')).map((e) => Math.round(e.startTime) + '+' + Math.round(e.duration)).slice(-3),
+    });
+    const mark = (name) => trace.push(name + '@' + (Date.now() - t0));
+    const deadline = () => Date.now() - t0 > 120000 ? no('locator', { timeout: true, trace: trace.slice(-10), ...probe() }) : undefined;
+    // 表格组件的 props 才是数据真身：data 是行、linkageChangeOptions 是每行算出来的选项。
+    // DOM 里的下拉只是投影，翻页/删行后补位进来的行会短暂空着；按它判断「没账号」会误删好行。
+    const form = () => document.querySelector('.com-TABLE_FORM');
+    const totalRows = () => {
+      const it = form()?.closest('.dosm-form-item');
+      const match = (it?.textContent ?? '').match(/共\\s*(\\d+)\\s*条/u);
+      return match ? Number(match[1]) : null;
+    };
+    // 表格组件是账号格子的祖先，从下拉的 fiber 往上数几层就到，不用每次从根扫整棵树。
+    const tableOf = () => {
+      const select = form()?.querySelector('.dosm-select');
+      if (!select) return null;
+      const key = Object.keys(select).find((name) => name.startsWith('__reactFiber$'));
+      let fiber = key ? select[key] : null;
+      for (let i = 0; i < 20 && fiber; i++) {
+        const props = fiber.memoizedProps;
+        if (props && Array.isArray(props.data) && Array.isArray(props.columns) && props.linkageChangeOptions) return props;
+        fiber = fiber.return;
+      }
+      return null;
+    };
+    const ignored = new Set(${ignore});
+    const prefer = ${prefer}.map((source) => new RegExp(source, 'iu'));
+    // null 表示这一行还没算出来，不能当成「没有账号」。
+    const candidatesAt = (props, row) => {
+      const entry = props.linkageChangeOptions[String(row)];
+      const list = entry && entry[${JSON.stringify(column)}];
+      return Array.isArray(list) ? list.filter((o) => o.label && !ignored.has(o.label)) : null;
+    };
+    // 整表算完 = 行号和选项一一对齐，且每行都有数组。
+    const computed = () => {
+      const props = tableOf();
+      if (!props) return undefined;
+      if (Object.keys(props.linkageChangeOptions ?? {}).length !== props.data.length) return undefined;
+      const lists = props.data.map((_, row) => candidatesAt(props, row));
+      return lists.every(Array.isArray) ? { props, lists } : undefined;
+    };
+    const domRows = () =>
+      Array.from(form()?.querySelectorAll('.dosm-select') ?? []).flatMap((select) => {
+        const key = Object.keys(select).find((name) => name.startsWith('__reactFiber$'));
+        if (!key) return [];
+        let fiber = select[key];
+        let cell = null;
+        for (let i = 0; i < 20 && fiber; i++) {
+          const props = fiber.memoizedProps;
+          if (!cell && props && props.fieldCode === ${JSON.stringify(column)} && typeof props.onChange === 'function') cell = props;
+          fiber = fiber.return;
+        }
+        if (!cell) return [];
+        let row = select;
+        for (let i = 0; i < 12 && row.parentElement; i++) {
+          row = row.parentElement;
+          if (row.children.length >= 10) break;
+        }
+        return [{
+          cell,
+          row,
+          resource: (row.children[5]?.textContent ?? '').trim(),
+          ip: (row.children[8]?.textContent ?? '').trim(),
+          text: select.textContent.trim(),
+        }];
+      });
+    const moveTo = async (want, pageSize) => {
+      const pager = pagerOf(${JSON.stringify(label)});
+      if (!pager) return false;
+      pager.props.onChange(want, pageSize);
+      const moved = await waitFor(() => {
+        const now = pagerOf(${JSON.stringify(label)});
+        return now && Number(now.props.current) === want ? true : undefined;
+      }, 15000);
+      return moved === true;
+    };
+
+    const sized = await setPageSize(${JSON.stringify(label)}, ${size});
+    if (sized.err) return no('locator', { ...sized.detail, trace });
+    mark('sized:' + sized.size + ':dom' + domRows().length);
+    const total = totalRows();
+    if (total === null) return no('locator', { total: '共N条', trace });
+    if (!(await waitFor(computed, 30000)))
+      return no('option', { computed: false, rows: tableOf()?.data.length ?? 0, total, trace });
+    mark('computed:' + (tableOf()?.data.length ?? -1));
+
+    // 先删掉没有可用账号的行。每删一行整表都会重算选项，必须等它算完、
+    // 并且剩下的行和选项与「删之前去掉这一行」完全一致，才能判断下一行。
+    const deleted = [];
+    for (let guard = 0; guard < total; guard++) {
+      const over = deadline();
+      if (over) return over;
+      const state = await waitFor(computed, 20000);
+      if (!state) return no('option', { computed: false, deleted, trace });
+      const bad = state.lists.findIndex((list) => list.length === 0);
+      if (bad < 0) break;
+      const row = state.props.data[bad];
+      const key = row.asset_name + '|' + row.ip;
+      const pager = pagerOf(${JSON.stringify(label)});
+      if (!pager) return no('locator', { pager: ${JSON.stringify(label)} });
+      const pageSize = Number(pager.props.pageSize) || ${size};
+      const current = Number(pager.props.current) || 1;
+      const want = Math.floor(bad / pageSize) + 1;
+      if (want !== current) {
+        mark('page:' + current + '->' + want + '/' + pageSize);
+        if (!(await moveTo(want, pageSize))) return no('locator', { page: want, trace });
+        continue;
+      }
+      // 行的 IP 格里可能是链接，文本对不上；当前页第 n 行就是 data 第 n 行，按位置认、用资源名核对。
+      const start = (current - 1) * pageSize;
+      const dom = domRows();
+      const name = String(row.asset_name).trim();
+      const target = dom[bad - start]?.resource === name ? dom[bad - start] : dom.find((r) => r.resource === name);
+      if (!target) return no('locator', { row: key, dom: dom.map((r) => r.resource).slice(0, 5) });
+      const icon = target.row.lastElementChild.querySelector('.anticon');
+      if (!icon) return no('locator', { deleteIcon: false, row: key });
+      // 单次 click 就够；补全指针序列会被表格当成拖拽，删完一次要算几分钟。
+      icon.click();
+      const pop = await waitFor(
+        () => Array.from(document.querySelectorAll('.ant-popover, .dosm-popover')).find((x) => x.offsetParent !== null && x.textContent.includes('是否确认删除该行')),
+        5000,
+      );
+      if (!pop) return no('locator', { popover: false, row: key });
+      const confirm = Array.from(pop.querySelectorAll('button')).find((b) => b.textContent.trim() === '确认');
+      if (!confirm) return no('locator', { confirm: false, row: key });
+      mark('confirm:' + key + ':' + state.props.data.length);
+      confirm.click();
+      mark('clicked');
+      // 删完这张表会重算一遍选项（服务端算，能卡十几秒）。表内行数少一行、
+      // 行号和选项重新对齐，才算重算完成；选项内容本身会变，不能拿来当判据。
+      const after = await waitFor(() => {
+        const now = computed();
+        return now && now.props.data.length === state.props.data.length - 1 ? now : undefined;
+      }, 60000);
+      if (!after) return no('locator', { deleteStuck: key, rows: tableOf()?.data.length ?? 0, trace, ...probe() });
+      mark('deleted:' + key);
+      deleted.push(key);
+    }
+
+    // 剩下的行一次性写进表格状态：逐行 onChange 会触发多次整表重渲染。
+    const picks = [];
+    let filled = 0;
+    for (let guard = 0; guard < total; guard++) {
+      const over = deadline();
+      if (over) return over;
+      const state = await waitFor(computed, 20000);
+      if (!state) return no('option', { computed: false, trace });
+      const empty = state.lists.findIndex((list) => list.length === 0);
+      if (empty >= 0) return no('option', { total, empty: state.props.data[empty].asset_name });
+      const pager = pagerOf(${JSON.stringify(label)});
+      if (!pager) return no('locator', { pager: ${JSON.stringify(label)} });
+      const pageSize = Number(pager.props.pageSize) || ${size};
+      const current = Number(pager.props.current) || 1;
+      const start = (current - 1) * pageSize;
+      const rows = domRows();
+      const chosen = rows.map((cell, i) => {
+        const list = state.lists[start + i];
+        if (!list) return undefined;
+        const pick = list.find((o) => prefer.some((re) => re.test(o.label))) ?? list[0];
+        return { cell, pick };
+      }).filter(Boolean);
+      chosen.forEach(({ cell, pick }) => cell.cell.onChange(pick.value, { value: pick.value, label: pick.label, key: pick.value }));
+
+      // 等表格重新渲染后逐行核对，写没写进去不能只靠调用成功。
+      const verified = await waitFor(() => {
+        const now = domRows();
+        return now.length === rows.length && chosen.every(({ pick }, i) => now[i].text.includes(pick.label)) ? true : undefined;
+      }, 15000);
+      if (!verified)
+        return no('option', {
+          page: current,
+          expected: chosen.map((c) => c.pick.label),
+          got: domRows().map((c) => c.text),
+        });
+      picks.push(...chosen.map(({ cell, pick }) => ({ resource: cell.resource, label: pick.label })));
+      filled += chosen.length;
+      mark('filled:' + current + ':' + chosen.length + '/' + filled);
+
+      const last = Math.max(1, Math.ceil(state.props.data.length / pageSize));
+      if (current >= last) break;
+      mark('page:' + current + '->' + (current + 1));
+      if (!(await moveTo(current + 1, pageSize))) return no('locator', { page: current + 1, trace });
+    }
+
+    mark('done');
+    return { total, filled, deleted, picks, trace };
+
+`,
+  )
+  return unwrap(step, result)
+}
+
 async function execute(drive: Drive, tabID: number, id: string, step: Record<string, any>, scope: Scope) {
   const value = resolve(step.value, scope)
   const anchor = (step.anchor ?? {}) as Record<string, string>
@@ -1313,8 +1673,23 @@ async function execute(drive: Drive, tabID: number, id: string, step: Record<str
       })
     case "button":
       return pressButton(drive, tabID, id, anchor.label!)
-    case "button":
-      return pressButton(drive, tabID, id, anchor.label!)
+    case "openTodo":
+      return openTodo(drive, tabID, id, String(value), {
+        status: String(step.match?.status ?? "处理中"),
+        node: String(step.match?.node ?? "补充信息"),
+      })
+    case "pageSize":
+      return pageSize(drive, tabID, id, anchor.label!, Number(value))
+    case "accountTable":
+      return accounts(
+        drive,
+        tabID,
+        id,
+        anchor.label!,
+        String(step.column ?? "Account_number"),
+        Number(step.pageSize ?? 100),
+        (value as { ignore?: string[]; prefer?: string[] }) ?? {},
+      )
     default:
       throw new NeedsHuman("LOCATOR_MISMATCH", id, { control: step.control ?? anchor.control })
   }

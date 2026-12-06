@@ -37,12 +37,16 @@ const template = await yaml(need("template"))
 const profile = await yaml(need("profile"))
 const request = args.has("request") ? await yaml(need("request")) : {}
 
+const started = Date.now()
 const events = await run({
   template,
   profile,
   request,
-  options: args.has("cdp") ? { cdp: args.get("cdp") } : undefined,
-  emit: (event) => console.log(JSON.stringify(event)),
+  options: {
+    ...(args.has("cdp") ? { cdp: args.get("cdp") } : {}),
+    ...(args.has("only") ? { only: args.get("only") } : {}),
+  },
+  emit: (event) => console.log(JSON.stringify({ ...event, at: Date.now() - started })),
 })
 
 const failed = events.some((event) => event.t === "needs_human")

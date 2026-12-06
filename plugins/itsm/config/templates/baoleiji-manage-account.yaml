@@ -75,5 +75,33 @@ stages:
         anchor: { label: 提交 }
 
   - id: supplement
-    name: 补充信息与二次提交
-    steps: []
+    name: 补充信息（阶段 2，停在提交前）
+    steps:
+      # 提交后工单落在「我的待办 → 补充信息」节点，按标题找到刚提交的那张单。
+      - id: openOrder
+        control: openTodo
+        value: ${request.title}
+        match:
+          status: 处理中
+          node: 补充信息
+
+      # 补充信息表的账号列一页 5 条会漏行，先切到 100 条。
+      - id: pageSize
+        control: pageSize
+        anchor: { label: 申请信息 }
+        value: 100
+
+      # 先用 linkFieldContent 已有的每行选项做判断，再一次性写回表格状态。
+      - id: accounts
+        control: accountTable
+        anchor: { label: 申请信息 }
+        column: Account_number
+        pageSize: 100
+        rule: ${profile.supplement.account}
+
+# 创建模板时应当问使用者的问题：只做引导，不参与执行。
+questions:
+  - key: supplement.account.ignore
+    text: 补充信息里的账号，哪些算「没有可用账号」、整行删掉？
+  - key: supplement.account.prefer
+    text: 一行有多个账号时优先选哪个？例如 sys-*。

@@ -19,7 +19,13 @@ export type Event =
   | { t: "needs_human"; id: string; code: Code; detail: unknown }
   | { t: "done"; elapsed: number }
 
-export type Code = "LOCATOR_MISMATCH" | "FIELD_AMBIGUOUS" | "UNKNOWN_DIALOG" | "PAGE_UNAVAILABLE" | "NEED_LOGIN"
+export type Code =
+  | "LOCATOR_MISMATCH"
+  | "FIELD_AMBIGUOUS"
+  | "UNKNOWN_DIALOG"
+  | "PAGE_UNAVAILABLE"
+  | "NEED_LOGIN"
+  | "SUBMIT_REJECTED"
 
 export type Drive = ReturnType<typeof BrowserRuntime.create>
 
@@ -575,8 +581,10 @@ export async function run(input: {
     if (target === undefined) return events
     const tab = target
 
+    // 阶段 1 只填基本信息；guard.stopBeforeSubmit 为真时停在提交前。
+    const stopBeforeSubmit = template.guard?.stopBeforeSubmit === true
     for (const stage of template.stages as Array<Record<string, any>>) {
-      if (stage.id !== "create") continue
+      if (stopBeforeSubmit && stage.id !== "create") break
       for (const step of stage.steps as Array<Record<string, any>>) {
         emit({ t: "step.start", id: String(step.id) })
         const at = Date.now()
@@ -1214,6 +1222,67 @@ async function state(drive: Drive, tabID: number, limit = 20000): Promise<PageSt
   }
 }
 
+/**
+ * 按钮：找到唯一可见的同名按钮，真实点下去，再等页面真的换了状态。
+ * 点完就当成功不行——校验没通过时 URL 不动，下一步会在旧页面上乱找。
+ */
+async function pressButton(drive: Drive, tabID: number, step: string, label: string) {
+  const spot = unwrap(
+    step,
+    await page<{ x: number; y: number; url: string } | { err: string; detail?: unknown }>(
+      drive,
+      tabID,
+      `
+    const all = Array.from(document.querySelectorAll('button')).filter(
+      (b) => b.offsetParent !== null && b.innerText.trim() === ${JSON.stringify(label)},
+    );
+    if (all.length === 0)
+      return no('locator', {
+        button: ${JSON.stringify(label)},
+        buttons: Array.from(document.querySelectorAll('button')).filter((b) => b.offsetParent !== null).map((b) => b.innerText.trim()).filter(Boolean),
+      });
+    if (all.length > 1) return no('locator', { button: ${JSON.stringify(label)}, count: all.length });
+    const button = all[0];
+    button.scrollIntoView({ block: 'center' });
+    const rect = button.getBoundingClientRect();
+    return { x: Math.round(rect.x + rect.width / 2), y: Math.round(rect.y + rect.height / 2), url: location.href };
+  `,
+    ),
+  )
+  await drive.clickAt(tabID, spot.x, spot.y, {})
+
+  const outcome = await page<{ url: string; modal: string[]; message: string[]; success: boolean } | undefined>(
+    drive,
+    tabID,
+    `
+    const shown = (sel) => Array.from(document.querySelectorAll(sel)).filter((x) => x.offsetParent !== null);
+    const read = () => ({
+      url: location.href,
+      modal: shown('.ant-modal-wrap, .dosm-modal-wrap').map((x) => (x.innerText || '').replace(/\\s+/g, ' ').trim().slice(0, 240)).filter(Boolean),
+      message: shown('.ant-message-notice, .dosm-message-notice, .ant-notification-notice').map((x) => (x.innerText || '').replace(/\\s+/g, ' ').trim().slice(0, 160)).filter(Boolean),
+      success: /提交成功|创建成功/.test(document.body.innerText),
+    });
+    const hit = await waitFor(() => {
+      const now = read();
+      if (now.url !== ${JSON.stringify(spot.url)} || now.success || now.modal.length || now.message.length) return now;
+      return undefined;
+    }, 15000);
+    return hit ?? { ...read(), url: location.href, success: false, timedOut: true };
+  `,
+  ).catch(() => undefined)
+
+  // 导航把执行上下文销毁了，evaluate 会直接失败；这本身就是「页面换了」。
+  const url = outcome?.url ?? (await drive.tabs()).tabs.find((tab) => tab.id === tabID)?.url ?? ""
+  if (outcome === undefined || url !== spot.url || outcome.success) return { url, button: label }
+
+  const detail = { ...outcome, url }
+  // 「提交成功」本身是 toast，不是错误；真正失败的是别的提示。
+  if (outcome.message.some((text) => /提交成功|创建成功|操作成功/.test(text))) return { url, button: label, message: outcome.message }
+  if (outcome.modal.length) throw new NeedsHuman("UNKNOWN_DIALOG", step, detail)
+  if (outcome.message.length) throw new NeedsHuman("SUBMIT_REJECTED", step, detail)
+  throw new NeedsHuman("SUBMIT_REJECTED", step, { ...detail, timedOut: true })
+}
+
 async function execute(drive: Drive, tabID: number, id: string, step: Record<string, any>, scope: Scope) {
   const value = resolve(step.value, scope)
   const anchor = (step.anchor ?? {}) as Record<string, string>
@@ -1242,6 +1311,10 @@ async function execute(drive: Drive, tabID: number, id: string, step: Record<str
         confirmText: String(step.confirm?.text ?? "确定"),
         modalTitle: String(step.modalTitle ?? "堡垒机资源"),
       })
+    case "button":
+      return pressButton(drive, tabID, id, anchor.label!)
+    case "button":
+      return pressButton(drive, tabID, id, anchor.label!)
     default:
       throw new NeedsHuman("LOCATOR_MISMATCH", id, { control: step.control ?? anchor.control })
   }

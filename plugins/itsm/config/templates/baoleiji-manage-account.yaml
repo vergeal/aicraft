@@ -16,7 +16,8 @@ source:
   createUrl: https://itsm.changhong.com:18081/docp/dosm/dosm/orderCreate?modelId=8bc6b3c54537492583a6a984b180e9ae&showType=create&catalogId=6073dd99131940328c5b7c64adcaf48f&testFlag=0&serviceItemId=1be312e3bd3e4e6da5115fd851c292f6
 
 guard:
-  stopBeforeSubmit: true
+  # 阶段 1 由脚本提交；阶段 2（补充信息）停在提交前，由本人提交。
+  stopBeforeSubmit: false
 
 stages:
   - id: create
@@ -68,7 +69,10 @@ stages:
 
   - id: submit
     name: 首次提交
-    steps: []
+    steps:
+      - id: submit
+        control: button
+        anchor: { label: 提交 }
 
   - id: supplement
     name: 补充信息与二次提交

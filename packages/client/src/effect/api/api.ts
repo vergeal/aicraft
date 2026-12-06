@@ -2218,6 +2218,19 @@ export interface ProjectApi<E = never> {
   readonly list: ProjectListOperation<E>
   readonly update: ProjectUpdateOperation<E>
   readonly remove: ProjectRemoveOperation<E>
+
+  /** @deprecated Use `client.experimental.project.create`. Removed in the next minor. */
+  readonly create: ExperimentalProjectCreateOperation<E>
+}
+
+export type ExperimentalProjectCreateInput = { readonly directory: AbsolutePath }
+export type ExperimentalProjectCreateOutput = Project.Info
+export type ExperimentalProjectCreateOperation<E = never> = (
+  input: ExperimentalProjectCreateInput,
+) => Effect.Effect<ExperimentalProjectCreateOutput, E>
+
+export interface ExperimentalProjectApi<E = never> {
+  readonly create: ExperimentalProjectCreateOperation<E>
 }
 
 export type FormListInput = { readonly location?: { readonly directory?: string | undefined } | undefined }
@@ -3214,12 +3227,173 @@ export type ExperimentalServerKnowledgeListOutput = ReadonlyArray<{
   readonly chunkCount: number
   readonly embeddedChunkCount: number
   readonly indexedAt?: DateTime.Utc | undefined
+  readonly favorite: boolean
+  readonly openedAt?: DateTime.Utc | undefined
+  readonly folders: ReadonlyArray<string>
+  readonly sources: ReadonlyArray<string>
+  readonly stats: {
+    readonly scanned: number
+    readonly kept: number
+    readonly duplicates: number
+    readonly similar: number
+    readonly skipped: number
+  }
   readonly time: { readonly created: DateTime.Utc; readonly updated: DateTime.Utc }
 }>
 export type ExperimentalServerKnowledgeListOperation<E = never> = () => Effect.Effect<
   ExperimentalServerKnowledgeListOutput,
   E
 >
+
+export type ExperimentalServerKnowledgeCreateInput = {
+  readonly name: string
+  readonly description?: string | undefined
+}
+export type ExperimentalServerKnowledgeCreateOutput = {
+  readonly id: string
+  readonly name: string
+  readonly description?: string | undefined
+  readonly status: "empty" | "indexing" | "ready" | "failed"
+  readonly documentCount: number
+  readonly chunkCount: number
+  readonly embeddedChunkCount: number
+  readonly indexedAt?: DateTime.Utc | undefined
+  readonly favorite: boolean
+  readonly openedAt?: DateTime.Utc | undefined
+  readonly folders: ReadonlyArray<string>
+  readonly sources: ReadonlyArray<string>
+  readonly stats: {
+    readonly scanned: number
+    readonly kept: number
+    readonly duplicates: number
+    readonly similar: number
+    readonly skipped: number
+  }
+  readonly time: { readonly created: DateTime.Utc; readonly updated: DateTime.Utc }
+}
+export type ExperimentalServerKnowledgeCreateOperation<E = never> = (
+  input: ExperimentalServerKnowledgeCreateInput,
+) => Effect.Effect<ExperimentalServerKnowledgeCreateOutput, E>
+
+export type ExperimentalServerKnowledgeLibraryInput = { readonly libraryID: string }
+export type ExperimentalServerKnowledgeLibraryOutput = {
+  readonly id: string
+  readonly name: string
+  readonly description?: string | undefined
+  readonly status: "empty" | "indexing" | "ready" | "failed"
+  readonly documentCount: number
+  readonly chunkCount: number
+  readonly embeddedChunkCount: number
+  readonly indexedAt?: DateTime.Utc | undefined
+  readonly favorite: boolean
+  readonly openedAt?: DateTime.Utc | undefined
+  readonly folders: ReadonlyArray<string>
+  readonly sources: ReadonlyArray<string>
+  readonly stats: {
+    readonly scanned: number
+    readonly kept: number
+    readonly duplicates: number
+    readonly similar: number
+    readonly skipped: number
+  }
+  readonly time: { readonly created: DateTime.Utc; readonly updated: DateTime.Utc }
+}
+export type ExperimentalServerKnowledgeLibraryOperation<E = never> = (
+  input: ExperimentalServerKnowledgeLibraryInput,
+) => Effect.Effect<ExperimentalServerKnowledgeLibraryOutput, E>
+
+export type ExperimentalServerKnowledgeUpdateInput = {
+  readonly libraryID: string
+  readonly name?: string | undefined
+  readonly description?: string | null | undefined
+  readonly favorite?: boolean | undefined
+  readonly opened?: boolean | undefined
+}
+export type ExperimentalServerKnowledgeUpdateOutput = {
+  readonly id: string
+  readonly name: string
+  readonly description?: string | undefined
+  readonly status: "empty" | "indexing" | "ready" | "failed"
+  readonly documentCount: number
+  readonly chunkCount: number
+  readonly embeddedChunkCount: number
+  readonly indexedAt?: DateTime.Utc | undefined
+  readonly favorite: boolean
+  readonly openedAt?: DateTime.Utc | undefined
+  readonly folders: ReadonlyArray<string>
+  readonly sources: ReadonlyArray<string>
+  readonly stats: {
+    readonly scanned: number
+    readonly kept: number
+    readonly duplicates: number
+    readonly similar: number
+    readonly skipped: number
+  }
+  readonly time: { readonly created: DateTime.Utc; readonly updated: DateTime.Utc }
+}
+export type ExperimentalServerKnowledgeUpdateOperation<E = never> = (
+  input: ExperimentalServerKnowledgeUpdateInput,
+) => Effect.Effect<ExperimentalServerKnowledgeUpdateOutput, E>
+
+export type ExperimentalServerKnowledgeDocumentListInput = { readonly libraryID: string }
+export type ExperimentalServerKnowledgeDocumentListOutput = ReadonlyArray<{
+  readonly path: string
+  readonly name: string
+  readonly kind: "document" | "spreadsheet" | "text"
+  readonly size: number
+  readonly root: string
+  readonly source: string
+  readonly hash: string
+  readonly signature: string
+  readonly length: number
+  readonly label?: string | undefined
+  readonly folder?: string | undefined
+  readonly favorite: boolean
+  readonly openedAt?: DateTime.Utc | undefined
+  readonly updatedAt: DateTime.Utc
+  readonly deletedAt?: DateTime.Utc | undefined
+  readonly flag?: string | undefined
+}>
+export type ExperimentalServerKnowledgeDocumentListOperation<E = never> = (
+  input: ExperimentalServerKnowledgeDocumentListInput,
+) => Effect.Effect<ExperimentalServerKnowledgeDocumentListOutput, E>
+
+export type ExperimentalServerKnowledgePatchDocumentsInput = {
+  readonly libraryID: string
+  readonly paths: ReadonlyArray<string>
+  readonly label?: string | null | undefined
+  readonly folder?: string | null | undefined
+  readonly favorite?: boolean | undefined
+  readonly deleted?: boolean | undefined
+  readonly flag?: string | null | undefined
+}
+export type ExperimentalServerKnowledgePatchDocumentsOutput = void
+export type ExperimentalServerKnowledgePatchDocumentsOperation<E = never> = (
+  input: ExperimentalServerKnowledgePatchDocumentsInput,
+) => Effect.Effect<ExperimentalServerKnowledgePatchDocumentsOutput, E>
+
+export type ExperimentalServerKnowledgeDiscardsInput = { readonly libraryID: string }
+export type ExperimentalServerKnowledgeDiscardsOutput = ReadonlyArray<{
+  readonly reason: "duplicate" | "similar" | "unsupported" | "noise" | "tooLarge" | "empty"
+  readonly path: string
+  readonly name: string
+  readonly matched?: string | undefined
+}>
+export type ExperimentalServerKnowledgeDiscardsOperation<E = never> = (
+  input: ExperimentalServerKnowledgeDiscardsInput,
+) => Effect.Effect<ExperimentalServerKnowledgeDiscardsOutput, E>
+
+export type ExperimentalServerKnowledgeAddFolderInput = { readonly libraryID: string; readonly path: string }
+export type ExperimentalServerKnowledgeAddFolderOutput = void
+export type ExperimentalServerKnowledgeAddFolderOperation<E = never> = (
+  input: ExperimentalServerKnowledgeAddFolderInput,
+) => Effect.Effect<ExperimentalServerKnowledgeAddFolderOutput, E>
+
+export type ExperimentalServerKnowledgeRemoveFolderInput = { readonly libraryID: string; readonly path: string }
+export type ExperimentalServerKnowledgeRemoveFolderOutput = void
+export type ExperimentalServerKnowledgeRemoveFolderOperation<E = never> = (
+  input: ExperimentalServerKnowledgeRemoveFolderInput,
+) => Effect.Effect<ExperimentalServerKnowledgeRemoveFolderOutput, E>
 
 export type ExperimentalServerKnowledgeSyncInput = {
   readonly libraryID: string
@@ -3230,7 +3404,26 @@ export type ExperimentalServerKnowledgeSyncInput = {
     readonly name: string
     readonly kind: "document" | "spreadsheet" | "text"
     readonly size: number
+    readonly root: string
+    readonly source: string
+    readonly hash: string
+    readonly signature: string
+    readonly length: number
     readonly text: string
+  }>
+  readonly sources: ReadonlyArray<string>
+  readonly stats: {
+    readonly scanned: number
+    readonly kept: number
+    readonly duplicates: number
+    readonly similar: number
+    readonly skipped: number
+  }
+  readonly discards: ReadonlyArray<{
+    readonly reason: "duplicate" | "similar" | "unsupported" | "noise" | "tooLarge" | "empty"
+    readonly path: string
+    readonly name: string
+    readonly matched?: string | undefined
   }>
 }
 export type ExperimentalServerKnowledgeSyncOutput = {
@@ -3242,6 +3435,17 @@ export type ExperimentalServerKnowledgeSyncOutput = {
   readonly chunkCount: number
   readonly embeddedChunkCount: number
   readonly indexedAt?: DateTime.Utc | undefined
+  readonly favorite: boolean
+  readonly openedAt?: DateTime.Utc | undefined
+  readonly folders: ReadonlyArray<string>
+  readonly sources: ReadonlyArray<string>
+  readonly stats: {
+    readonly scanned: number
+    readonly kept: number
+    readonly duplicates: number
+    readonly similar: number
+    readonly skipped: number
+  }
   readonly time: { readonly created: DateTime.Utc; readonly updated: DateTime.Utc }
 }
 export type ExperimentalServerKnowledgeSyncOperation<E = never> = (
@@ -3303,6 +3507,17 @@ export type ExperimentalServerKnowledgeAssignedOutput = ReadonlyArray<{
   readonly chunkCount: number
   readonly embeddedChunkCount: number
   readonly indexedAt?: DateTime.Utc | undefined
+  readonly favorite: boolean
+  readonly openedAt?: DateTime.Utc | undefined
+  readonly folders: ReadonlyArray<string>
+  readonly sources: ReadonlyArray<string>
+  readonly stats: {
+    readonly scanned: number
+    readonly kept: number
+    readonly duplicates: number
+    readonly similar: number
+    readonly skipped: number
+  }
   readonly time: { readonly created: DateTime.Utc; readonly updated: DateTime.Utc }
 }>
 export type ExperimentalServerKnowledgeAssignedOperation<E = never> = (
@@ -3323,6 +3538,14 @@ export type ExperimentalServerKnowledgeUnassignOperation<E = never> = (
 
 export interface ExperimentalServerKnowledgeApi<E = never> {
   readonly list: ExperimentalServerKnowledgeListOperation<E>
+  readonly create: ExperimentalServerKnowledgeCreateOperation<E>
+  readonly library: ExperimentalServerKnowledgeLibraryOperation<E>
+  readonly update: ExperimentalServerKnowledgeUpdateOperation<E>
+  readonly "document-list": ExperimentalServerKnowledgeDocumentListOperation<E>
+  readonly "patch-documents": ExperimentalServerKnowledgePatchDocumentsOperation<E>
+  readonly discards: ExperimentalServerKnowledgeDiscardsOperation<E>
+  readonly "add-folder": ExperimentalServerKnowledgeAddFolderOperation<E>
+  readonly "remove-folder": ExperimentalServerKnowledgeRemoveFolderOperation<E>
   readonly sync: ExperimentalServerKnowledgeSyncOperation<E>
   readonly document: ExperimentalServerKnowledgeDocumentOperation<E>
   readonly documents: ExperimentalServerKnowledgeDocumentsOperation<E>
@@ -3628,6 +3851,15 @@ export type McpClientTokenOutput = ExperimentalMcpClientTokenOutput
 /** @deprecated Use `ExperimentalMcpClientTokenOperation`. Removed in the next minor. */
 export type McpClientTokenOperation<E = never> = ExperimentalMcpClientTokenOperation<E>
 
+/** @deprecated Use `ExperimentalProjectCreateInput`. Removed in the next minor. */
+export type ProjectCreateInput = ExperimentalProjectCreateInput
+
+/** @deprecated Use `ExperimentalProjectCreateOutput`. Removed in the next minor. */
+export type ProjectCreateOutput = ExperimentalProjectCreateOutput
+
+/** @deprecated Use `ExperimentalProjectCreateOperation`. Removed in the next minor. */
+export type ProjectCreateOperation<E = never> = ExperimentalProjectCreateOperation<E>
+
 /** @deprecated Use `ExperimentalFileWatchInput`. Removed in the next minor. */
 export type FileWatchInput = ExperimentalFileWatchInput
 
@@ -3675,6 +3907,78 @@ export type ServerKnowledgeListOutput = ExperimentalServerKnowledgeListOutput
 
 /** @deprecated Use `ExperimentalServerKnowledgeListOperation`. Removed in the next minor. */
 export type ServerKnowledgeListOperation<E = never> = ExperimentalServerKnowledgeListOperation<E>
+
+/** @deprecated Use `ExperimentalServerKnowledgeCreateInput`. Removed in the next minor. */
+export type ServerKnowledgeCreateInput = ExperimentalServerKnowledgeCreateInput
+
+/** @deprecated Use `ExperimentalServerKnowledgeCreateOutput`. Removed in the next minor. */
+export type ServerKnowledgeCreateOutput = ExperimentalServerKnowledgeCreateOutput
+
+/** @deprecated Use `ExperimentalServerKnowledgeCreateOperation`. Removed in the next minor. */
+export type ServerKnowledgeCreateOperation<E = never> = ExperimentalServerKnowledgeCreateOperation<E>
+
+/** @deprecated Use `ExperimentalServerKnowledgeLibraryInput`. Removed in the next minor. */
+export type ServerKnowledgeLibraryInput = ExperimentalServerKnowledgeLibraryInput
+
+/** @deprecated Use `ExperimentalServerKnowledgeLibraryOutput`. Removed in the next minor. */
+export type ServerKnowledgeLibraryOutput = ExperimentalServerKnowledgeLibraryOutput
+
+/** @deprecated Use `ExperimentalServerKnowledgeLibraryOperation`. Removed in the next minor. */
+export type ServerKnowledgeLibraryOperation<E = never> = ExperimentalServerKnowledgeLibraryOperation<E>
+
+/** @deprecated Use `ExperimentalServerKnowledgeUpdateInput`. Removed in the next minor. */
+export type ServerKnowledgeUpdateInput = ExperimentalServerKnowledgeUpdateInput
+
+/** @deprecated Use `ExperimentalServerKnowledgeUpdateOutput`. Removed in the next minor. */
+export type ServerKnowledgeUpdateOutput = ExperimentalServerKnowledgeUpdateOutput
+
+/** @deprecated Use `ExperimentalServerKnowledgeUpdateOperation`. Removed in the next minor. */
+export type ServerKnowledgeUpdateOperation<E = never> = ExperimentalServerKnowledgeUpdateOperation<E>
+
+/** @deprecated Use `ExperimentalServerKnowledgeDocumentListInput`. Removed in the next minor. */
+export type ServerKnowledgeDocumentListInput = ExperimentalServerKnowledgeDocumentListInput
+
+/** @deprecated Use `ExperimentalServerKnowledgeDocumentListOutput`. Removed in the next minor. */
+export type ServerKnowledgeDocumentListOutput = ExperimentalServerKnowledgeDocumentListOutput
+
+/** @deprecated Use `ExperimentalServerKnowledgeDocumentListOperation`. Removed in the next minor. */
+export type ServerKnowledgeDocumentListOperation<E = never> = ExperimentalServerKnowledgeDocumentListOperation<E>
+
+/** @deprecated Use `ExperimentalServerKnowledgePatchDocumentsInput`. Removed in the next minor. */
+export type ServerKnowledgePatchDocumentsInput = ExperimentalServerKnowledgePatchDocumentsInput
+
+/** @deprecated Use `ExperimentalServerKnowledgePatchDocumentsOutput`. Removed in the next minor. */
+export type ServerKnowledgePatchDocumentsOutput = ExperimentalServerKnowledgePatchDocumentsOutput
+
+/** @deprecated Use `ExperimentalServerKnowledgePatchDocumentsOperation`. Removed in the next minor. */
+export type ServerKnowledgePatchDocumentsOperation<E = never> = ExperimentalServerKnowledgePatchDocumentsOperation<E>
+
+/** @deprecated Use `ExperimentalServerKnowledgeDiscardsInput`. Removed in the next minor. */
+export type ServerKnowledgeDiscardsInput = ExperimentalServerKnowledgeDiscardsInput
+
+/** @deprecated Use `ExperimentalServerKnowledgeDiscardsOutput`. Removed in the next minor. */
+export type ServerKnowledgeDiscardsOutput = ExperimentalServerKnowledgeDiscardsOutput
+
+/** @deprecated Use `ExperimentalServerKnowledgeDiscardsOperation`. Removed in the next minor. */
+export type ServerKnowledgeDiscardsOperation<E = never> = ExperimentalServerKnowledgeDiscardsOperation<E>
+
+/** @deprecated Use `ExperimentalServerKnowledgeAddFolderInput`. Removed in the next minor. */
+export type ServerKnowledgeAddFolderInput = ExperimentalServerKnowledgeAddFolderInput
+
+/** @deprecated Use `ExperimentalServerKnowledgeAddFolderOutput`. Removed in the next minor. */
+export type ServerKnowledgeAddFolderOutput = ExperimentalServerKnowledgeAddFolderOutput
+
+/** @deprecated Use `ExperimentalServerKnowledgeAddFolderOperation`. Removed in the next minor. */
+export type ServerKnowledgeAddFolderOperation<E = never> = ExperimentalServerKnowledgeAddFolderOperation<E>
+
+/** @deprecated Use `ExperimentalServerKnowledgeRemoveFolderInput`. Removed in the next minor. */
+export type ServerKnowledgeRemoveFolderInput = ExperimentalServerKnowledgeRemoveFolderInput
+
+/** @deprecated Use `ExperimentalServerKnowledgeRemoveFolderOutput`. Removed in the next minor. */
+export type ServerKnowledgeRemoveFolderOutput = ExperimentalServerKnowledgeRemoveFolderOutput
+
+/** @deprecated Use `ExperimentalServerKnowledgeRemoveFolderOperation`. Removed in the next minor. */
+export type ServerKnowledgeRemoveFolderOperation<E = never> = ExperimentalServerKnowledgeRemoveFolderOperation<E>
 
 /** @deprecated Use `ExperimentalServerKnowledgeSyncInput`. Removed in the next minor. */
 export type ServerKnowledgeSyncInput = ExperimentalServerKnowledgeSyncInput
@@ -3782,6 +4086,7 @@ export interface AppApi<E = never> {
     readonly provider: ExperimentalProviderApi<E>
     readonly integration: ExperimentalIntegrationApi<E>
     readonly mcp: ExperimentalMcpApi<E>
+    readonly project: ExperimentalProjectApi<E>
     readonly file: ExperimentalFileApi<E>
     readonly skill: ExperimentalSkillApi<E>
     readonly migration: ExperimentalMigrationApi<E>
@@ -3846,6 +4151,30 @@ export interface AppApi<E = never> {
   readonly "server.knowledge": {
     /** @deprecated Use `client.experimental.server.knowledge.list`. Removed in the next minor. */
     readonly list: ExperimentalServerKnowledgeListOperation<E>
+
+    /** @deprecated Use `client.experimental.server.knowledge.create`. Removed in the next minor. */
+    readonly create: ExperimentalServerKnowledgeCreateOperation<E>
+
+    /** @deprecated Use `client.experimental.server.knowledge.library`. Removed in the next minor. */
+    readonly library: ExperimentalServerKnowledgeLibraryOperation<E>
+
+    /** @deprecated Use `client.experimental.server.knowledge.update`. Removed in the next minor. */
+    readonly update: ExperimentalServerKnowledgeUpdateOperation<E>
+
+    /** @deprecated Use `client.experimental.server.knowledge.document-list`. Removed in the next minor. */
+    readonly "document-list": ExperimentalServerKnowledgeDocumentListOperation<E>
+
+    /** @deprecated Use `client.experimental.server.knowledge.patch-documents`. Removed in the next minor. */
+    readonly "patch-documents": ExperimentalServerKnowledgePatchDocumentsOperation<E>
+
+    /** @deprecated Use `client.experimental.server.knowledge.discards`. Removed in the next minor. */
+    readonly discards: ExperimentalServerKnowledgeDiscardsOperation<E>
+
+    /** @deprecated Use `client.experimental.server.knowledge.add-folder`. Removed in the next minor. */
+    readonly "add-folder": ExperimentalServerKnowledgeAddFolderOperation<E>
+
+    /** @deprecated Use `client.experimental.server.knowledge.remove-folder`. Removed in the next minor. */
+    readonly "remove-folder": ExperimentalServerKnowledgeRemoveFolderOperation<E>
 
     /** @deprecated Use `client.experimental.server.knowledge.sync`. Removed in the next minor. */
     readonly sync: ExperimentalServerKnowledgeSyncOperation<E>

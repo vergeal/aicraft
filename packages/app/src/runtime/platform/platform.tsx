@@ -35,8 +35,8 @@ export type ContextMenuItem = {
   submenu?: ContextMenuItem[]
 }
 
-/** One document held by a local knowledge library. */
-export type KnowledgeFileEntry = {
+/** One kept document's text, read by the main process once and uploaded to the server. */
+export type KnowledgeDocument = {
   path: string
   name: string
   size: number
@@ -45,15 +45,24 @@ export type KnowledgeFileEntry = {
   root: string
   /** Absolute path of the original document, kept to show where it came from. */
   source: string
+  /** Whitespace-insensitive digest of the text, so a later import skips the same content. */
+  hash: string
+  /** 64-bit SimHash as 16 hex characters, used to catch near-duplicates. */
+  signature: string
+  /** Length of the normalised text, so short fingerprints are not treated as similar. */
+  length: number
+  text: string
 }
 
-/** One kept document's text, read by the main process once and uploaded to the server. */
-export type KnowledgeDocument = {
+/**
+ * The identity of a document the library already holds. The server owns the list, so the renderer
+ * passes it in and the main process never keeps a copy of its own.
+ */
+export type KnownDocument = {
   path: string
-  name: string
-  size: number
-  kind: "document" | "spreadsheet" | "text"
-  text: string
+  hash: string
+  signature: string
+  length: number
 }
 
 /** What one import looked at, kept and dropped. */
@@ -216,15 +225,16 @@ type PlatformBase = {
   pickKnowledgeSources?(): Promise<{ paths: string[] }>
 
   /** Import folders and files into a library; the kept text goes straight to the server (desktop only) */
-  importKnowledgePaths?(input: { libraryID: string; paths: string[] }): Promise<{
-    files: ReadonlyArray<KnowledgeFileEntry>
+  importKnowledgePaths?(input: {
+    libraryID: string
+    paths: string[]
+    /** What the server already holds, so the main process needs no index of its own. */
+    known: ReadonlyArray<KnownDocument>
+  }): Promise<{
     documents: ReadonlyArray<KnowledgeDocument>
     stats: KnowledgeImportStats
     discards: ReadonlyArray<KnowledgeDiscard>
   }>
-  deleteKnowledgeFiles?(libraryID: string, paths: string[]): Promise<void>
-  markKnowledgeSynced?(libraryID: string, paths: string[]): Promise<void>
-  listKnowledgeFiles?(input: { libraryID: string }): Promise<{ files: ReadonlyArray<KnowledgeFileEntry> }>
   knowledgeImportStatus?(libraryID: string): Promise<{ progress: KnowledgeImportProgress | null }>
   onKnowledgeImportProgress?(callback: (progress: KnowledgeImportProgress) => void): () => void
 

@@ -7,7 +7,13 @@ import { Loader } from "@aicraft/ui/loader"
 import { For, Show, createMemo, createSignal, onCleanup, onMount } from "solid-js"
 import { createStore } from "solid-js/store"
 import { useLanguage } from "@/runtime/i18n/language"
-import { usePlatform, type KnowledgeDiscard, type KnowledgeDiscardReason, type KnowledgeDocument } from "@/runtime/platform/platform"
+import {
+  usePlatform,
+  type KnowledgeDiscard,
+  type KnowledgeDiscardReason,
+  type KnowledgeDocument,
+  type KnowledgeImportStats,
+} from "@/runtime/platform/platform"
 import { ServerConnection, useServers } from "@/runtime/server/registry"
 import { useGlobal } from "@/runtime/server/runtime"
 import { showToast } from "@/shell/notifications/toast"
@@ -126,29 +132,27 @@ export function createKnowledge() {
     void dialog.show(() => (
       <NewLibraryDialog
         onCreate={(name, description) => {
-          const id = libraries.create(name, description)
-          layout.destination.knowledge.setLibrary(id)
-          setState({ query: "", selectedFiles: [] })
-          closePreview()
+          void libraries.create(name, description).then((id) => {
+            // A library the server refused leaves the current view where it was instead of opening nothing.
+            if (!id) return
+            layout.destination.knowledge.setLibrary(id)
+            setState({ query: "", selectedFiles: [] })
+            closePreview()
+          })
         }}
       />
     ))
 
   /**
-   * Opening a library reads its files back from the desktop store, which owns them, and rejoins an
-   * import that kept running after the user left the workspace.
+   * Opening a library reads the server, which owns it, and rejoins an import that kept running
+   * after the user left the workspace.
    */
   const openLibrary = (target: KnowledgeLibrary) => {
     layout.destination.knowledge.setLibrary(target.id)
     setState({ query: "", selectedFiles: [] })
     closePreview()
 
-    void platform
-      .listKnowledgeFiles?.({ libraryID: target.id })
-      .then((stored) => {
-        if (stored) libraries.setFiles(target.id, stored.files)
-      })
-      .catch(() => undefined)
+    void libraries.refresh()
 
     void platform
       .knowledgeImportStatus?.(target.id)
@@ -197,14 +201,7 @@ export function createKnowledge() {
     void dialog.show(() => <DiscardsDialog discards={discards} initial={group} />)
   }
 
-  /** Library content lives in desktop storage; dropping it must never touch the imported folder. */
-  const forgetFiles = (target: KnowledgeLibrary, paths: ReadonlyArray<string>) => {
-    const remove = platform.deleteKnowledgeFiles
-
-    if (platform.platform !== "desktop" || !remove) return
-    void remove(target.id, [...paths]).catch(() => undefined)
-  }
-
+  /** Library content lives on the server, so dropping a document never touches the imported folder. */
   const knowledgeApi = () => {
     const connection = servers.list[0]
 
@@ -213,27 +210,10 @@ export function createKnowledge() {
 
   /**
    * Indexing runs after the upload returns, so the sync response cannot yet say whether vectors were
-   * built. Reading the server once when the workspace opens keeps a degraded index visible after a
+   * built. Reading the server when the workspace opens keeps a degraded index visible after a
    * restart, not only in the session that imported it.
    */
-  const refreshIndexHealth = async () => {
-    const api = knowledgeApi()
-
-    if (!api) return
-
-    const onServer = await api.experimental["server.knowledge"]
-      .list()
-      .catch(() => undefined)
-
-    if (!onServer) return
-
-    for (const info of onServer)
-      libraries.setIndex(info.id, {
-        status: info.status,
-        embedded: info.embeddedChunkCount,
-        chunks: info.chunkCount,
-      })
-  }
+  const refreshIndexHealth = () => libraries.refresh()
 
   /**
    * Indexing runs after the upload returns, so the sync response cannot yet say whether vectors were
@@ -245,19 +225,13 @@ export function createKnowledge() {
     if (!api) return
 
     for (let attempt = 0; attempt < 60; attempt++) {
-      const onServer = await api.experimental["server.knowledge"]
-        .list()
+      const info = await api.experimental["server.knowledge"]
+        .library({ libraryID })
         .catch(() => undefined)
-
-      const info = onServer?.find((entry) => entry.id === libraryID)
 
       if (!info) return
 
-      libraries.setIndex(libraryID, {
-        status: info.status,
-        embedded: info.embeddedChunkCount,
-        chunks: info.chunkCount,
-      })
+      libraries.applyInfo(info)
 
       if (info.status === "indexing") {
         await new Promise((resolve) => setTimeout(resolve, 2000))
@@ -281,24 +255,25 @@ export function createKnowledge() {
 
   /**
    * The server keeps the only copy of a library's text, so an import hands it every document it
-   * read. The upload merges by content hash, so re-importing unchanged files only checks them.
+   * read, plus what it looked at and what it left out. The upload merges by content hash, so
+   * re-importing unchanged files only checks them.
    */
   const uploadServerCopy = async (
     target: KnowledgeLibrary,
-    documents: ReadonlyArray<KnowledgeDocument>,
+    imported: {
+      documents: ReadonlyArray<KnowledgeDocument>
+      sources: ReadonlyArray<string>
+      stats: KnowledgeImportStats
+      discards: ReadonlyArray<KnowledgeDiscard>
+    },
     onProgress?: (progress: { read: number; total: number; current: string }) => void,
   ) => {
     const api = knowledgeApi()
 
-    if (!api || documents.length === 0) return
+    if (!api) return
 
-    await syncKnowledgeLibrary({ api, library: target, documents, onProgress })
-    // The local rows are marked only after the server accepted the text, so a failed upload is
-    // re-read and retried by the next import instead of being skipped as known content.
-    await platform.markKnowledgeSynced?.(
-      target.id,
-      documents.map((document) => document.path),
-    )
+    await syncKnowledgeLibrary({ api, library: target, ...imported, onProgress })
+    await libraries.refresh()
     void trackIndexHealth(target.id)
   }
 
@@ -352,7 +327,6 @@ export function createKnowledge() {
         onKeep={() => libraries.clearFlag(target.id, file.path)}
         onRemove={async () => {
           if (!(await removeFromServer(target.id, [file.path]))) return
-          forgetFiles(target, [file.path])
           libraries.removeFiles(target.id, [file.path])
 
           if (previewPath(preview()) === file.path) closePreview()
@@ -390,8 +364,7 @@ export function createKnowledge() {
 
     if (!(await removeFromServer(target.id, paths))) return
 
-    forgetFiles(target, paths)
-    libraries.removeFiles(target.id, paths)
+    await libraries.refresh()
 
     if (paths.includes(previewPath(preview()))) closePreview()
     setState("selectedFiles", (current) => current.filter((path) => !paths.includes(path)))
@@ -420,10 +393,6 @@ export function createKnowledge() {
         name={target.name}
         onConfirm={async () => {
           if (!(await dropServerCopy(target.id))) return
-          forgetFiles(
-            target,
-            target.files.map((file) => file.path),
-          )
           libraries.remove(target.id)
           layout.destination.knowledge.setLibrary(undefined)
           setState("selectedFiles", [])
@@ -446,22 +415,20 @@ export function createKnowledge() {
     knowledgeImports.begin(target.id)
 
     try {
-      const imported = await importKnowledge({ platform, libraryID: target.id, paths })
-
-      if (!imported) return
-
-      libraries.addImported(target.id, {
-        files: imported.files,
-        sources: paths,
-        stats: imported.stats,
-        discards: imported.discards,
+      const imported = await importKnowledge({
+        platform,
+        libraryID: target.id,
+        paths,
+        // What the server already holds, so the main process needs no index of its own.
+        known: target.files.map((file) => ({
+          path: file.path,
+          hash: file.hash,
+          signature: file.signature,
+          length: file.length,
+        })),
       })
 
-      // The main process owns the stored files, so reading them back also recovers an earlier run
-      // whose result never reached this window.
-      const stored = await platform.listKnowledgeFiles?.({ libraryID: target.id }).catch(() => undefined)
-
-      if (stored) libraries.setFiles(target.id, stored.files)
+      if (!imported) return
 
       setState("selectedFiles", [])
       closePreview()
@@ -469,7 +436,11 @@ export function createKnowledge() {
       // The server keeps the copy the knowledge agent searches, so its upload keeps reporting after
       // the files land. A failure here does not undo the import, so it is reported apart from it.
       try {
-        await uploadServerCopy(target, imported.documents, (progress) => knowledgeImports.upload(target.id, progress))
+        await uploadServerCopy(
+          target,
+          { documents: imported.documents, sources: paths, stats: imported.stats, discards: imported.discards },
+          (progress) => knowledgeImports.upload(target.id, progress),
+        )
       } catch (error) {
         setState(
           "importError",
@@ -532,12 +503,7 @@ export function createKnowledge() {
 
     if (!target || !paths.length) return
 
-    forgetFiles(target, paths)
-    libraries.removeFiles(target.id, paths)
-    removeFromServer(target.id, paths)
-
-    if (paths.includes(previewPath(preview()))) closePreview()
-    setState("selectedFiles", [])
+    void removePaths(target, paths)
   }
 
   const confirmRemoveFiles = () => {

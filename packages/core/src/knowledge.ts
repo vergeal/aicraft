@@ -1,6 +1,6 @@
 export * as Knowledge from "./knowledge.js"
 
-import { and, count, eq, gt, inArray, isNotNull, isNull, ne, notInArray, or } from "drizzle-orm"
+import { and, count, eq, gt, inArray, isNotNull, isNull, ne, notInArray, or, sql } from "drizzle-orm"
 import { Cause, Context, DateTime, Effect, Layer, Option, Schema } from "effect"
 import { isSqlError } from "effect/sql/SqlError"
 import type { EffectDrizzleQueryError } from "drizzle-orm/effect-core/errors"
@@ -11,8 +11,11 @@ import { forgetEmbedder, resolveEmbedding, sharedEmbedder } from "#embedding"
 import { Database } from "./database/database.js"
 import {
   KnowledgeChunkTable,
+  KnowledgeDiscardTable,
   KnowledgeDocumentTable,
+  KnowledgeFolderTable,
   KnowledgeLibraryTable,
+  KnowledgeSourceTable,
   ProjectKnowledgeTable,
 } from "./knowledge/sql.js"
 import { Project } from "./project.js"
@@ -53,6 +56,27 @@ export class LibraryNotFoundError extends Schema.TaggedError<LibraryNotFoundErro
 
 export interface Interface {
   readonly list: () => Effect.Effect<ReadonlyArray<KnowledgeSchema.Info>>
+  /** One library with its index status, totals, folders and sources. */
+  readonly info: (libraryID: string) => Effect.Effect<KnowledgeSchema.Info, LibraryNotFoundError>
+  /** Creates an empty library the server owns from the start. */
+  readonly create: (input: KnowledgeSchema.CreateInput) => Effect.Effect<KnowledgeSchema.Info>
+  /** Renames a library, edits its description, pins it, or records that it was opened. */
+  readonly update: (
+    libraryID: string,
+    input: KnowledgeSchema.UpdateInput,
+  ) => Effect.Effect<KnowledgeSchema.Info, LibraryNotFoundError>
+  /** Everything one library holds, as list entries; the text stays on the server. */
+  readonly documents: (
+    libraryID: string,
+  ) => Effect.Effect<ReadonlyArray<KnowledgeSchema.DocumentInfo>, LibraryNotFoundError>
+  /** Files documents into a folder, renames them, pins them, trashes them, or marks them. */
+  readonly patchDocuments: (libraryID: string, input: KnowledgeSchema.DocumentPatch) => Effect.Effect<void>
+  /** Every file an import left out, so the workspace can explain each decision. */
+  readonly discards: (
+    libraryID: string,
+  ) => Effect.Effect<ReadonlyArray<KnowledgeSchema.Discard>, LibraryNotFoundError>
+  readonly addFolder: (libraryID: string, folder: string) => Effect.Effect<void, LibraryNotFoundError>
+  readonly removeFolder: (libraryID: string, folder: string) => Effect.Effect<void, LibraryNotFoundError>
   /** Stores the desktop copy of a library and rebuilds its deterministic index. */
   readonly sync: (libraryID: string, input: KnowledgeSchema.SyncInput) => Effect.Effect<KnowledgeSchema.Info>
   readonly remove: (libraryID: string) => Effect.Effect<void>
@@ -83,7 +107,12 @@ export class Service extends Context.Service<Service, Interface>()("@aicraft/Kno
 
 type LibraryRow = typeof KnowledgeLibraryTable.$inferSelect
 
-const toInfo = (row: LibraryRow, embeddedChunkCount: number): KnowledgeSchema.Info => ({
+const toInfo = (
+  row: LibraryRow,
+  embeddedChunkCount: number,
+  folders: ReadonlyArray<string>,
+  sources: ReadonlyArray<string>,
+): KnowledgeSchema.Info => ({
   id: row.id,
   name: row.name,
   description: row.description ?? undefined,
@@ -92,18 +121,51 @@ const toInfo = (row: LibraryRow, embeddedChunkCount: number): KnowledgeSchema.In
   chunkCount: row.chunk_count,
   embeddedChunkCount,
   indexedAt: row.indexed_at === null ? undefined : DateTime.makeUnsafe(row.indexed_at),
+  favorite: row.favorite,
+  openedAt: row.opened_at === null ? undefined : DateTime.makeUnsafe(row.opened_at),
+  folders: [...folders],
+  sources: [...sources],
+  stats: {
+    scanned: row.stat_scanned,
+    kept: row.stat_kept,
+    duplicates: row.stat_duplicates,
+    similar: row.stat_similar,
+    skipped: row.stat_skipped,
+  },
   time: { created: DateTime.makeUnsafe(row.time_created), updated: DateTime.makeUnsafe(row.time_updated) },
 })
 
-/** A deterministic, dependency-free hash: the same text always maps to the same chunk set. */
-function hash(text: string) {
-  let value = 0x811c9dc5
-  for (let index = 0; index < text.length; index++) {
-    value ^= text.charCodeAt(index)
-    value = Math.imul(value, 0x01000193)
+/** Groups one path per row into a list per library. */
+function groupPaths(rows: ReadonlyArray<{ readonly libraryID: string; readonly path: string }>) {
+  const grouped = new Map<string, string[]>()
+  for (const row of rows) {
+    const list = grouped.get(row.libraryID)
+    if (list) list.push(row.path)
+    else grouped.set(row.libraryID, [row.path])
   }
-  return (value >>> 0).toString(16)
+  return grouped
 }
+
+const toDocumentInfo = (
+  row: typeof KnowledgeDocumentTable.$inferSelect,
+): KnowledgeSchema.DocumentInfo => ({
+  path: row.path,
+  name: row.name,
+  kind: row.kind,
+  size: row.size,
+  root: row.root,
+  source: row.source,
+  hash: row.hash,
+  signature: row.signature,
+  length: row.length,
+  label: row.label ?? undefined,
+  folder: row.folder ?? undefined,
+  favorite: row.favorite,
+  openedAt: row.opened_at === null ? undefined : DateTime.makeUnsafe(row.opened_at),
+  updatedAt: DateTime.makeUnsafe(row.time_updated),
+  deletedAt: row.deleted_at === null ? undefined : DateTime.makeUnsafe(row.deleted_at),
+  flag: row.flag_reason ?? undefined,
+})
 
 /**
  * Slices text on a paragraph or line boundary near the end of the window when one exists, so a code
@@ -305,6 +367,37 @@ const layer = Layer.effect(
               Effect.map((rows) => new Map(rows.map((row) => [row.libraryID, row.total]))),
             )
 
+    const folderPaths = (libraryIDs: ReadonlyArray<string>) =>
+      libraryIDs.length === 0
+        ? Effect.succeed(new Map<string, string[]>())
+        : db
+            .select({ libraryID: KnowledgeFolderTable.library_id, path: KnowledgeFolderTable.path })
+            .from(KnowledgeFolderTable)
+            .where(inArray(KnowledgeFolderTable.library_id, libraryIDs))
+            .orderBy(KnowledgeFolderTable.path)
+            .all()
+            .pipe(Effect.orDie, Effect.map(groupPaths))
+
+    const sourcePaths = (libraryIDs: ReadonlyArray<string>) =>
+      libraryIDs.length === 0
+        ? Effect.succeed(new Map<string, string[]>())
+        : db
+            .select({ libraryID: KnowledgeSourceTable.library_id, path: KnowledgeSourceTable.path })
+            .from(KnowledgeSourceTable)
+            .where(inArray(KnowledgeSourceTable.library_id, libraryIDs))
+            .orderBy(KnowledgeSourceTable.path)
+            .all()
+            .pipe(Effect.orDie, Effect.map(groupPaths))
+
+    const readInfo = (libraryID: string) =>
+      Effect.gen(function* () {
+        const row = yield* find(libraryID)
+        const embedded = (yield* embeddedCounts([libraryID])).get(libraryID) ?? 0
+        const folders = (yield* folderPaths([libraryID])).get(libraryID) ?? []
+        const sources = (yield* sourcePaths([libraryID])).get(libraryID) ?? []
+        return toInfo(row, embedded, folders, sources)
+      })
+
     /**
      * Fills vectors for chunks the index has not embedded yet. `ensureEmbedder` is the process-wide
      * runtime owner, so knowledge starts the server on its own when memory's plugin never ran; a
@@ -409,8 +502,124 @@ const layer = Layer.effect(
     return Service.of({
       list: Effect.fn("Knowledge.list")(function* () {
         const rows = yield* db.select().from(KnowledgeLibraryTable).all().pipe(Effect.orDie)
-        const counts = yield* embeddedCounts(rows.map((row) => row.id))
-        return rows.map((row) => toInfo(row, counts.get(row.id) ?? 0))
+        const ids = rows.map((row) => row.id)
+        const counts = yield* embeddedCounts(ids)
+        const folders = yield* folderPaths(ids)
+        const sources = yield* sourcePaths(ids)
+        return rows.map((row) =>
+          toInfo(row, counts.get(row.id) ?? 0, folders.get(row.id) ?? [], sources.get(row.id) ?? []),
+        )
+      }),
+      info: Effect.fn("Knowledge.info")(function* (libraryID: string) {
+        return yield* readInfo(libraryID)
+      }),
+      create: Effect.fn("Knowledge.create")(function* (input) {
+        const now = Date.now()
+        const id = crypto.randomUUID()
+        yield* db
+          .insert(KnowledgeLibraryTable)
+          .values({
+            id,
+            name: input.name,
+            description: input.description ?? null,
+            status: "empty",
+            document_count: 0,
+            chunk_count: 0,
+            time_created: now,
+            time_updated: now,
+          })
+          .run()
+          .pipe(Effect.orDie)
+        return yield* readInfo(id)
+      }),
+      update: Effect.fn("Knowledge.update")(function* (libraryID, input) {
+        const row = yield* lookup(libraryID)
+        if (Option.isNone(row)) return yield* missing(libraryID)
+        const now = Date.now()
+        yield* db
+          .update(KnowledgeLibraryTable)
+          .set({
+            time_updated: now,
+            ...(input.name === undefined ? {} : { name: input.name }),
+            ...(input.description === undefined ? {} : { description: input.description }),
+            ...(input.favorite === undefined ? {} : { favorite: input.favorite }),
+            ...(input.opened ? { opened_at: now } : {}),
+          })
+          .where(eq(KnowledgeLibraryTable.id, libraryID))
+          .run()
+          .pipe(Effect.orDie)
+        return yield* readInfo(libraryID)
+      }),
+      documents: Effect.fn("Knowledge.documents")(function* (libraryID) {
+        const row = yield* lookup(libraryID)
+        if (Option.isNone(row)) return yield* missing(libraryID)
+        const rows = yield* db
+          .select()
+          .from(KnowledgeDocumentTable)
+          .where(eq(KnowledgeDocumentTable.library_id, libraryID))
+          .orderBy(KnowledgeDocumentTable.path)
+          .all()
+          .pipe(Effect.orDie)
+        return rows.map(toDocumentInfo)
+      }),
+      patchDocuments: Effect.fn("Knowledge.patchDocuments")(function* (libraryID, input) {
+        if (input.paths.length === 0) return
+        const now = Date.now()
+        yield* db
+          .update(KnowledgeDocumentTable)
+          .set({
+            time_updated: now,
+            ...(input.label === undefined ? {} : { label: input.label }),
+            ...(input.folder === undefined ? {} : { folder: input.folder }),
+            ...(input.favorite === undefined ? {} : { favorite: input.favorite }),
+            ...(input.opened ? { opened_at: now } : {}),
+            ...(input.deleted === undefined ? {} : { deleted_at: input.deleted ? now : null }),
+            ...(input.flag === undefined ? {} : { flag_reason: input.flag }),
+          })
+          .where(
+            and(
+              eq(KnowledgeDocumentTable.library_id, libraryID),
+              inArray(KnowledgeDocumentTable.path, [...input.paths]),
+            ),
+          )
+          .run()
+          .pipe(Effect.orDie)
+      }),
+      discards: Effect.fn("Knowledge.discards")(function* (libraryID) {
+        const row = yield* lookup(libraryID)
+        if (Option.isNone(row)) return yield* missing(libraryID)
+        const rows = yield* db
+          .select()
+          .from(KnowledgeDiscardTable)
+          .where(eq(KnowledgeDiscardTable.library_id, libraryID))
+          .orderBy(KnowledgeDiscardTable.reason, KnowledgeDiscardTable.path)
+          .all()
+          .pipe(Effect.orDie)
+        return rows.map((row) => ({
+          reason: row.reason,
+          path: row.path,
+          name: row.name,
+          matched: row.matched ?? undefined,
+        }))
+      }),
+      addFolder: Effect.fn("Knowledge.addFolder")(function* (libraryID, folder) {
+        const row = yield* lookup(libraryID)
+        if (Option.isNone(row)) return yield* missing(libraryID)
+        yield* db
+          .insert(KnowledgeFolderTable)
+          .values({ library_id: libraryID, path: folder, time_created: Date.now(), time_updated: Date.now() })
+          .onConflictDoNothing()
+          .run()
+          .pipe(Effect.orDie)
+      }),
+      removeFolder: Effect.fn("Knowledge.removeFolder")(function* (libraryID, folder) {
+        const row = yield* lookup(libraryID)
+        if (Option.isNone(row)) return yield* missing(libraryID)
+        yield* db
+          .delete(KnowledgeFolderTable)
+          .where(and(eq(KnowledgeFolderTable.library_id, libraryID), eq(KnowledgeFolderTable.path, folder)))
+          .run()
+          .pipe(Effect.orDie)
       }),
       /**
        * Merges the documents the desktop app just read into the library. The app keeps no local copy
@@ -443,7 +652,13 @@ const layer = Layer.effect(
             name: document.name,
             kind: document.kind,
             size: document.size,
-            hash: hash(document.text),
+            // The client computed these while it read the file; storing its identity keeps a later
+            // import able to recognise the same content without the server re-reading it.
+            hash: document.hash,
+            signature: document.signature,
+            length: document.length,
+            root: document.root,
+            source: document.source,
           },
           pieces: chunks(document.text).map((text, ordinal) => ({
             library_id: libraryID,
@@ -480,15 +695,16 @@ const layer = Layer.effect(
                 time_created: now,
                 time_updated: now,
               })
+              // A rename made through `update` outranks the name the importer happens to send.
               .onConflictDoUpdate({
                 target: KnowledgeLibraryTable.id,
-                set: { name: input.name, description: input.description ?? null, time_updated: now },
+                set: { time_updated: now },
               })
               .run()
             for (const document of rebuild) {
               yield* tx
                 .insert(KnowledgeDocumentTable)
-                .values(document.row)
+                .values({ ...document.row, time_created: now, time_updated: now })
                 .onConflictDoUpdate({
                   target: [KnowledgeDocumentTable.library_id, KnowledgeDocumentTable.path],
                   set: {
@@ -496,6 +712,11 @@ const layer = Layer.effect(
                     kind: document.row.kind,
                     size: document.row.size,
                     hash: document.row.hash,
+                    signature: document.row.signature,
+                    length: document.row.length,
+                    root: document.row.root,
+                    source: document.row.source,
+                    time_updated: now,
                   },
                 })
                 .run()
@@ -510,6 +731,26 @@ const layer = Layer.effect(
                 .run()
               if (document.pieces.length > 0) yield* tx.insert(KnowledgeChunkTable).values(document.pieces).run()
             }
+            for (const source of new Set(input.sources))
+              yield* tx
+                .insert(KnowledgeSourceTable)
+                .values({ library_id: libraryID, path: source, time_created: now, time_updated: now })
+                .onConflictDoNothing()
+                .run()
+            for (const discard of input.discards)
+              yield* tx
+                .insert(KnowledgeDiscardTable)
+                .values({
+                  library_id: libraryID,
+                  reason: discard.reason,
+                  path: discard.path,
+                  name: discard.name,
+                  matched: discard.matched ?? null,
+                  time_created: now,
+                  time_updated: now,
+                })
+                .onConflictDoNothing()
+                .run()
             const kept = yield* tx
               .select({ path: KnowledgeDocumentTable.path })
               .from(KnowledgeDocumentTable)
@@ -531,7 +772,19 @@ const layer = Layer.effect(
                     })
             yield* tx
               .update(KnowledgeLibraryTable)
-              .set({ document_count: kept.length, chunk_count: sliced.length, status, time_updated: now })
+              .set({
+                document_count: kept.length,
+                chunk_count: sliced.length,
+                status,
+                time_updated: now,
+                // Import totals accumulate; the discard rows above stay deduplicated so a repeat
+                // import never inflates the list, while the counters describe every run.
+                stat_scanned: sql`${KnowledgeLibraryTable.stat_scanned} + ${input.stats.scanned}`,
+                stat_kept: sql`${KnowledgeLibraryTable.stat_kept} + ${input.stats.kept}`,
+                stat_duplicates: sql`${KnowledgeLibraryTable.stat_duplicates} + ${input.stats.duplicates}`,
+                stat_similar: sql`${KnowledgeLibraryTable.stat_similar} + ${input.stats.similar}`,
+                stat_skipped: sql`${KnowledgeLibraryTable.stat_skipped} + ${input.stats.skipped}`,
+              })
               .where(eq(KnowledgeLibraryTable.id, libraryID))
               .run()
           }),
@@ -540,8 +793,7 @@ const layer = Layer.effect(
         // Indexing continues after the upload returns, on the service's process lifetime.
         if (rebuild.length > 0 || retry) yield* index(libraryID).pipe(Effect.forkIn(scope), Effect.asVoid)
 
-        const counts = yield* embeddedCounts([libraryID])
-        return toInfo(yield* find(libraryID), counts.get(libraryID) ?? 0)
+        return yield* readInfo(libraryID)
       }),
       /** One stored document's text; the server is the only place it exists. */
       read: Effect.fn("Knowledge.read")(function* (libraryID: string, path: string) {
@@ -655,8 +907,18 @@ const layer = Layer.effect(
           .where(eq(ProjectKnowledgeTable.project_id, projectID))
           .all()
           .pipe(Effect.orDie)
-        const counts = yield* embeddedCounts(rows.map((row) => row.library.id))
-        return rows.map((row) => toInfo(row.library, counts.get(row.library.id) ?? 0))
+        const ids = rows.map((row) => row.library.id)
+        const counts = yield* embeddedCounts(ids)
+        const folders = yield* folderPaths(ids)
+        const sources = yield* sourcePaths(ids)
+        return rows.map((row) =>
+          toInfo(
+            row.library,
+            counts.get(row.library.id) ?? 0,
+            folders.get(row.library.id) ?? [],
+            sources.get(row.library.id) ?? [],
+          ),
+        )
       }),
       search: Effect.fn("Knowledge.search")(function* (input) {
         const query = input.query.trim()
@@ -678,13 +940,22 @@ const layer = Layer.effect(
 
         const ids = libraryIDs.map((row) => row.libraryID)
 
-        // The vector channel is a shared client: no runtime at all simply means lexical.
-        const embedder = yield* Effect.tryPromise(() => sharedEmbedder()).pipe(
-          Effect.catch(() => Effect.succeed(undefined)),
-        )
-        const queryVector = embedder
-          ? yield* Effect.tryPromise(() => embedder.embed(query)).pipe(Effect.catch(() => Effect.succeed(undefined)))
-          : undefined
+        // The vector channel is a shared client: no runtime at all simply means lexical. A client
+        // that outlived its server is rebuilt once here, because a dead handle must not silently
+        // downgrade every later search in this process to keywords.
+        const resolveQueryVector = async () => {
+          const embedder = await sharedEmbedder().catch(() => undefined)
+          if (embedder === undefined) return { embedder, vector: undefined }
+          const vector = await embedder.embed(query).catch(() => undefined)
+          if (vector !== undefined) return { embedder, vector }
+
+          forgetEmbedder()
+          const recovered = await sharedEmbedder().catch(() => undefined)
+          if (recovered === undefined) return { embedder: undefined, vector: undefined }
+
+          return { embedder: recovered, vector: await recovered.embed(query).catch(() => undefined) }
+        }
+        const { embedder, vector: queryVector } = yield* Effect.promise(resolveQueryVector)
 
         const limit = Math.min(Math.max(input.limit ?? DEFAULT_LIMIT, 1), 20)
         // Every chunk is a candidate. A fixed LIMIT made everything past an arbitrary row

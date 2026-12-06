@@ -148,9 +148,6 @@ export function LibraryView() {
     const file = own().find((entry) => entry.path === path)
 
     if (!file) return
-    ws.knowledge.libraries.patchFile(ws.ui.store.libraryID!, path, {
-      processing: { status: "pending", progress: 0, at: Date.now() },
-    })
     ws.ui.notify(language.t("knowledge.workspace.toast.requeued", { name: fileName(file) }))
     await upload([file.source || file.path])
   }
@@ -369,13 +366,13 @@ export function LibraryView() {
   }
 
   createEffect(() => {
-    // Entering the library directly (or after a reload) still needs the desktop file list. Reading the
-    // library here would make this effect depend on the list it refreshes: every refresh rewrites the
-    // files, reruns the effect, and detaches every row before a click can land.
+    // Entering the library directly (or after a reload) rereads the server, which owns the list.
+    // Reading the list here would make this effect depend on the refresh it starts: every refresh
+    // rewrites the files, reruns the effect, and detaches every row before a click can land.
     const id = ws.ui.store.libraryID
 
     if (!id) return
-    void ws.data.refreshLibrary(id).catch(() => undefined)
+    void ws.data.refreshLibrary().catch(() => undefined)
   })
 
   return (

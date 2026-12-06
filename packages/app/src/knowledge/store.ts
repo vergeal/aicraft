@@ -1,8 +1,9 @@
-import { Schema } from "effect"
-import { uuid } from "@aicraft/util/uuid"
+import { createStore } from "solid-js/store"
+import type { KnowledgeDocumentInfo, KnowledgeInfo } from "@aicraft/client/promise"
 import type { KnowledgeDiscard } from "@/runtime/platform/platform"
-import { Persistence } from "@/runtime/persistence/schema"
-import { Persist, persisted } from "@/runtime/persistence/storage"
+import type { ServerApi } from "@/runtime/server/api"
+import { ServerConnection, useServers } from "@/runtime/server/registry"
+import { useGlobal } from "@/runtime/server/runtime"
 
 export type KnowledgeFileKind = "document" | "spreadsheet" | "text"
 
@@ -44,15 +45,23 @@ export type KnowledgeFile = {
   root: string
   /** Absolute path of the original document, kept to show where it came from. */
   source: string
+  /** Whitespace-insensitive digest of the text, so a later import skips the same content. */
+  hash: string
+  /** 64-bit SimHash as 16 hex characters, used to catch near-duplicates. */
+  signature: string
+  /** Length of the normalised text, so short fingerprints are not treated as similar. */
+  length: number
   /** Folder the document was filed into inside the library; absent means the imported folder. */
   folder?: string
-  favorite?: boolean
+  favorite: boolean
   /** Last time the document was opened, for the recent list. */
   openedAt?: number
-  /** Last time the entry changed, for sorting; absent falls back to the array order. */
-  updatedAt?: number
+  /** Last time the entry changed, for sorting. */
+  updatedAt: number
   /** Set while the document sits in the trash; it keeps its entry so restore loses nothing. */
   deletedAt?: number
+  /** Why an import judged the document off-topic, or empty for a hand-made mark. */
+  flag?: string
   processing?: KnowledgeFileProcessing
 }
 
@@ -82,296 +91,200 @@ export type KnowledgeLibrary = {
   /** Folders and files this library took content from. */
   sources: string[]
   /** Totals from the imported documents, summed across imports. */
-  stats?: KnowledgeImportStats
+  stats: KnowledgeImportStats
   /** Every file an import left out, so the library can explain each decision. */
-  discards?: KnowledgeDiscard[]
+  discards: KnowledgeDiscard[]
   /** Documents that may not belong; the user decides whether to remove them. */
-  flags?: KnowledgeFlag[]
-  favorite?: boolean
+  flags: KnowledgeFlag[]
+  favorite: boolean
   /** Last time the library was opened, for the recent list. */
   openedAt?: number
-  updatedAt?: number
+  updatedAt: number
   /** Folders the user created to file documents into, beyond the imported roots. */
-  folders?: string[]
-  /** Last reported server index health; absent until an import or open refreshes it. */
-  index?: KnowledgeIndexHealth
+  folders: string[]
+  /** Last reported server index health. */
+  index: KnowledgeIndexHealth
 }
 
-const FileProcessing = Persistence.struct({
-  status: Schema.Literals(["pending", "parsing", "indexing", "ready", "failed"]),
-  progress: Persistence.optional(Schema.Finite),
-  chunks: Persistence.optional(Schema.Finite),
-  error: Persistence.optional(Schema.String),
-  at: Persistence.optional(Schema.Finite),
-})
+type DocumentPatch = {
+  paths: ReadonlyArray<string>
+  label?: string | null
+  folder?: string | null
+  favorite?: boolean
+  opened?: boolean
+  deleted?: boolean
+  flag?: string | null
+}
 
-const LibraryFile = Persistence.struct({
-  path: Schema.String,
-  name: Schema.String,
-  label: Persistence.optional(Schema.String),
-  size: Schema.Finite,
-  kind: Schema.Literals(["document", "spreadsheet", "text"]),
-  root: Schema.String,
-  source: Schema.String,
-  folder: Persistence.optional(Schema.String),
-  favorite: Persistence.optional(Schema.Boolean),
-  openedAt: Persistence.optional(Schema.Finite),
-  updatedAt: Persistence.optional(Schema.Finite),
-  deletedAt: Persistence.optional(Schema.Finite),
-  processing: Persistence.optional(FileProcessing),
-})
+let shared: ReturnType<typeof make> | undefined
 
-const ImportStats = Persistence.struct({
-  scanned: Schema.Finite,
-  kept: Schema.Finite,
-  duplicates: Schema.Finite,
-  similar: Schema.Finite,
-  skipped: Schema.Finite,
-})
-
-const Discard = Persistence.struct({
-  reason: Schema.Literals(["duplicate", "similar", "unsupported", "noise", "tooLarge", "empty"]),
-  path: Schema.String,
-  name: Schema.String,
-  matched: Schema.optional(Schema.String),
-})
-
-const Flag = Persistence.struct({
-  path: Schema.String,
-  reason: Schema.String,
-})
-
-const IndexHealth = Persistence.struct({
-  status: Schema.Literals(["empty", "indexing", "ready", "failed"]),
-  embedded: Schema.Finite,
-  chunks: Schema.Finite,
-})
-
-const Library = Persistence.struct({
-  id: Schema.String,
-  name: Schema.String,
-  description: Persistence.optional(Schema.String),
-  createdAt: Schema.Finite,
-  files: Persistence.array(LibraryFile),
-  sources: Persistence.array(Schema.String),
-  stats: Persistence.optional(ImportStats),
-  discards: Persistence.optional(Persistence.array(Discard)),
-  flags: Persistence.optional(Persistence.array(Flag)),
-  favorite: Persistence.optional(Schema.Boolean),
-  openedAt: Persistence.optional(Schema.Finite),
-  updatedAt: Persistence.optional(Schema.Finite),
-  folders: Persistence.optional(Persistence.array(Schema.String)),
-  index: Persistence.optional(IndexHealth),
-})
-
-const Libraries = Persistence.struct({ libraries: Persistence.array(Library) })
-
-const EMPTY_STATS: KnowledgeImportStats = { scanned: 0, kept: 0, duplicates: 0, similar: 0, skipped: 0 }
-
-// One store for every surface: the navigation entry, the library grid and the browser all read the same list.
+/**
+ * The server owns every library, its documents and their state, so this store is a view of the
+ * server: `refresh` replaces it, and every change lands locally first and is written back.
+ */
 export function useKnowledgeLibraries() {
-  const [state, setState] = persisted({ ...Persist.global("knowledge.libraries"), sync: true }, Libraries, {
-    libraries: [],
-  })
+  const servers = useServers()
+  const global = useGlobal()
 
-  const update = (id: string, patch: Partial<Omit<KnowledgeLibrary, "id">>) =>
+  const api = () => {
+    const connection = servers.list[0]
+
+    return connection ? global.serverCtx(ServerConnection.key(connection))?.sdk.api : undefined
+  }
+
+  return (shared ??= make(api))
+}
+
+function make(api: () => ServerApi | undefined) {
+  const [state, setState] = createStore<{ libraries: KnowledgeLibrary[] }>({ libraries: [] })
+
+  const client = () => api()?.experimental["server.knowledge"]
+
+  /** A write that failed leaves the view wrong, so the next list read puts it back in step. */
+  const settle = (write: Promise<unknown>) => {
+    void write.catch(() => void refresh())
+  }
+
+  const update = (id: string, patch: Partial<KnowledgeLibrary>) =>
+    setState("libraries", (current) => current.map((library) => (library.id === id ? { ...library, ...patch } : library)))
+
+  const setFiles = (id: string, change: (files: KnowledgeFile[]) => KnowledgeFile[]) =>
     setState("libraries", (current) =>
-      current.map((library) => (library.id === id ? { ...library, ...patch } : library)),
+      current.map((library) => (library.id === id ? { ...library, files: change(library.files) } : library)),
     )
+
+  /** Maps a document change onto the request the server understands, when it carries one. */
+  const patchDocuments = (id: string, paths: ReadonlyArray<string>, patch: Partial<KnowledgeFile>) => {
+    const payload: DocumentPatch = { paths: [...paths] }
+
+    if ("label" in patch) payload.label = patch.label || null
+    if ("folder" in patch) payload.folder = patch.folder || null
+    if ("favorite" in patch) payload.favorite = patch.favorite
+    if ("openedAt" in patch) payload.opened = true
+    if ("deletedAt" in patch) payload.deleted = patch.deletedAt !== undefined
+
+    const target = client()
+    const wrote = payload.label !== undefined || payload.folder !== undefined || payload.favorite !== undefined
+
+    if (!target || !(wrote || payload.opened || payload.deleted !== undefined)) return
+    settle(target["patch-documents"]({ libraryID: id, ...payload }))
+  }
+
+  const patchFile = (id: string, path: string, patch: Partial<KnowledgeFile>) => {
+    setFiles(id, (files) => files.map((file) => (file.path === path ? { ...file, ...patch } : file)))
+    patchDocuments(id, [path], patch)
+  }
+
+  const patchFiles = (id: string, paths: ReadonlyArray<string>, patch: Partial<KnowledgeFile>) => {
+    const changed = new Set(paths)
+    setFiles(id, (files) => files.map((file) => (changed.has(file.path) ? { ...file, ...patch } : file)))
+    patchDocuments(id, paths, patch)
+  }
+
+  const clearFlags = (id: string, paths: ReadonlyArray<string>) => {
+    const cleared = new Set(paths)
+
+    setState("libraries", (current) =>
+      current.map((library) =>
+        library.id === id
+          ? {
+              ...library,
+              flags: library.flags.filter((flag) => !cleared.has(flag.path)),
+              files: library.files.map((file) => (cleared.has(file.path) ? { ...file, flag: undefined } : file)),
+            }
+          : library,
+      ),
+    )
+
+    const target = client()
+
+    if (target) settle(target["patch-documents"]({ libraryID: id, paths: [...paths], flag: null }))
+  }
+
+  const refresh = async () => {
+    const target = client()
+
+    if (!target) return
+    const infos = await target.list().catch(() => undefined)
+
+    if (!infos) return
+    const libraries = await Promise.all(
+      infos.map(async (info) => {
+        const [documents, discards] = await Promise.all([
+          target["document-list"]({ libraryID: info.id }).catch(() => [] as KnowledgeDocumentInfo[]),
+          target.discards({ libraryID: info.id }).catch(() => [] as KnowledgeDiscard[]),
+        ])
+
+        return toLibrary(info, documents, discards)
+      }),
+    )
+
+    setState("libraries", libraries)
+  }
 
   return {
     libraries: () => state.libraries,
     get: (id: string) => state.libraries.find((library) => library.id === id),
-    create: (name: string, description: string) => {
-      const library: KnowledgeLibrary = {
-        id: uuid(),
-        name,
-        description,
-        createdAt: Date.now(),
-        files: [],
-        sources: [],
-        discards: [],
-        flags: [],
-      }
+    refresh,
+    /** The server assigns the id, so a new library appears only once it accepted the request. */
+    create: async (name: string, description: string) => {
+      const target = client()
 
-      setState("libraries", (current) => [...current, library])
+      if (!target) return undefined
+      const info = await target.create({ name, description: description || undefined })
 
-      return library.id
+      setState("libraries", (current) => [...current, toLibrary(info, [], [])])
+
+      return info.id
     },
-    rename: (id: string, name: string) => update(id, { name }),
+    rename: (id: string, name: string) => {
+      update(id, { name })
+      const target = client()
+
+      if (target) settle(target.update({ libraryID: id, name }))
+    },
     remove: (id: string) => setState("libraries", (current) => current.filter((library) => library.id !== id)),
-    /**
-     * Adds what an import kept and folds its counters into the library's totals, so the card can
-     * report what has been deduplicated since the library was created.
-     */
-    addImported: (
-      id: string,
-      imported: {
-        files: ReadonlyArray<KnowledgeFile>
-        sources: ReadonlyArray<string>
-        stats: KnowledgeImportStats
-        discards: ReadonlyArray<KnowledgeDiscard>
-      },
-    ) =>
-      setState("libraries", (current) =>
-        current.map((library) => {
-          if (library.id !== id) return library
-          const known = new Set(library.files.map((file) => file.path))
-
-          const added = imported.files
-            .filter((file) => !known.has(file.path))
-            .map((file) => ({ ...file, updatedAt: Date.now(), processing: { status: "ready" as const, at: Date.now() } }))
-
-          const seen = new Set((library.discards ?? []).map(discardKey))
-
-          const discards = [
-            ...(library.discards ?? []),
-            ...imported.discards.filter((discard) => !seen.has(discardKey(discard))),
-          ]
-
-          return {
-            ...library,
-            files: [...library.files, ...added],
-            sources: [...new Set([...library.sources, ...imported.sources])],
-            stats: sum(library.stats ?? EMPTY_STATS, imported.stats),
-            discards,
-          }
-        }),
-      ),
-    /** Replaces the file list from desktop storage, which owns the content a library holds. */
-    setFiles: (id: string, files: ReadonlyArray<KnowledgeFile>) =>
-      setState("libraries", (current) =>
-        current.map((library) => {
-          if (library.id !== id) return library
-
-          // Desktop storage owns the content, while the workspace owns filing, favorites and processing
-          // state, so a refresh keeps the local extras instead of dropping them.
-          const known = new Map(library.files.map((file) => [file.path, file]))
-
-          return {
-            ...library,
-            files: files.map((file) => {
-              const previous = known.get(file.path)
-
-              if (!previous) return file
-
-              return {
-                ...file,
-                label: previous.label,
-                folder: previous.folder,
-                favorite: previous.favorite,
-                openedAt: previous.openedAt,
-                updatedAt: previous.updatedAt,
-                deletedAt: previous.deletedAt,
-                processing: previous.processing,
-              }
-            }),
-          }
-        }),
-      ),
     /** Changes one document's entry without touching the stored content. */
-    patchFile: (
-      id: string,
-      path: string,
-      patch: Partial<Omit<KnowledgeFile, "path" | "name" | "size" | "kind" | "root" | "source">>,
-    ) =>
+    patchFile,
+    /** Applies the same change to several documents, one store write and one request for the batch. */
+    patchFiles,
+    /** A document keeps its entry while trashed, so restoring it brings the filing back too. */
+    trashFiles: (id: string, paths: ReadonlyArray<string>) => patchFiles(id, paths, { deletedAt: Date.now() }),
+    restoreFiles: (id: string, paths: ReadonlyArray<string>) => patchFiles(id, paths, { deletedAt: undefined }),
+    /** Favorites and recent lists read the same flags the workspace toggles. */
+    setFavorite: (id: string, favorite: boolean) => {
+      update(id, { favorite })
+      const target = client()
+
+      if (target) settle(target.update({ libraryID: id, favorite }))
+    },
+    /** Swaps one library's view-facing details for the server's current answer. */
+    applyInfo: (info: KnowledgeInfo) =>
       setState("libraries", (current) =>
         current.map((library) =>
-          library.id === id
-            ? {
-                ...library,
-                files: library.files.map((file) => (file.path === path ? { ...file, ...patch } : file)),
-                updatedAt: Date.now(),
-              }
-            : library,
+          library.id === info.id ? { ...library, ...toLibrary(info, library.files, library.discards) } : library,
         ),
       ),
-    /** Applies the same change to several documents, one store write for the batch. */
-    patchFiles: (
-      id: string,
-      paths: ReadonlyArray<string>,
-      patch: Partial<Omit<KnowledgeFile, "path" | "name" | "size" | "kind" | "root" | "source">>,
-    ) => {
-      const changed = new Set(paths)
+    setFileFavorite: (id: string, path: string, favorite: boolean) => patchFile(id, path, { favorite }),
+    markOpened: (id: string) => {
+      update(id, { openedAt: Date.now() })
+      const target = client()
 
-      return setState("libraries", (current) =>
+      if (target) settle(target.update({ libraryID: id, opened: true }))
+    },
+    markFileOpened: (id: string, path: string) => patchFile(id, path, { openedAt: Date.now() }),
+    addFolder: (id: string, folder: string) => {
+      setState("libraries", (current) =>
         current.map((library) =>
-          library.id === id
-            ? {
-                ...library,
-                files: library.files.map((file) => (changed.has(file.path) ? { ...file, ...patch } : file)),
-                updatedAt: Date.now(),
-              }
+          library.id === id && !library.folders.includes(folder)
+            ? { ...library, folders: [...library.folders, folder], updatedAt: Date.now() }
             : library,
         ),
       )
+      const target = client()
+
+      if (target) settle(target["add-folder"]({ libraryID: id, path: folder }))
     },
-    /** A document keeps its entry while trashed, so restoring it brings the filing back too. */
-    trashFiles: (id: string, paths: ReadonlyArray<string>) =>
-      setState("libraries", (current) =>
-        current.map((library) =>
-          library.id === id
-            ? {
-                ...library,
-                files: library.files.map((file) =>
-                  paths.includes(file.path) && !file.deletedAt ? { ...file, deletedAt: Date.now() } : file,
-                ),
-                updatedAt: Date.now(),
-              }
-            : library,
-        ),
-      ),
-    restoreFiles: (id: string, paths: ReadonlyArray<string>) =>
-      setState("libraries", (current) =>
-        current.map((library) =>
-          library.id === id
-            ? {
-                ...library,
-                files: library.files.map((file) =>
-                  paths.includes(file.path) ? { ...file, deletedAt: undefined } : file,
-                ),
-                updatedAt: Date.now(),
-              }
-            : library,
-        ),
-      ),
-    /** Favorites and recent lists read the same flags the workspace toggles. */
-    setFavorite: (id: string, favorite: boolean) => update(id, { favorite }),
-    /** Records what the server reported about vectors, so the card can flag a degraded index. */
-    setIndex: (id: string, index: KnowledgeIndexHealth) => update(id, { index }),
-    setFileFavorite: (id: string, path: string, favorite: boolean) =>
-      setState("libraries", (current) =>
-        current.map((library) =>
-          library.id === id
-            ? {
-                ...library,
-                files: library.files.map((file) => (file.path === path ? { ...file, favorite } : file)),
-              }
-            : library,
-        ),
-      ),
-    markOpened: (id: string) => update(id, { openedAt: Date.now() }),
-    markFileOpened: (id: string, path: string) =>
-      setState("libraries", (current) =>
-        current.map((library) =>
-          library.id === id
-            ? {
-                ...library,
-                files: library.files.map((file) =>
-                  file.path === path ? { ...file, openedAt: Date.now() } : file,
-                ),
-              }
-            : library,
-        ),
-      ),
-    addFolder: (id: string, folder: string) =>
-      setState("libraries", (current) =>
-        current.map((library) =>
-          library.id === id && !(library.folders ?? []).includes(folder)
-            ? { ...library, folders: [...(library.folders ?? []), folder], updatedAt: Date.now() }
-            : library,
-        ),
-      ),
     removeFiles: (id: string, paths: ReadonlyArray<string>) => {
       const removed = new Set(paths)
 
@@ -381,60 +294,92 @@ export function useKnowledgeLibraries() {
             ? {
                 ...library,
                 files: library.files.filter((file) => !removed.has(file.path)),
-                flags: (library.flags ?? []).filter((flag) => !removed.has(flag.path)),
+                flags: library.flags.filter((flag) => !removed.has(flag.path)),
               }
             : library,
         ),
       )
     },
     /** Adds the flags an import found; a later import replaces the reason for the same document. */
-    setFlags: (id: string, flags: ReadonlyArray<KnowledgeFlag>) =>
+    setFlags: (id: string, flags: ReadonlyArray<KnowledgeFlag>) => {
       setState("libraries", (current) =>
         current.map((library) => {
           if (library.id !== id) return library
-          const merged = new Map((library.flags ?? []).map((flag) => [flag.path, flag]))
+          const merged = new Map(library.flags.map((flag) => [flag.path, flag]))
 
           for (const flag of flags) merged.set(flag.path, flag)
 
           const paths = new Set(library.files.map((file) => file.path))
+          const kept = [...merged.values()].filter((flag) => paths.has(flag.path))
 
-          return { ...library, flags: [...merged.values()].filter((flag) => paths.has(flag.path)) }
+          return {
+            ...library,
+            flags: kept,
+            files: library.files.map((file) => {
+              const flag = kept.find((entry) => entry.path === file.path)
+
+              return flag ? { ...file, flag: flag.reason } : file
+            }),
+          }
         }),
-      ),
-    clearFlag: (id: string, path: string) =>
-      setState("libraries", (current) =>
-        current.map((library) =>
-          library.id === id
-            ? { ...library, flags: (library.flags ?? []).filter((flag) => flag.path !== path) }
-            : library,
-        ),
-      ),
-    /** Clears the mark from several documents at once. */
-    clearFlags: (id: string, paths: ReadonlyArray<string>) => {
-      const removed = new Set(paths)
-
-      return setState("libraries", (current) =>
-        current.map((library) =>
-          library.id === id
-            ? { ...library, flags: (library.flags ?? []).filter((flag) => !removed.has(flag.path)) }
-            : library,
-        ),
       )
+
+      const target = client()
+
+      if (target)
+        for (const flag of flags)
+          settle(target["patch-documents"]({ libraryID: id, paths: [flag.path], flag: flag.reason }))
     },
+    clearFlag: (id: string, path: string) => clearFlags(id, [path]),
+    /** Clears the mark from several documents at once. */
+    clearFlags,
   }
 }
 
-/** Repeated imports leave the same files out; one row per decision is enough. */
-function discardKey(discard: KnowledgeDiscard) {
-  return `${discard.reason}\u0000${discard.path}`
+function toLibrary(
+  info: KnowledgeInfo,
+  documents: ReadonlyArray<KnowledgeDocumentInfo>,
+  discards: ReadonlyArray<KnowledgeDiscard>,
+): KnowledgeLibrary {
+  const files = documents.map(toFile)
+
+  return {
+    id: info.id,
+    name: info.name,
+    description: info.description,
+    createdAt: info.time.created,
+    files,
+    sources: info.sources,
+    stats: info.stats,
+    discards: [...discards],
+    flags: files
+      .filter((file) => file.flag !== undefined)
+      .map((file) => ({ path: file.path, reason: file.flag ?? "" })),
+    favorite: info.favorite,
+    openedAt: info.openedAt,
+    updatedAt: info.time.updated,
+    folders: info.folders,
+    index: { status: info.status, embedded: info.embeddedChunkCount, chunks: info.chunkCount },
+  }
 }
 
-function sum(left: KnowledgeImportStats, right: KnowledgeImportStats): KnowledgeImportStats {
+function toFile(document: KnowledgeDocumentInfo): KnowledgeFile {
   return {
-    scanned: left.scanned + right.scanned,
-    kept: left.kept + right.kept,
-    duplicates: left.duplicates + right.duplicates,
-    similar: left.similar + right.similar,
-    skipped: left.skipped + right.skipped,
+    path: document.path,
+    name: document.name,
+    label: document.label,
+    size: document.size,
+    kind: document.kind,
+    root: document.root,
+    source: document.source,
+    hash: document.hash,
+    signature: document.signature,
+    length: document.length,
+    folder: document.folder,
+    favorite: document.favorite,
+    openedAt: document.openedAt,
+    updatedAt: document.updatedAt,
+    deletedAt: document.deletedAt,
+    flag: document.flag,
   }
 }

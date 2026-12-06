@@ -48,12 +48,122 @@ it.live("rejects assigning a library the server has no copy of and lists a synce
       await api.experimental["server.knowledge"].sync({
         libraryID: "synced-library",
         name: "Synced",
-        documents: [{ path: "guide.md", name: "guide", kind: "document", size: 11, text: "hello world" }],
+        documents: [
+          {
+            path: "guide.md",
+            name: "guide",
+            kind: "document",
+            size: 11,
+            root: "",
+            source: "/tmp/guide.md",
+            hash: "guide-hash",
+            signature: "0000000000000000",
+            length: 11,
+            text: "hello world",
+          },
+        ],
+        sources: [],
+        stats: { scanned: 1, kept: 1, duplicates: 0, similar: 0, skipped: 0 },
+        discards: [],
       })
       const assigned = await route("PUT", `/api/experimental/knowledge/assigned/${projectID}/synced-library`)
       expect(assigned.status).toBe(204)
       expect(await api.experimental["server.knowledge"].assigned({ projectID })).toMatchObject([
         { id: "synced-library" },
+      ])
+    })
+  }).pipe(Effect.scoped),
+)
+
+it.live("creates a library, lists documents, files and trashes them, and keeps import discards", () =>
+  Effect.gen(function* () {
+    const dir = (yield* tmpdirScoped("aicraft-knowledge-state-")).path
+    const handler = yield* ServerFetch.make({
+      app: { version: "test" },
+      database: { path: path.join(dir, "aicraft.db") },
+      config: { directory: dir, project: true, claude: false },
+      models: { fetch: false },
+      fs: { filewatcher: false },
+    })
+    const knowledge = client(handler).experimental["server.knowledge"]
+
+    yield* Effect.promise(async () => {
+      const created = await knowledge.create({ name: "Handbook", description: "Team docs" })
+      expect(created).toMatchObject({
+        name: "Handbook",
+        description: "Team docs",
+        status: "empty",
+        favorite: false,
+        folders: [],
+        sources: [],
+        stats: { scanned: 0, kept: 0, duplicates: 0, similar: 0, skipped: 0 },
+      })
+
+      await knowledge.sync({
+        libraryID: created.id,
+        name: "Handbook",
+        documents: [
+          {
+            path: "guide.md",
+            name: "guide",
+            kind: "document",
+            size: 5,
+            root: "/docs",
+            source: "/docs/guide.md",
+            hash: "guide-hash",
+            signature: "0000000000000000",
+            length: 5,
+            text: "alpha",
+          },
+        ],
+        sources: ["/docs"],
+        stats: { scanned: 2, kept: 1, duplicates: 1, similar: 0, skipped: 0 },
+        discards: [{ reason: "duplicate", path: "/docs/copy.md", name: "copy", matched: "guide.md" }],
+      })
+
+      const synced = await knowledge.library({ libraryID: created.id })
+      expect(synced).toMatchObject({
+        documentCount: 1,
+        sources: ["/docs"],
+        stats: { scanned: 2, kept: 1, duplicates: 1, similar: 0, skipped: 0 },
+      })
+
+      await knowledge.update({ libraryID: created.id, favorite: true, opened: true })
+      const pinned = await knowledge.library({ libraryID: created.id })
+      expect(pinned.favorite).toBe(true)
+      expect(pinned.openedAt).toBeDefined()
+
+      const listed = await knowledge["document-list"]({ libraryID: created.id })
+      expect(listed).toMatchObject([
+        { path: "guide.md", root: "/docs", source: "/docs/guide.md", favorite: false },
+      ])
+      expect(listed[0]!.deletedAt).toBeUndefined()
+
+      await knowledge["patch-documents"]({
+        libraryID: created.id,
+        paths: ["guide.md"],
+        favorite: true,
+        folder: "Guides",
+        flag: "noise",
+      })
+      const patched = await knowledge["document-list"]({ libraryID: created.id })
+      expect(patched[0]).toMatchObject({ favorite: true, folder: "Guides", flag: "noise" })
+
+      await knowledge["patch-documents"]({ libraryID: created.id, paths: ["guide.md"], deleted: true })
+      expect((await knowledge["document-list"]({ libraryID: created.id }))[0]!.deletedAt).toBeDefined()
+
+      await knowledge["patch-documents"]({ libraryID: created.id, paths: ["guide.md"], deleted: false, flag: null })
+      const restored = (await knowledge["document-list"]({ libraryID: created.id }))[0]!
+      expect(restored.deletedAt).toBeUndefined()
+      expect(restored.flag).toBeUndefined()
+
+      await knowledge["add-folder"]({ libraryID: created.id, path: "Guides" })
+      expect((await knowledge.library({ libraryID: created.id })).folders).toEqual(["Guides"])
+      await knowledge["remove-folder"]({ libraryID: created.id, path: "Guides" })
+      expect((await knowledge.library({ libraryID: created.id })).folders).toEqual([])
+
+      expect(await knowledge.discards({ libraryID: created.id })).toMatchObject([
+        { reason: "duplicate", path: "/docs/copy.md", name: "copy", matched: "guide.md" },
       ])
     })
   }).pipe(Effect.scoped),
@@ -79,9 +189,34 @@ it.live("keeps document text on the server, merges a re-upload, and drops remove
         libraryID: "library-1",
         name: "Handbook",
         documents: [
-          { path: "a.md", name: "a", kind: "document", size: 5, text: "alpha" },
-          { path: "b.md", name: "b", kind: "document", size: 4, text: "beta" },
+          {
+            path: "a.md",
+            name: "a",
+            kind: "document",
+            size: 5,
+            root: "",
+            source: "/tmp/a.md",
+            hash: "a1",
+            signature: "0000000000000000",
+            length: 5,
+            text: "alpha",
+          },
+          {
+            path: "b.md",
+            name: "b",
+            kind: "document",
+            size: 4,
+            root: "",
+            source: "/tmp/b.md",
+            hash: "b1",
+            signature: "0000000000000000",
+            length: 4,
+            text: "beta",
+          },
         ],
+        sources: [],
+        stats: { scanned: 2, kept: 2, duplicates: 0, similar: 0, skipped: 0 },
+        discards: [],
       })
 
       // The server is the only place the text lives, so a preview reads it back from here.
@@ -91,7 +226,23 @@ it.live("keeps document text on the server, merges a re-upload, and drops remove
       await knowledge.sync({
         libraryID: "library-1",
         name: "Handbook",
-        documents: [{ path: "b.md", name: "b", kind: "document", size: 5, text: "beta2" }],
+        documents: [
+          {
+            path: "b.md",
+            name: "b",
+            kind: "document",
+            size: 5,
+            root: "",
+            source: "/tmp/b.md",
+            hash: "b2",
+            signature: "0000000000000000",
+            length: 5,
+            text: "beta2",
+          },
+        ],
+        sources: [],
+        stats: { scanned: 1, kept: 1, duplicates: 0, similar: 0, skipped: 0 },
+        discards: [],
       })
       expect(await document("a.md")).toEqual({ text: "alpha" })
       expect(await document("b.md")).toEqual({ text: "beta2" })

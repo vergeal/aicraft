@@ -141,11 +141,12 @@ function NewLibrary() {
     const trimmed = name().trim()
 
     if (!trimmed) return
-    const id = ws.knowledge.libraries.create(trimmed, about().trim())
-
-    ws.ui.closeDialog()
-    ws.openLibrary(id)
-    ws.ui.notify(language.t("knowledge.workspace.toast.libraryCreated", { name: trimmed }))
+    void ws.knowledge.libraries.create(trimmed, about().trim()).then((id) => {
+      if (!id) return
+      ws.ui.closeDialog()
+      ws.openLibrary(id)
+      ws.ui.notify(language.t("knowledge.workspace.toast.libraryCreated", { name: trimmed }))
+    })
   }
 
   return (
@@ -276,7 +277,6 @@ function LibrarySettings(props: { libraryID: string }) {
 function DeleteLibrary(props: { libraryID: string }) {
   const ws = useWorkspace()
   const language = useLanguage()
-  const platform = usePlatform()
   const library = () => ws.knowledge.libraries.get(props.libraryID)
 
   const remove = async () => {
@@ -286,10 +286,7 @@ function DeleteLibrary(props: { libraryID: string }) {
     ws.ui.closeDialog()
 
     if (ws.data.isLinked(current.id)) await ws.data.unlink(current.id).catch(() => undefined)
-    await platform.deleteKnowledgeFiles?.(
-      current.id,
-      current.files.map((file) => file.path),
-    ).catch(() => undefined)
+    await ws.data.removeLibrary(current.id).catch(() => undefined)
     ws.knowledge.libraries.remove(current.id)
     ws.ui.go("libraries")
     ws.ui.notify(language.t("knowledge.workspace.toast.libraryDeleted", { name: current.name }))
@@ -463,13 +460,13 @@ function ConfirmDelete(props: { libraryID: string; paths: string[] }) {
 function ConfirmPurge(props: { libraryID: string; path: string }) {
   const ws = useWorkspace()
   const language = useLanguage()
-  const platform = usePlatform()
 
   const confirm = () => {
-    ws.knowledge.libraries.removeFiles(props.libraryID, [props.path])
-    void platform.deleteKnowledgeFiles?.(props.libraryID, [props.path]).catch(() => undefined)
-    ws.ui.closeDialog()
-    ws.ui.notify(language.t("knowledge.workspace.toast.purged"))
+    void ws.data.removeDocuments(props.libraryID, [props.path]).then(() => {
+      ws.knowledge.libraries.removeFiles(props.libraryID, [props.path])
+      ws.ui.closeDialog()
+      ws.ui.notify(language.t("knowledge.workspace.toast.purged"))
+    })
   }
 
   return (
@@ -487,15 +484,14 @@ function ConfirmPurge(props: { libraryID: string; path: string }) {
 function ConfirmEmptyTrash() {
   const ws = useWorkspace()
   const language = useLanguage()
-  const platform = usePlatform()
 
-  const confirm = () => {
+  const confirm = async () => {
     for (const library of ws.knowledge.libraries.libraries()) {
       const paths = library.files.filter((file) => file.deletedAt).map((file) => file.path)
 
       if (!paths.length) continue
+      await ws.data.removeDocuments(library.id, paths).catch(() => undefined)
       ws.knowledge.libraries.removeFiles(library.id, paths)
-      void platform.deleteKnowledgeFiles?.(library.id, paths).catch(() => undefined)
     }
 
     ws.ui.closeDialog()
@@ -505,7 +501,7 @@ function ConfirmEmptyTrash() {
   return (
     <DialogShell
       title={language.t("knowledge.workspace.dialog.emptyTrashTitle")}
-      footer={<Footer confirm={language.t("knowledge.workspace.dialog.emptyTrashAction")} danger onConfirm={confirm} />}
+      footer={<Footer confirm={language.t("knowledge.workspace.dialog.emptyTrashAction")} danger onConfirm={() => void confirm()} />}
     >
       <p class="dialog-copy">{language.t("knowledge.workspace.dialog.emptyTrashCopy")}</p>
     </DialogShell>

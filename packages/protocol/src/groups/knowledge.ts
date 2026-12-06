@@ -37,6 +37,113 @@ export const KnowledgeGroup = HttpApiGroup.make("server.knowledge")
     ),
   )
   .add(
+    HttpApiEndpoint.post("knowledge.create", root, {
+      payload: Knowledge.CreateInput,
+      success: Knowledge.Info,
+    })
+      .annotateMerge(
+      annotations(
+        "create",
+        "Create knowledge library",
+        "Create an empty library the server owns. The server assigns the id, so the desktop app holds no library record of its own.",
+      ),
+    ),
+  )
+  .add(
+    HttpApiEndpoint.get("knowledge.library", `${root}/library/:libraryID`, {
+      params: libraryParams,
+      success: Knowledge.Info,
+      error: [InvalidRequestError],
+    })
+      .annotateMerge(
+      annotations(
+        "library",
+        "Read knowledge library",
+        "One library with its index status, totals, folders and sources.",
+      ),
+    ),
+  )
+  .add(
+    HttpApiEndpoint.patch("knowledge.update", `${root}/:libraryID`, {
+      params: libraryParams,
+      payload: Knowledge.UpdateInput,
+      success: Knowledge.Info,
+      error: [InvalidRequestError],
+    })
+      .annotateMerge(
+      annotations(
+        "update",
+        "Update knowledge library",
+        "Rename a library, edit its description, pin it, or record that it was opened. `null` clears a field; an omitted field is left alone.",
+      ),
+    ),
+  )
+  .add(
+    HttpApiEndpoint.get("knowledge.document-list", `${root}/:libraryID/document-list`, {
+      params: libraryParams,
+      success: Schema.Array(Knowledge.DocumentInfo),
+      error: [InvalidRequestError],
+    })
+      .annotateMerge(
+      annotations(
+        "document-list",
+        "List knowledge documents",
+        "Everything a library holds, as list entries. The text stays on the server and is read one document at a time.",
+      ),
+    ),
+  )
+  .add(
+    HttpApiEndpoint.patch("knowledge.patch-documents", `${root}/:libraryID/document-patch`, {
+      params: libraryParams,
+      payload: Knowledge.DocumentPatch,
+      success: HttpApiSchema.NoContent,
+      error: [InvalidRequestError],
+    })
+      .annotateMerge(
+      annotations(
+        "patch-documents",
+        "Update knowledge documents",
+        "Apply one change to the listed documents: file them into a folder, rename them, pin them, move them to the trash or restore them, or set and clear an import flag.",
+      ),
+    ),
+  )
+  .add(
+    HttpApiEndpoint.get("knowledge.discards", `${root}/:libraryID/discards`, {
+      params: libraryParams,
+      success: Schema.Array(Knowledge.Discard),
+      error: [InvalidRequestError],
+    })
+      .annotateMerge(
+      annotations(
+        "discards",
+        "List knowledge discards",
+        "Every file an import left out, with the rule that dropped it or the document it matched.",
+      ),
+    ),
+  )
+  .add(
+    HttpApiEndpoint.post("knowledge.add-folder", `${root}/:libraryID/folders`, {
+      params: libraryParams,
+      payload: Knowledge.FolderInput,
+      success: HttpApiSchema.NoContent,
+      error: [InvalidRequestError],
+    })
+      .annotateMerge(
+      annotations("add-folder", "Create knowledge folder", "Add a folder the user files documents into."),
+    ),
+  )
+  .add(
+    HttpApiEndpoint.delete("knowledge.remove-folder", `${root}/:libraryID/folders`, {
+      params: libraryParams,
+      payload: Knowledge.FolderInput,
+      success: HttpApiSchema.NoContent,
+      error: [InvalidRequestError],
+    })
+      .annotateMerge(
+      annotations("remove-folder", "Remove knowledge folder", "Remove a folder the user created. The documents stay."),
+    ),
+  )
+  .add(
     HttpApiEndpoint.put("knowledge.sync", `${root}/:libraryID`, {
       params: libraryParams,
       payload: Knowledge.SyncInput,

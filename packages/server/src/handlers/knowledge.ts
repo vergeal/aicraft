@@ -11,6 +11,52 @@ const missingLibrary = (error: Knowledge.LibraryNotFoundError) =>
 export const KnowledgeHandler = HttpApiBuilder.group(Api, "server.knowledge", (handlers) =>
   handlers
     .handle("knowledge.list", () => Knowledge.Service.use((knowledge) => knowledge.list()))
+    .handle("knowledge.create", (ctx) =>
+      Knowledge.Service.use((knowledge) => knowledge.create(ctx.payload)),
+    )
+    .handle("knowledge.library", (ctx) =>
+      Knowledge.Service.use((knowledge) =>
+        knowledge.info(ctx.params.libraryID).pipe(Effect.catchTag("Knowledge.LibraryNotFoundError", missingLibrary)),
+      ),
+    )
+    .handle("knowledge.update", (ctx) =>
+      Knowledge.Service.use((knowledge) =>
+        knowledge
+          .update(ctx.params.libraryID, ctx.payload)
+          .pipe(Effect.catchTag("Knowledge.LibraryNotFoundError", missingLibrary)),
+      ),
+    )
+    .handle("knowledge.document-list", (ctx) =>
+      Knowledge.Service.use((knowledge) =>
+        knowledge
+          .documents(ctx.params.libraryID)
+          .pipe(Effect.catchTag("Knowledge.LibraryNotFoundError", missingLibrary)),
+      ),
+    )
+    .handle("knowledge.patch-documents", (ctx) =>
+      Knowledge.Service.use((knowledge) => knowledge.patchDocuments(ctx.params.libraryID, ctx.payload)),
+    )
+    .handle("knowledge.discards", (ctx) =>
+      Knowledge.Service.use((knowledge) =>
+        knowledge
+          .discards(ctx.params.libraryID)
+          .pipe(Effect.catchTag("Knowledge.LibraryNotFoundError", missingLibrary)),
+      ),
+    )
+    .handle("knowledge.add-folder", (ctx) =>
+      Knowledge.Service.use((knowledge) =>
+        knowledge
+          .addFolder(ctx.params.libraryID, ctx.payload.path)
+          .pipe(Effect.catchTag("Knowledge.LibraryNotFoundError", missingLibrary)),
+      ),
+    )
+    .handle("knowledge.remove-folder", (ctx) =>
+      Knowledge.Service.use((knowledge) =>
+        knowledge
+          .removeFolder(ctx.params.libraryID, ctx.payload.path)
+          .pipe(Effect.catchTag("Knowledge.LibraryNotFoundError", missingLibrary)),
+      ),
+    )
     .handle("knowledge.sync", (ctx) =>
       Knowledge.Service.use((knowledge) => knowledge.sync(ctx.params.libraryID, ctx.payload)),
     )

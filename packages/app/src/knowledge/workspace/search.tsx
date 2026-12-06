@@ -88,7 +88,7 @@ export function SearchView() {
   })
 
   const openHit = async (hit: { libraryID: string; path: string }) => {
-    await ws.data.refreshLibrary(hit.libraryID).catch(() => undefined)
+    await ws.data.refreshLibrary().catch(() => undefined)
     ws.openDocument(hit.libraryID, hit.path)
   }
 

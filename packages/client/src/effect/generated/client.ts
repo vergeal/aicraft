@@ -207,6 +207,8 @@ import type {
   ProjectUpdateOutput,
   ProjectRemoveInput,
   ProjectRemoveOutput,
+  ExperimentalProjectCreateInput,
+  ExperimentalProjectCreateOutput,
   FormListInput,
   FormListOutput,
   PermissionRequestListInput,
@@ -350,6 +352,22 @@ import type {
   ExperimentalConfigUpdateInput,
   ExperimentalConfigUpdateOutput,
   ExperimentalServerKnowledgeListOutput,
+  ExperimentalServerKnowledgeCreateInput,
+  ExperimentalServerKnowledgeCreateOutput,
+  ExperimentalServerKnowledgeLibraryInput,
+  ExperimentalServerKnowledgeLibraryOutput,
+  ExperimentalServerKnowledgeUpdateInput,
+  ExperimentalServerKnowledgeUpdateOutput,
+  ExperimentalServerKnowledgeDocumentListInput,
+  ExperimentalServerKnowledgeDocumentListOutput,
+  ExperimentalServerKnowledgePatchDocumentsInput,
+  ExperimentalServerKnowledgePatchDocumentsOutput,
+  ExperimentalServerKnowledgeDiscardsInput,
+  ExperimentalServerKnowledgeDiscardsOutput,
+  ExperimentalServerKnowledgeAddFolderInput,
+  ExperimentalServerKnowledgeAddFolderOutput,
+  ExperimentalServerKnowledgeRemoveFolderInput,
+  ExperimentalServerKnowledgeRemoveFolderOutput,
   ExperimentalServerKnowledgeSyncInput,
   ExperimentalServerKnowledgeSyncOutput,
   ExperimentalServerKnowledgeDocumentInput,
@@ -1466,6 +1484,18 @@ const adaptGroupProject = (raw: RawClient["server.project"]) => ({
   remove: EndpointProjectRemove(raw),
 })
 
+const EndpointExperimentalProjectCreate =
+  (raw: RawClient["server.project"]) => (input: ExperimentalProjectCreateInput) =>
+    preserveEffect<ExperimentalProjectCreateOutput>()(
+      raw["experimental.project.create"]({ payload: { directory: input["directory"] } }).pipe(
+        Effect.mapError(mapClientError),
+      ),
+    )
+
+const adaptGroupExperimentalProject = (raw: RawClient["server.project"]) => ({
+  create: EndpointExperimentalProjectCreate(raw),
+})
+
 const EndpointFormList = (raw: RawClient["server.form"]) => (input?: FormListInput) =>
   preserveEffect<FormListOutput>()(
     raw["form.list"]({ query: { location: input?.["location"] } }).pipe(Effect.mapError(mapClientError)),
@@ -2190,12 +2220,94 @@ const EndpointExperimentalServerKnowledgeList = (raw: RawClient["server.knowledg
     raw["knowledge.list"]({}).pipe(Effect.mapError(mapClientError)),
   )
 
+const EndpointExperimentalServerKnowledgeCreate =
+  (raw: RawClient["server.knowledge"]) => (input: ExperimentalServerKnowledgeCreateInput) =>
+    preserveEffect<ExperimentalServerKnowledgeCreateOutput>()(
+      raw["knowledge.create"]({ payload: { name: input["name"], description: input["description"] } }).pipe(
+        Effect.mapError(mapClientError),
+      ),
+    )
+
+const EndpointExperimentalServerKnowledgeLibrary =
+  (raw: RawClient["server.knowledge"]) => (input: ExperimentalServerKnowledgeLibraryInput) =>
+    preserveEffect<ExperimentalServerKnowledgeLibraryOutput>()(
+      raw["knowledge.library"]({ params: { libraryID: input["libraryID"] } }).pipe(Effect.mapError(mapClientError)),
+    )
+
+const EndpointExperimentalServerKnowledgeUpdate =
+  (raw: RawClient["server.knowledge"]) => (input: ExperimentalServerKnowledgeUpdateInput) =>
+    preserveEffect<ExperimentalServerKnowledgeUpdateOutput>()(
+      raw["knowledge.update"]({
+        params: { libraryID: input["libraryID"] },
+        payload: {
+          name: input["name"],
+          description: input["description"],
+          favorite: input["favorite"],
+          opened: input["opened"],
+        },
+      }).pipe(Effect.mapError(mapClientError)),
+    )
+
+const EndpointExperimentalServerKnowledgeDocumentList =
+  (raw: RawClient["server.knowledge"]) => (input: ExperimentalServerKnowledgeDocumentListInput) =>
+    preserveEffect<ExperimentalServerKnowledgeDocumentListOutput>()(
+      raw["knowledge.document-list"]({ params: { libraryID: input["libraryID"] } }).pipe(
+        Effect.mapError(mapClientError),
+      ),
+    )
+
+const EndpointExperimentalServerKnowledgePatchDocuments =
+  (raw: RawClient["server.knowledge"]) => (input: ExperimentalServerKnowledgePatchDocumentsInput) =>
+    preserveEffect<ExperimentalServerKnowledgePatchDocumentsOutput>()(
+      raw["knowledge.patch-documents"]({
+        params: { libraryID: input["libraryID"] },
+        payload: {
+          paths: input["paths"],
+          label: input["label"],
+          folder: input["folder"],
+          favorite: input["favorite"],
+          deleted: input["deleted"],
+          flag: input["flag"],
+        },
+      }).pipe(Effect.mapError(mapClientError)),
+    )
+
+const EndpointExperimentalServerKnowledgeDiscards =
+  (raw: RawClient["server.knowledge"]) => (input: ExperimentalServerKnowledgeDiscardsInput) =>
+    preserveEffect<ExperimentalServerKnowledgeDiscardsOutput>()(
+      raw["knowledge.discards"]({ params: { libraryID: input["libraryID"] } }).pipe(Effect.mapError(mapClientError)),
+    )
+
+const EndpointExperimentalServerKnowledgeAddFolder =
+  (raw: RawClient["server.knowledge"]) => (input: ExperimentalServerKnowledgeAddFolderInput) =>
+    preserveEffect<ExperimentalServerKnowledgeAddFolderOutput>()(
+      raw["knowledge.add-folder"]({ params: { libraryID: input["libraryID"] }, payload: { path: input["path"] } }).pipe(
+        Effect.mapError(mapClientError),
+      ),
+    )
+
+const EndpointExperimentalServerKnowledgeRemoveFolder =
+  (raw: RawClient["server.knowledge"]) => (input: ExperimentalServerKnowledgeRemoveFolderInput) =>
+    preserveEffect<ExperimentalServerKnowledgeRemoveFolderOutput>()(
+      raw["knowledge.remove-folder"]({
+        params: { libraryID: input["libraryID"] },
+        payload: { path: input["path"] },
+      }).pipe(Effect.mapError(mapClientError)),
+    )
+
 const EndpointExperimentalServerKnowledgeSync =
   (raw: RawClient["server.knowledge"]) => (input: ExperimentalServerKnowledgeSyncInput) =>
     preserveEffect<ExperimentalServerKnowledgeSyncOutput>()(
       raw["knowledge.sync"]({
         params: { libraryID: input["libraryID"] },
-        payload: { name: input["name"], description: input["description"], documents: input["documents"] },
+        payload: {
+          name: input["name"],
+          description: input["description"],
+          documents: input["documents"],
+          sources: input["sources"],
+          stats: input["stats"],
+          discards: input["discards"],
+        },
       }).pipe(Effect.mapError(mapClientError)),
     )
 
@@ -2259,6 +2371,14 @@ const EndpointExperimentalServerKnowledgeUnassign =
 
 const adaptGroupExperimentalServerKnowledge = (raw: RawClient["server.knowledge"]) => ({
   list: EndpointExperimentalServerKnowledgeList(raw),
+  create: EndpointExperimentalServerKnowledgeCreate(raw),
+  library: EndpointExperimentalServerKnowledgeLibrary(raw),
+  update: EndpointExperimentalServerKnowledgeUpdate(raw),
+  "document-list": EndpointExperimentalServerKnowledgeDocumentList(raw),
+  "patch-documents": EndpointExperimentalServerKnowledgePatchDocuments(raw),
+  discards: EndpointExperimentalServerKnowledgeDiscards(raw),
+  "add-folder": EndpointExperimentalServerKnowledgeAddFolder(raw),
+  "remove-folder": EndpointExperimentalServerKnowledgeRemoveFolder(raw),
   sync: EndpointExperimentalServerKnowledgeSync(raw),
   document: EndpointExperimentalServerKnowledgeDocument(raw),
   documents: EndpointExperimentalServerKnowledgeDocuments(raw),
@@ -2285,6 +2405,7 @@ const adaptClient = (raw: RawClient) => {
       provider: adaptGroupExperimentalProvider(raw["server.provider"]),
       integration: adaptGroupExperimentalIntegration(raw["server.integration"]),
       mcp: adaptGroupExperimentalMcp(raw["server.mcp"]),
+      project: adaptGroupExperimentalProject(raw["server.project"]),
       file: adaptGroupExperimentalFile(raw["server.fs"]),
       skill: adaptGroupExperimentalSkill(raw["server.skill"]),
       migration: adaptGroupExperimentalMigration(raw["server.migration"]),
@@ -2422,6 +2543,11 @@ const adaptClient = (raw: RawClient) => {
         token: client.experimental.mcp.client.token,
       },
     },
+    project: {
+      ...client.project,
+      /** @deprecated Use `client.experimental.project.create`. Removed in the next minor. */
+      create: client.experimental.project.create,
+    },
     file: {
       ...client.file,
       /** @deprecated Use `client.experimental.file.watch`. Removed in the next minor. */
@@ -2451,6 +2577,22 @@ const adaptClient = (raw: RawClient) => {
     "server.knowledge": {
       /** @deprecated Use `client.experimental.server.knowledge.list`. Removed in the next minor. */
       list: client.experimental["server.knowledge"].list,
+      /** @deprecated Use `client.experimental.server.knowledge.create`. Removed in the next minor. */
+      create: client.experimental["server.knowledge"].create,
+      /** @deprecated Use `client.experimental.server.knowledge.library`. Removed in the next minor. */
+      library: client.experimental["server.knowledge"].library,
+      /** @deprecated Use `client.experimental.server.knowledge.update`. Removed in the next minor. */
+      update: client.experimental["server.knowledge"].update,
+      /** @deprecated Use `client.experimental.server.knowledge.document-list`. Removed in the next minor. */
+      "document-list": client.experimental["server.knowledge"]["document-list"],
+      /** @deprecated Use `client.experimental.server.knowledge.patch-documents`. Removed in the next minor. */
+      "patch-documents": client.experimental["server.knowledge"]["patch-documents"],
+      /** @deprecated Use `client.experimental.server.knowledge.discards`. Removed in the next minor. */
+      discards: client.experimental["server.knowledge"].discards,
+      /** @deprecated Use `client.experimental.server.knowledge.add-folder`. Removed in the next minor. */
+      "add-folder": client.experimental["server.knowledge"]["add-folder"],
+      /** @deprecated Use `client.experimental.server.knowledge.remove-folder`. Removed in the next minor. */
+      "remove-folder": client.experimental["server.knowledge"]["remove-folder"],
       /** @deprecated Use `client.experimental.server.knowledge.sync`. Removed in the next minor. */
       sync: client.experimental["server.knowledge"].sync,
       /** @deprecated Use `client.experimental.server.knowledge.document`. Removed in the next minor. */

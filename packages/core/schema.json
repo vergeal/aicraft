@@ -1,8 +1,8 @@
 {
   "version": "7",
   "dialect": "sqlite",
-  "id": "82bc09a4-d919-40e0-ab1c-d56eb3e25171",
-  "prevIds": ["23d294d7-6a35-4316-9cc1-c3cbe7c2fec7"],
+  "id": "d91d05b5-25d7-4afd-8ce1-f8f061216a18",
+  "prevIds": ["82bc09a4-d919-40e0-ab1c-d56eb3e25171"],
   "ddl": [
     {
       "name": "account_state",
@@ -37,11 +37,23 @@
       "entityType": "tables"
     },
     {
+      "name": "knowledge_discard",
+      "entityType": "tables"
+    },
+    {
       "name": "knowledge_document",
       "entityType": "tables"
     },
     {
+      "name": "knowledge_folder",
+      "entityType": "tables"
+    },
+    {
       "name": "knowledge_library",
+      "entityType": "tables"
+    },
+    {
+      "name": "knowledge_source",
       "entityType": "tables"
     },
     {
@@ -720,6 +732,76 @@
       "generated": null,
       "name": "library_id",
       "entityType": "columns",
+      "table": "knowledge_discard"
+    },
+    {
+      "type": "text",
+      "notNull": true,
+      "autoincrement": false,
+      "default": null,
+      "generated": null,
+      "name": "reason",
+      "entityType": "columns",
+      "table": "knowledge_discard"
+    },
+    {
+      "type": "text",
+      "notNull": true,
+      "autoincrement": false,
+      "default": null,
+      "generated": null,
+      "name": "path",
+      "entityType": "columns",
+      "table": "knowledge_discard"
+    },
+    {
+      "type": "text",
+      "notNull": true,
+      "autoincrement": false,
+      "default": null,
+      "generated": null,
+      "name": "name",
+      "entityType": "columns",
+      "table": "knowledge_discard"
+    },
+    {
+      "type": "text",
+      "notNull": false,
+      "autoincrement": false,
+      "default": null,
+      "generated": null,
+      "name": "matched",
+      "entityType": "columns",
+      "table": "knowledge_discard"
+    },
+    {
+      "type": "integer",
+      "notNull": true,
+      "autoincrement": false,
+      "default": null,
+      "generated": null,
+      "name": "time_created",
+      "entityType": "columns",
+      "table": "knowledge_discard"
+    },
+    {
+      "type": "integer",
+      "notNull": true,
+      "autoincrement": false,
+      "default": null,
+      "generated": null,
+      "name": "time_updated",
+      "entityType": "columns",
+      "table": "knowledge_discard"
+    },
+    {
+      "type": "text",
+      "notNull": true,
+      "autoincrement": false,
+      "default": null,
+      "generated": null,
+      "name": "library_id",
+      "entityType": "columns",
       "table": "knowledge_document"
     },
     {
@@ -771,6 +853,166 @@
       "name": "hash",
       "entityType": "columns",
       "table": "knowledge_document"
+    },
+    {
+      "type": "text",
+      "notNull": true,
+      "autoincrement": false,
+      "default": "''",
+      "generated": null,
+      "name": "signature",
+      "entityType": "columns",
+      "table": "knowledge_document"
+    },
+    {
+      "type": "integer",
+      "notNull": true,
+      "autoincrement": false,
+      "default": "0",
+      "generated": null,
+      "name": "length",
+      "entityType": "columns",
+      "table": "knowledge_document"
+    },
+    {
+      "type": "text",
+      "notNull": true,
+      "autoincrement": false,
+      "default": "''",
+      "generated": null,
+      "name": "root",
+      "entityType": "columns",
+      "table": "knowledge_document"
+    },
+    {
+      "type": "text",
+      "notNull": true,
+      "autoincrement": false,
+      "default": "''",
+      "generated": null,
+      "name": "source",
+      "entityType": "columns",
+      "table": "knowledge_document"
+    },
+    {
+      "type": "text",
+      "notNull": false,
+      "autoincrement": false,
+      "default": null,
+      "generated": null,
+      "name": "label",
+      "entityType": "columns",
+      "table": "knowledge_document"
+    },
+    {
+      "type": "text",
+      "notNull": false,
+      "autoincrement": false,
+      "default": null,
+      "generated": null,
+      "name": "folder",
+      "entityType": "columns",
+      "table": "knowledge_document"
+    },
+    {
+      "type": "integer",
+      "notNull": true,
+      "autoincrement": false,
+      "default": "false",
+      "generated": null,
+      "name": "favorite",
+      "entityType": "columns",
+      "table": "knowledge_document"
+    },
+    {
+      "type": "integer",
+      "notNull": false,
+      "autoincrement": false,
+      "default": null,
+      "generated": null,
+      "name": "opened_at",
+      "entityType": "columns",
+      "table": "knowledge_document"
+    },
+    {
+      "type": "integer",
+      "notNull": false,
+      "autoincrement": false,
+      "default": null,
+      "generated": null,
+      "name": "deleted_at",
+      "entityType": "columns",
+      "table": "knowledge_document"
+    },
+    {
+      "type": "text",
+      "notNull": false,
+      "autoincrement": false,
+      "default": null,
+      "generated": null,
+      "name": "flag_reason",
+      "entityType": "columns",
+      "table": "knowledge_document"
+    },
+    {
+      "type": "integer",
+      "notNull": true,
+      "autoincrement": false,
+      "default": null,
+      "generated": null,
+      "name": "time_created",
+      "entityType": "columns",
+      "table": "knowledge_document"
+    },
+    {
+      "type": "integer",
+      "notNull": true,
+      "autoincrement": false,
+      "default": null,
+      "generated": null,
+      "name": "time_updated",
+      "entityType": "columns",
+      "table": "knowledge_document"
+    },
+    {
+      "type": "text",
+      "notNull": true,
+      "autoincrement": false,
+      "default": null,
+      "generated": null,
+      "name": "library_id",
+      "entityType": "columns",
+      "table": "knowledge_folder"
+    },
+    {
+      "type": "text",
+      "notNull": true,
+      "autoincrement": false,
+      "default": null,
+      "generated": null,
+      "name": "path",
+      "entityType": "columns",
+      "table": "knowledge_folder"
+    },
+    {
+      "type": "integer",
+      "notNull": true,
+      "autoincrement": false,
+      "default": null,
+      "generated": null,
+      "name": "time_created",
+      "entityType": "columns",
+      "table": "knowledge_folder"
+    },
+    {
+      "type": "integer",
+      "notNull": true,
+      "autoincrement": false,
+      "default": null,
+      "generated": null,
+      "name": "time_updated",
+      "entityType": "columns",
+      "table": "knowledge_folder"
     },
     {
       "type": "text",
@@ -846,6 +1088,76 @@
       "type": "integer",
       "notNull": true,
       "autoincrement": false,
+      "default": "false",
+      "generated": null,
+      "name": "favorite",
+      "entityType": "columns",
+      "table": "knowledge_library"
+    },
+    {
+      "type": "integer",
+      "notNull": false,
+      "autoincrement": false,
+      "default": null,
+      "generated": null,
+      "name": "opened_at",
+      "entityType": "columns",
+      "table": "knowledge_library"
+    },
+    {
+      "type": "integer",
+      "notNull": true,
+      "autoincrement": false,
+      "default": "0",
+      "generated": null,
+      "name": "stat_scanned",
+      "entityType": "columns",
+      "table": "knowledge_library"
+    },
+    {
+      "type": "integer",
+      "notNull": true,
+      "autoincrement": false,
+      "default": "0",
+      "generated": null,
+      "name": "stat_kept",
+      "entityType": "columns",
+      "table": "knowledge_library"
+    },
+    {
+      "type": "integer",
+      "notNull": true,
+      "autoincrement": false,
+      "default": "0",
+      "generated": null,
+      "name": "stat_duplicates",
+      "entityType": "columns",
+      "table": "knowledge_library"
+    },
+    {
+      "type": "integer",
+      "notNull": true,
+      "autoincrement": false,
+      "default": "0",
+      "generated": null,
+      "name": "stat_similar",
+      "entityType": "columns",
+      "table": "knowledge_library"
+    },
+    {
+      "type": "integer",
+      "notNull": true,
+      "autoincrement": false,
+      "default": "0",
+      "generated": null,
+      "name": "stat_skipped",
+      "entityType": "columns",
+      "table": "knowledge_library"
+    },
+    {
+      "type": "integer",
+      "notNull": true,
+      "autoincrement": false,
       "default": null,
       "generated": null,
       "name": "time_created",
@@ -861,6 +1173,46 @@
       "name": "time_updated",
       "entityType": "columns",
       "table": "knowledge_library"
+    },
+    {
+      "type": "text",
+      "notNull": true,
+      "autoincrement": false,
+      "default": null,
+      "generated": null,
+      "name": "library_id",
+      "entityType": "columns",
+      "table": "knowledge_source"
+    },
+    {
+      "type": "text",
+      "notNull": true,
+      "autoincrement": false,
+      "default": null,
+      "generated": null,
+      "name": "path",
+      "entityType": "columns",
+      "table": "knowledge_source"
+    },
+    {
+      "type": "integer",
+      "notNull": true,
+      "autoincrement": false,
+      "default": null,
+      "generated": null,
+      "name": "time_created",
+      "entityType": "columns",
+      "table": "knowledge_source"
+    },
+    {
+      "type": "integer",
+      "notNull": true,
+      "autoincrement": false,
+      "default": null,
+      "generated": null,
+      "name": "time_updated",
+      "entityType": "columns",
+      "table": "knowledge_source"
     },
     {
       "type": "text",
@@ -3162,9 +3514,42 @@
       "onUpdate": "NO ACTION",
       "onDelete": "CASCADE",
       "nameExplicit": false,
+      "name": "fk_knowledge_discard_library_id_knowledge_library_id_fk",
+      "entityType": "fks",
+      "table": "knowledge_discard"
+    },
+    {
+      "columns": ["library_id"],
+      "tableTo": "knowledge_library",
+      "columnsTo": ["id"],
+      "onUpdate": "NO ACTION",
+      "onDelete": "CASCADE",
+      "nameExplicit": false,
       "name": "fk_knowledge_document_library_id_knowledge_library_id_fk",
       "entityType": "fks",
       "table": "knowledge_document"
+    },
+    {
+      "columns": ["library_id"],
+      "tableTo": "knowledge_library",
+      "columnsTo": ["id"],
+      "onUpdate": "NO ACTION",
+      "onDelete": "CASCADE",
+      "nameExplicit": false,
+      "name": "fk_knowledge_folder_library_id_knowledge_library_id_fk",
+      "entityType": "fks",
+      "table": "knowledge_folder"
+    },
+    {
+      "columns": ["library_id"],
+      "tableTo": "knowledge_library",
+      "columnsTo": ["id"],
+      "onUpdate": "NO ACTION",
+      "onDelete": "CASCADE",
+      "nameExplicit": false,
+      "name": "fk_knowledge_source_library_id_knowledge_library_id_fk",
+      "entityType": "fks",
+      "table": "knowledge_source"
     },
     {
       "columns": ["project_id"],
@@ -3383,11 +3768,32 @@
       "table": "control_account"
     },
     {
+      "columns": ["library_id", "reason", "path"],
+      "nameExplicit": false,
+      "name": "knowledge_discard_pk",
+      "entityType": "pks",
+      "table": "knowledge_discard"
+    },
+    {
       "columns": ["library_id", "path"],
       "nameExplicit": false,
       "name": "knowledge_document_pk",
       "entityType": "pks",
       "table": "knowledge_document"
+    },
+    {
+      "columns": ["library_id", "path"],
+      "nameExplicit": false,
+      "name": "knowledge_folder_pk",
+      "entityType": "pks",
+      "table": "knowledge_folder"
+    },
+    {
+      "columns": ["library_id", "path"],
+      "nameExplicit": false,
+      "name": "knowledge_source_pk",
+      "entityType": "pks",
+      "table": "knowledge_source"
     },
     {
       "columns": ["project_id", "library_id"],

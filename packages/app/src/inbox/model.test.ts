@@ -49,6 +49,10 @@ function knowledge(overrides: Partial<KnowledgeInfo> = {}): KnowledgeInfo {
     documentCount: 12,
     chunkCount: 40,
     embeddedChunkCount: 40,
+    favorite: false,
+    folders: [],
+    sources: [],
+    stats: { scanned: 0, kept: 0, duplicates: 0, similar: 0, skipped: 0 },
     time: { created: 1_000, updated: 2_000 },
     ...overrides,
   }

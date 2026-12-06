@@ -2,7 +2,7 @@ import { Button } from "@aicraft/ui/button"
 import { Icon } from "@aicraft/ui/icon"
 import { Switch } from "@aicraft/ui/switch"
 import { useMutation, useQuery } from "@tanstack/solid-query"
-import { For, Show, createMemo, type Component } from "solid-js"
+import { For, Show, createMemo, onMount, type Component } from "solid-js"
 import type { KnowledgeInfo } from "@aicraft/client/promise"
 import { useLanguage } from "@/runtime/i18n/language"
 import { usePlatform } from "@/runtime/platform/platform"
@@ -22,6 +22,9 @@ export const ProjectKnowledge: Component<{ projectID: string }> = (props) => {
   const sdk = useServerSDK()
   const libraries = useKnowledgeLibraries()
   const desktop = () => platform.platform === "desktop"
+
+  // Every library the server owns, not only the ones already assigned to this project.
+  onMount(() => void libraries.refresh())
 
   const queried = useQuery(() => ({
     queryKey: [sdk.scope, "settings-project-knowledge", props.projectID],

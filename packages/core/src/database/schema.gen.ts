@@ -97,6 +97,19 @@ const schema: Omit<DatabaseMigration.Migration, "id"> = {
         );
       `)
       yield* tx.run(`
+        CREATE TABLE \`knowledge_discard\` (
+          \`library_id\` text NOT NULL,
+          \`reason\` text NOT NULL,
+          \`path\` text NOT NULL,
+          \`name\` text NOT NULL,
+          \`matched\` text,
+          \`time_created\` integer NOT NULL,
+          \`time_updated\` integer NOT NULL,
+          CONSTRAINT \`knowledge_discard_pk\` PRIMARY KEY(\`library_id\`, \`reason\`, \`path\`),
+          CONSTRAINT \`fk_knowledge_discard_library_id_knowledge_library_id_fk\` FOREIGN KEY (\`library_id\`) REFERENCES \`knowledge_library\`(\`id\`) ON DELETE CASCADE
+        );
+      `)
+      yield* tx.run(`
         CREATE TABLE \`knowledge_document\` (
           \`library_id\` text NOT NULL,
           \`path\` text NOT NULL,
@@ -104,8 +117,30 @@ const schema: Omit<DatabaseMigration.Migration, "id"> = {
           \`kind\` text NOT NULL,
           \`size\` integer NOT NULL,
           \`hash\` text NOT NULL,
+          \`signature\` text DEFAULT '' NOT NULL,
+          \`length\` integer DEFAULT 0 NOT NULL,
+          \`root\` text DEFAULT '' NOT NULL,
+          \`source\` text DEFAULT '' NOT NULL,
+          \`label\` text,
+          \`folder\` text,
+          \`favorite\` integer DEFAULT false NOT NULL,
+          \`opened_at\` integer,
+          \`deleted_at\` integer,
+          \`flag_reason\` text,
+          \`time_created\` integer NOT NULL,
+          \`time_updated\` integer NOT NULL,
           CONSTRAINT \`knowledge_document_pk\` PRIMARY KEY(\`library_id\`, \`path\`),
           CONSTRAINT \`fk_knowledge_document_library_id_knowledge_library_id_fk\` FOREIGN KEY (\`library_id\`) REFERENCES \`knowledge_library\`(\`id\`) ON DELETE CASCADE
+        );
+      `)
+      yield* tx.run(`
+        CREATE TABLE \`knowledge_folder\` (
+          \`library_id\` text NOT NULL,
+          \`path\` text NOT NULL,
+          \`time_created\` integer NOT NULL,
+          \`time_updated\` integer NOT NULL,
+          CONSTRAINT \`knowledge_folder_pk\` PRIMARY KEY(\`library_id\`, \`path\`),
+          CONSTRAINT \`fk_knowledge_folder_library_id_knowledge_library_id_fk\` FOREIGN KEY (\`library_id\`) REFERENCES \`knowledge_library\`(\`id\`) ON DELETE CASCADE
         );
       `)
       yield* tx.run(`
@@ -117,8 +152,25 @@ const schema: Omit<DatabaseMigration.Migration, "id"> = {
           \`document_count\` integer DEFAULT 0 NOT NULL,
           \`chunk_count\` integer DEFAULT 0 NOT NULL,
           \`indexed_at\` integer,
+          \`favorite\` integer DEFAULT false NOT NULL,
+          \`opened_at\` integer,
+          \`stat_scanned\` integer DEFAULT 0 NOT NULL,
+          \`stat_kept\` integer DEFAULT 0 NOT NULL,
+          \`stat_duplicates\` integer DEFAULT 0 NOT NULL,
+          \`stat_similar\` integer DEFAULT 0 NOT NULL,
+          \`stat_skipped\` integer DEFAULT 0 NOT NULL,
           \`time_created\` integer NOT NULL,
           \`time_updated\` integer NOT NULL
+        );
+      `)
+      yield* tx.run(`
+        CREATE TABLE \`knowledge_source\` (
+          \`library_id\` text NOT NULL,
+          \`path\` text NOT NULL,
+          \`time_created\` integer NOT NULL,
+          \`time_updated\` integer NOT NULL,
+          CONSTRAINT \`knowledge_source_pk\` PRIMARY KEY(\`library_id\`, \`path\`),
+          CONSTRAINT \`fk_knowledge_source_library_id_knowledge_library_id_fk\` FOREIGN KEY (\`library_id\`) REFERENCES \`knowledge_library\`(\`id\`) ON DELETE CASCADE
         );
       `)
       yield* tx.run(`

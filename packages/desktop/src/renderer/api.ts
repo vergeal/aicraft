@@ -99,11 +99,6 @@ export const api: ElectronAPI = {
     invoke("MenuShowContext", { items, x: position?.x, y: position?.y }).then((result) => result.id),
   pickKnowledgeSources: () => invoke("KnowledgePickSources").then((result) => ({ paths: [...result.paths] })),
   importKnowledgePaths: (input) => invoke("KnowledgeImportPaths", input),
-  deleteKnowledgeFiles: (libraryID, paths) =>
-    invoke("KnowledgeDeleteFiles", { libraryID, paths }).then(() => undefined),
-  markKnowledgeSynced: (libraryID, paths) =>
-    invoke("KnowledgeMarkSynced", { libraryID, paths }).then(() => undefined),
-  listKnowledgeFiles: (libraryID) => invoke("KnowledgeListFiles", { libraryID }).then(mutable),
   knowledgeImportStatus: (libraryID) => invoke("KnowledgeImportStatus", { libraryID }).then(mutable),
   onKnowledgeImportProgress: (cb) =>
     listen("KnowledgeImportProgress", (event) =>

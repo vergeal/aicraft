@@ -1,11 +1,10 @@
 import type {
+  KnownDocument,
   KnowledgeDiscard,
   KnowledgeDocument,
-  KnowledgeFileEntry,
   KnowledgeImportStats,
   Platform,
 } from "@/runtime/platform/platform"
-import type { KnowledgeFile } from "./store"
 
 const EMPTY_STATS: KnowledgeImportStats = { scanned: 0, kept: 0, duplicates: 0, similar: 0, skipped: 0 }
 
@@ -22,15 +21,16 @@ export async function pickKnowledgeSources(platform: Platform) {
 /**
  * Hands the chosen paths to the desktop main process. The kept documents' text comes back once and
  * goes straight to the server, which is the only place it is stored; content already present is
- * skipped. The folders are only read, never written to.
+ * skipped. The folders are only read, never written to, and `known` is what the server already
+ * holds, so the main process keeps no index of its own.
  */
 export async function importKnowledge(input: {
   platform: Platform
   libraryID: string
   paths: ReadonlyArray<string>
+  known: ReadonlyArray<KnownDocument>
 }): Promise<
   | {
-      files: KnowledgeFile[]
       documents: ReadonlyArray<KnowledgeDocument>
       stats: KnowledgeImportStats
       discards: ReadonlyArray<KnowledgeDiscard>
@@ -42,24 +42,13 @@ export async function importKnowledge(input: {
   const imported = await input.platform.importKnowledgePaths?.({
     libraryID: input.libraryID,
     paths: [...input.paths],
+    known: [...input.known],
   })
   if (!imported) return undefined
 
   return {
-    files: imported.files.map(toFile),
     documents: imported.documents,
     stats: imported.stats ?? EMPTY_STATS,
     discards: imported.discards ?? [],
-  }
-}
-
-function toFile(entry: KnowledgeFileEntry): KnowledgeFile {
-  return {
-    path: entry.path,
-    name: entry.name,
-    size: entry.size,
-    kind: entry.kind,
-    root: entry.root,
-    source: entry.source,
   }
 }

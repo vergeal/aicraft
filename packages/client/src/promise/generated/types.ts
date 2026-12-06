@@ -440,6 +440,18 @@ export type ConfigShellOption = { path: string; name: string; acceptable: boolea
 
 export type KnowledgeStatus = "empty" | "indexing" | "ready" | "failed"
 
+export type KnowledgeImportStats = {
+  scanned: number
+  kept: number
+  duplicates: number
+  similar: number
+  skipped: number
+}
+
+export type KnowledgeDocumentKind = "document" | "spreadsheet" | "text"
+
+export type KnowledgeDiscardReason = "duplicate" | "similar" | "unsupported" | "noise" | "tooLarge" | "empty"
+
 export type KnowledgeSearchHit = {
   libraryID: string
   libraryName: string
@@ -1119,8 +1131,34 @@ export type KnowledgeInfo = {
   chunkCount: number
   embeddedChunkCount: number
   indexedAt?: number
+  favorite: boolean
+  openedAt?: number
+  folders: Array<string>
+  sources: Array<string>
+  stats: KnowledgeImportStats
   time: { created: number; updated: number }
 }
+
+export type KnowledgeDocumentInfo = {
+  path: string
+  name: string
+  kind: KnowledgeDocumentKind
+  size: number
+  root: string
+  source: string
+  hash: string
+  signature: string
+  length: number
+  label?: string
+  folder?: string
+  favorite: boolean
+  openedAt?: number
+  updatedAt: number
+  deletedAt?: number
+  flag?: string
+}
+
+export type KnowledgeDiscard = { reason: KnowledgeDiscardReason; path: string; name: string; matched?: string }
 
 export type SessionMessageLocationSwitched = {
   id: SessionMessageID
@@ -4605,6 +4643,10 @@ export type ProjectRemoveInput = { readonly projectID: string }
 
 export type ProjectRemoveOutput = void
 
+export type ExperimentalProjectCreateInput = { readonly directory: string }
+
+export type ExperimentalProjectCreateOutput = Project
+
 export type FormListInput = { readonly location?: { readonly directory?: string | undefined } | undefined }
 
 export type FormListOutput = { location: LocationPublicRef; data: Array<FormInfo> }
@@ -5306,6 +5348,55 @@ export type ExperimentalConfigUpdateOutput = void
 
 export type ExperimentalServerKnowledgeListOutput = Array<KnowledgeInfo>
 
+export type ExperimentalServerKnowledgeCreateInput = {
+  readonly name: string
+  readonly description?: string | undefined
+}
+
+export type ExperimentalServerKnowledgeCreateOutput = KnowledgeInfo
+
+export type ExperimentalServerKnowledgeLibraryInput = { readonly libraryID: string }
+
+export type ExperimentalServerKnowledgeLibraryOutput = KnowledgeInfo
+
+export type ExperimentalServerKnowledgeUpdateInput = {
+  readonly libraryID: string
+  readonly name?: string | undefined
+  readonly description?: string | null | undefined
+  readonly favorite?: boolean | undefined
+  readonly opened?: boolean | undefined
+}
+
+export type ExperimentalServerKnowledgeUpdateOutput = KnowledgeInfo
+
+export type ExperimentalServerKnowledgeDocumentListInput = { readonly libraryID: string }
+
+export type ExperimentalServerKnowledgeDocumentListOutput = Array<KnowledgeDocumentInfo>
+
+export type ExperimentalServerKnowledgePatchDocumentsInput = {
+  readonly libraryID: string
+  readonly paths: ReadonlyArray<string>
+  readonly label?: string | null | undefined
+  readonly folder?: string | null | undefined
+  readonly favorite?: boolean | undefined
+  readonly deleted?: boolean | undefined
+  readonly flag?: string | null | undefined
+}
+
+export type ExperimentalServerKnowledgePatchDocumentsOutput = void
+
+export type ExperimentalServerKnowledgeDiscardsInput = { readonly libraryID: string }
+
+export type ExperimentalServerKnowledgeDiscardsOutput = Array<KnowledgeDiscard>
+
+export type ExperimentalServerKnowledgeAddFolderInput = { readonly libraryID: string; readonly path: string }
+
+export type ExperimentalServerKnowledgeAddFolderOutput = void
+
+export type ExperimentalServerKnowledgeRemoveFolderInput = { readonly libraryID: string; readonly path: string }
+
+export type ExperimentalServerKnowledgeRemoveFolderOutput = void
+
 export type ExperimentalServerKnowledgeSyncInput = {
   readonly libraryID: string
   readonly name: string
@@ -5315,7 +5406,26 @@ export type ExperimentalServerKnowledgeSyncInput = {
     readonly name: string
     readonly kind: "document" | "spreadsheet" | "text"
     readonly size: number
+    readonly root: string
+    readonly source: string
+    readonly hash: string
+    readonly signature: string
+    readonly length: number
     readonly text: string
+  }>
+  readonly sources: ReadonlyArray<string>
+  readonly stats: {
+    readonly scanned: number
+    readonly kept: number
+    readonly duplicates: number
+    readonly similar: number
+    readonly skipped: number
+  }
+  readonly discards: ReadonlyArray<{
+    readonly reason: "duplicate" | "similar" | "unsupported" | "noise" | "tooLarge" | "empty"
+    readonly path: string
+    readonly name: string
+    readonly matched?: string
   }>
 }
 
@@ -5555,6 +5665,12 @@ export type McpClientTokenInput = ExperimentalMcpClientTokenInput
 /** @deprecated Use `ExperimentalMcpClientTokenOutput`. Removed in the next minor. */
 export type McpClientTokenOutput = ExperimentalMcpClientTokenOutput
 
+/** @deprecated Use `ExperimentalProjectCreateInput`. Removed in the next minor. */
+export type ProjectCreateInput = ExperimentalProjectCreateInput
+
+/** @deprecated Use `ExperimentalProjectCreateOutput`. Removed in the next minor. */
+export type ProjectCreateOutput = ExperimentalProjectCreateOutput
+
 /** @deprecated Use `ExperimentalFileWriteInput`. Removed in the next minor. */
 export type FileWriteInput = ExperimentalFileWriteInput
 
@@ -5590,6 +5706,54 @@ export type ConfigUpdateOutput = ExperimentalConfigUpdateOutput
 
 /** @deprecated Use `ExperimentalServerKnowledgeListOutput`. Removed in the next minor. */
 export type ServerKnowledgeListOutput = ExperimentalServerKnowledgeListOutput
+
+/** @deprecated Use `ExperimentalServerKnowledgeCreateInput`. Removed in the next minor. */
+export type ServerKnowledgeCreateInput = ExperimentalServerKnowledgeCreateInput
+
+/** @deprecated Use `ExperimentalServerKnowledgeCreateOutput`. Removed in the next minor. */
+export type ServerKnowledgeCreateOutput = ExperimentalServerKnowledgeCreateOutput
+
+/** @deprecated Use `ExperimentalServerKnowledgeLibraryInput`. Removed in the next minor. */
+export type ServerKnowledgeLibraryInput = ExperimentalServerKnowledgeLibraryInput
+
+/** @deprecated Use `ExperimentalServerKnowledgeLibraryOutput`. Removed in the next minor. */
+export type ServerKnowledgeLibraryOutput = ExperimentalServerKnowledgeLibraryOutput
+
+/** @deprecated Use `ExperimentalServerKnowledgeUpdateInput`. Removed in the next minor. */
+export type ServerKnowledgeUpdateInput = ExperimentalServerKnowledgeUpdateInput
+
+/** @deprecated Use `ExperimentalServerKnowledgeUpdateOutput`. Removed in the next minor. */
+export type ServerKnowledgeUpdateOutput = ExperimentalServerKnowledgeUpdateOutput
+
+/** @deprecated Use `ExperimentalServerKnowledgeDocumentListInput`. Removed in the next minor. */
+export type ServerKnowledgeDocumentListInput = ExperimentalServerKnowledgeDocumentListInput
+
+/** @deprecated Use `ExperimentalServerKnowledgeDocumentListOutput`. Removed in the next minor. */
+export type ServerKnowledgeDocumentListOutput = ExperimentalServerKnowledgeDocumentListOutput
+
+/** @deprecated Use `ExperimentalServerKnowledgePatchDocumentsInput`. Removed in the next minor. */
+export type ServerKnowledgePatchDocumentsInput = ExperimentalServerKnowledgePatchDocumentsInput
+
+/** @deprecated Use `ExperimentalServerKnowledgePatchDocumentsOutput`. Removed in the next minor. */
+export type ServerKnowledgePatchDocumentsOutput = ExperimentalServerKnowledgePatchDocumentsOutput
+
+/** @deprecated Use `ExperimentalServerKnowledgeDiscardsInput`. Removed in the next minor. */
+export type ServerKnowledgeDiscardsInput = ExperimentalServerKnowledgeDiscardsInput
+
+/** @deprecated Use `ExperimentalServerKnowledgeDiscardsOutput`. Removed in the next minor. */
+export type ServerKnowledgeDiscardsOutput = ExperimentalServerKnowledgeDiscardsOutput
+
+/** @deprecated Use `ExperimentalServerKnowledgeAddFolderInput`. Removed in the next minor. */
+export type ServerKnowledgeAddFolderInput = ExperimentalServerKnowledgeAddFolderInput
+
+/** @deprecated Use `ExperimentalServerKnowledgeAddFolderOutput`. Removed in the next minor. */
+export type ServerKnowledgeAddFolderOutput = ExperimentalServerKnowledgeAddFolderOutput
+
+/** @deprecated Use `ExperimentalServerKnowledgeRemoveFolderInput`. Removed in the next minor. */
+export type ServerKnowledgeRemoveFolderInput = ExperimentalServerKnowledgeRemoveFolderInput
+
+/** @deprecated Use `ExperimentalServerKnowledgeRemoveFolderOutput`. Removed in the next minor. */
+export type ServerKnowledgeRemoveFolderOutput = ExperimentalServerKnowledgeRemoveFolderOutput
 
 /** @deprecated Use `ExperimentalServerKnowledgeSyncInput`. Removed in the next minor. */
 export type ServerKnowledgeSyncInput = ExperimentalServerKnowledgeSyncInput

@@ -16,6 +16,7 @@ import {
   type JSX,
   Match,
   onCleanup,
+  onMount,
   type Resource,
   Show,
   startTransition,
@@ -105,6 +106,9 @@ export function Spotlight() {
   const scheduled = useScheduled()
   const libraries = useKnowledgeLibraries()
   const attachment = usePluginAttachment()
+
+  // The palette lists libraries the server owns, which nothing else loads until the workspace opens.
+  onMount(() => void libraries.refresh())
   const host = usePluginHost()
   const openFile = createCommandPaletteFileOpener()
 

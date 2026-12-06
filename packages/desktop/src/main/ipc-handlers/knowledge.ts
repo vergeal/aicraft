@@ -32,12 +32,12 @@ export const knowledgeHandlers = KnowledgeRpcs.toLayer(
 
           return { paths: result.canceled ? [] : result.filePaths }
         }).pipe(Effect.orDie),
-      KnowledgeImportPaths: ({ libraryID, paths }, context) => {
+      KnowledgeImportPaths: ({ libraryID, paths, known }, context) => {
         // Progress goes to the window that asked for the import, so two windows do not cross-talk.
         const contents = sender(handoff, context)
 
         return knowledge
-          .importPaths({ libraryID, paths }, (progress) =>
+          .importPaths({ libraryID, paths, known }, (progress) =>
             Effect.sync(() => {
               if (contents.isDestroyed()) return
               // Desktop events are class instances; encoding a plain object fails and would end the stream.
@@ -46,13 +46,6 @@ export const knowledgeHandlers = KnowledgeRpcs.toLayer(
           )
           .pipe(Effect.orDie)
       },
-      KnowledgeDeleteFiles: ({ libraryID, paths }) => knowledge.deleteFiles(libraryID, paths).pipe(Effect.orDie),
-      KnowledgeMarkSynced: ({ libraryID, paths }) => knowledge.markSynced(libraryID, paths).pipe(Effect.orDie),
-      KnowledgeListFiles: ({ libraryID }) =>
-        knowledge.entries(libraryID).pipe(
-          Effect.map((files) => ({ files })),
-          Effect.orDie,
-        ),
       KnowledgeImportStatus: ({ libraryID }) =>
         knowledge.status(libraryID).pipe(
           Effect.map((progress) => ({ progress })),

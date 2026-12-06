@@ -46,12 +46,8 @@ export function createWorkspaceData(knowledge: Knowledge) {
   const infoOf = (libraryID: string) => assignedRows().find((row) => row.id === libraryID)
   const isLinked = (libraryID: string) => assignedIDs().has(libraryID)
 
-  /** The desktop index is a mirror, so the workspace refreshes it from local storage, not from a cached list. */
-  const refreshLibrary = async (libraryID: string) => {
-    const stored = await platform.listKnowledgeFiles?.({ libraryID }).catch(() => undefined)
-
-    if (stored) knowledge.libraries.setFiles(libraryID, stored.files)
-  }
+  /** The server owns the documents, so the workspace rereads them instead of a cached local list. */
+  const refreshLibrary = () => knowledge.libraries.refresh()
 
   const link = async (library: KnowledgeLibrary) => {
     if (!projectID() || !connected()) throw new Error("knowledge-workspace-unavailable")
@@ -65,6 +61,15 @@ export function createWorkspaceData(knowledge: Knowledge) {
 
     await sdk().api.experimental["server.knowledge"].unassign({ projectID: projectID()!, libraryID })
     await assigned.refetch()
+  }
+
+  /** The server owns the library, so deleting it here deletes the only copy. */
+  const removeLibrary = async (libraryID: string) => {
+    await sdk().api.experimental["server.knowledge"].remove({ libraryID })
+  }
+
+  const removeDocuments = async (libraryID: string, paths: ReadonlyArray<string>) => {
+    await sdk().api.experimental["server.knowledge"].documents({ libraryID, paths: [...paths] })
   }
 
   const search = async (query: string) => {
@@ -114,6 +119,8 @@ export function createWorkspaceData(knowledge: Knowledge) {
     refreshLibrary,
     link,
     unlink,
+    removeLibrary,
+    removeDocuments,
     search,
     exportText,
     readDocument,

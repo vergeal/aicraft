@@ -3,18 +3,6 @@ import { Rpc, RpcGroup } from "effect/rpc"
 
 export const KnowledgeFileKind = Schema.Literals(["document", "spreadsheet", "text"])
 
-export const KnowledgeFileEntry = Schema.Struct({
-  /** Path inside the library. Converted documents carry a `.md` name. */
-  path: Schema.String,
-  name: Schema.String,
-  size: Schema.Number,
-  kind: KnowledgeFileKind,
-  /** Folder the document was imported from; empty for a file imported on its own. */
-  root: Schema.String,
-  /** Absolute path of the original document, kept to show where it came from. */
-  source: Schema.String,
-})
-
 /** What one import looked at, kept and dropped. */
 export const KnowledgeImportStats = Schema.Struct({
   scanned: Schema.Number,
@@ -33,7 +21,28 @@ export const KnowledgeDocument = Schema.Struct({
   name: Schema.String,
   kind: KnowledgeFileKind,
   size: Schema.Number,
+  /** Folder the document was imported from; empty for a file imported on its own. */
+  root: Schema.String,
+  /** Absolute path of the original document, kept to show where it came from. */
+  source: Schema.String,
+  /** Whitespace-insensitive digest of the text, so a later import skips the same content. */
+  hash: Schema.String,
+  /** 64-bit SimHash as 16 hex characters, used to catch near-duplicates. */
+  signature: Schema.String,
+  /** Length of the normalised text, so short fingerprints are not treated as similar. */
+  length: Schema.Number,
   text: Schema.String,
+})
+
+/**
+ * The identity of a document the library already holds. The server owns the list, so the renderer
+ * passes it in and the main process never keeps a copy of its own.
+ */
+export const KnownDocument = Schema.Struct({
+  path: Schema.String,
+  hash: Schema.String,
+  signature: Schema.String,
+  length: Schema.Number,
 })
 
 /** Why one file was left out of a library. */
@@ -79,32 +88,18 @@ export const KnowledgePickSources = Rpc.make("KnowledgePickSources", {
 
 /** Imports folders and files, keeping only knowledge documents the library does not already hold. */
 export const KnowledgeImportPaths = Rpc.make("KnowledgeImportPaths", {
-  payload: { libraryID: Schema.String, paths: Schema.Array(Schema.String) },
+  payload: {
+    libraryID: Schema.String,
+    paths: Schema.Array(Schema.String),
+    /** What the server already holds, so this process needs no index of its own. */
+    known: Schema.Array(KnownDocument),
+  },
   success: Schema.Struct({
-    files: Schema.Array(KnowledgeFileEntry),
     /** The kept documents' text, read once and uploaded; it is never stored on this machine. */
     documents: Schema.Array(KnowledgeDocument),
     stats: KnowledgeImportStats,
     discards: Schema.Array(KnowledgeDiscard),
   }),
-})
-
-/** Drops files from a library. The imported folder is never touched. */
-export const KnowledgeDeleteFiles = Rpc.make("KnowledgeDeleteFiles", {
-  payload: { libraryID: Schema.String, paths: Schema.Array(Schema.String) },
-  success: Schema.Struct({}),
-})
-
-/** Records that the imported documents reached the server, so a failed upload can be retried. */
-export const KnowledgeMarkSynced = Rpc.make("KnowledgeMarkSynced", {
-  payload: { libraryID: Schema.String, paths: Schema.Array(Schema.String) },
-  success: Schema.Struct({}),
-})
-
-/** Everything a library already holds, so a reopened workspace rebuilds its index from storage. */
-export const KnowledgeListFiles = Rpc.make("KnowledgeListFiles", {
-  payload: { libraryID: Schema.String },
-  success: Schema.Struct({ files: Schema.Array(KnowledgeFileEntry) }),
 })
 
 /** The import still running for a library, so a UI that left and came back can rejoin it. */
@@ -113,11 +108,4 @@ export const KnowledgeImportStatus = Rpc.make("KnowledgeImportStatus", {
   success: Schema.Struct({ progress: Schema.NullOr(KnowledgeImportProgress) }),
 })
 
-export const KnowledgeRpcs = RpcGroup.make(
-  KnowledgePickSources,
-  KnowledgeImportPaths,
-  KnowledgeDeleteFiles,
-  KnowledgeMarkSynced,
-  KnowledgeListFiles,
-  KnowledgeImportStatus,
-)
+export const KnowledgeRpcs = RpcGroup.make(KnowledgePickSources, KnowledgeImportPaths, KnowledgeImportStatus)

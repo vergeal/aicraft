@@ -62,9 +62,6 @@ export function DocView() {
     const entry = file()
 
     if (!lib || !entry) return
-    ws.knowledge.libraries.patchFile(lib.id, entry.path, {
-      processing: { status: "pending", progress: 0, at: Date.now() },
-    })
     ws.knowledge.openLibrary(lib)
     await ws.knowledge.runImport([entry.source || entry.path])
   }

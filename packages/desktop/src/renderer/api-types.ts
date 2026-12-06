@@ -27,24 +27,22 @@ export type ContextMenuItem = {
   submenu?: ContextMenuItem[]
 }
 
-/** One file the main process found while scanning a knowledge library directory. */
-export type KnowledgeFileEntry = {
-  path: string
-  name: string
-  size: number
-  kind: "document" | "spreadsheet" | "text"
-  /** Folder the document was imported from; empty for a file imported on its own. */
-  root: string
-  /** Absolute path of the original document, kept to show where it came from. */
-  source: string
-}
-
 /** One kept document's text, read by the main process and uploaded to the server. */
 export type KnowledgeDocument = {
   path: string
   name: string
   kind: "document" | "spreadsheet" | "text"
   size: number
+  /** Folder the document was imported from; empty for a file imported on its own. */
+  root: string
+  /** Absolute path of the original document, kept to show where it came from. */
+  source: string
+  /** Whitespace-insensitive digest of the text, so a later import skips the same content. */
+  hash: string
+  /** 64-bit SimHash as 16 hex characters, used to catch near-duplicates. */
+  signature: string
+  /** Length of the normalised text, so short fingerprints are not treated as similar. */
+  length: number
   text: string
 }
 
@@ -72,8 +70,15 @@ export type KnowledgeDiscard = {
   matched?: string
 }
 
+/** The identity of a document the library already holds; the server owns that list. */
+export type KnownDocument = {
+  path: string
+  hash: string
+  signature: string
+  length: number
+}
+
 export type KnowledgeImportResult = {
-  files: ReadonlyArray<KnowledgeFileEntry>
   documents: ReadonlyArray<KnowledgeDocument>
   stats: KnowledgeImportStats
   discards: ReadonlyArray<KnowledgeDiscard>
@@ -157,10 +162,11 @@ export type ElectronAPI = {
   setMenuToggle(toggle: DesktopMenuToggle, enabled: boolean): Promise<void>
   showContextMenu(items: ContextMenuItem[], position?: { x: number; y: number }): Promise<string | undefined>
   pickKnowledgeSources(): Promise<{ paths: string[] }>
-  importKnowledgePaths(input: { libraryID: string; paths: string[] }): Promise<KnowledgeImportResult>
-  deleteKnowledgeFiles(libraryID: string, paths: string[]): Promise<void>
-  markKnowledgeSynced(libraryID: string, paths: string[]): Promise<void>
-  listKnowledgeFiles(libraryID: string): Promise<{ files: KnowledgeFileEntry[] }>
+  importKnowledgePaths(input: {
+    libraryID: string
+    paths: string[]
+    known: ReadonlyArray<KnownDocument>
+  }): Promise<KnowledgeImportResult>
   knowledgeImportStatus(libraryID: string): Promise<{ progress: KnowledgeImportProgress | null }>
   onKnowledgeImportProgress(cb: (progress: KnowledgeImportProgress) => void): () => void
   setBackgroundColor(color: string): Promise<void>

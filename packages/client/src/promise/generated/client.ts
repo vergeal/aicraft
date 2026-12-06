@@ -201,6 +201,8 @@ import type {
   ProjectUpdateOutput,
   ProjectRemoveInput,
   ProjectRemoveOutput,
+  ExperimentalProjectCreateInput,
+  ExperimentalProjectCreateOutput,
   FormListInput,
   FormListOutput,
   PermissionRequestListInput,
@@ -352,6 +354,22 @@ import type {
   ExperimentalConfigUpdateInput,
   ExperimentalConfigUpdateOutput,
   ExperimentalServerKnowledgeListOutput,
+  ExperimentalServerKnowledgeCreateInput,
+  ExperimentalServerKnowledgeCreateOutput,
+  ExperimentalServerKnowledgeLibraryInput,
+  ExperimentalServerKnowledgeLibraryOutput,
+  ExperimentalServerKnowledgeUpdateInput,
+  ExperimentalServerKnowledgeUpdateOutput,
+  ExperimentalServerKnowledgeDocumentListInput,
+  ExperimentalServerKnowledgeDocumentListOutput,
+  ExperimentalServerKnowledgePatchDocumentsInput,
+  ExperimentalServerKnowledgePatchDocumentsOutput,
+  ExperimentalServerKnowledgeDiscardsInput,
+  ExperimentalServerKnowledgeDiscardsOutput,
+  ExperimentalServerKnowledgeAddFolderInput,
+  ExperimentalServerKnowledgeAddFolderOutput,
+  ExperimentalServerKnowledgeRemoveFolderInput,
+  ExperimentalServerKnowledgeRemoveFolderOutput,
   ExperimentalServerKnowledgeSyncInput,
   ExperimentalServerKnowledgeSyncOutput,
   ExperimentalServerKnowledgeDocumentInput,
@@ -1101,6 +1119,20 @@ export function make(options: ClientOptions) {
             ),
         },
       },
+      project: {
+        create: (input: ExperimentalProjectCreateInput, requestOptions?: RequestOptions) =>
+          request<ExperimentalProjectCreateOutput>(
+            {
+              method: "POST",
+              path: `/api/experimental/project`,
+              body: { directory: input["directory"] },
+              successStatus: 200,
+              declaredStatuses: [400, 401],
+              empty: false,
+            },
+            requestOptions,
+          ),
+      },
       file: {
         write: (input: ExperimentalFileWriteInput, requestOptions?: RequestOptions) =>
           request<ExperimentalFileWriteOutput>(
@@ -1564,12 +1596,124 @@ export function make(options: ClientOptions) {
             },
             requestOptions,
           ),
+        create: (input: ExperimentalServerKnowledgeCreateInput, requestOptions?: RequestOptions) =>
+          request<ExperimentalServerKnowledgeCreateOutput>(
+            {
+              method: "POST",
+              path: `/api/experimental/knowledge`,
+              body: { name: input["name"], description: input["description"] },
+              successStatus: 200,
+              declaredStatuses: [400, 401],
+              empty: false,
+            },
+            requestOptions,
+          ),
+        library: (input: ExperimentalServerKnowledgeLibraryInput, requestOptions?: RequestOptions) =>
+          request<ExperimentalServerKnowledgeLibraryOutput>(
+            {
+              method: "GET",
+              path: `/api/experimental/knowledge/library/${encodeURIComponent(input.libraryID)}`,
+              successStatus: 200,
+              declaredStatuses: [400, 401],
+              empty: false,
+            },
+            requestOptions,
+          ),
+        update: (input: ExperimentalServerKnowledgeUpdateInput, requestOptions?: RequestOptions) =>
+          request<ExperimentalServerKnowledgeUpdateOutput>(
+            {
+              method: "PATCH",
+              path: `/api/experimental/knowledge/${encodeURIComponent(input.libraryID)}`,
+              body: {
+                name: input["name"],
+                description: input["description"],
+                favorite: input["favorite"],
+                opened: input["opened"],
+              },
+              successStatus: 200,
+              declaredStatuses: [400, 401],
+              empty: false,
+            },
+            requestOptions,
+          ),
+        "document-list": (input: ExperimentalServerKnowledgeDocumentListInput, requestOptions?: RequestOptions) =>
+          request<ExperimentalServerKnowledgeDocumentListOutput>(
+            {
+              method: "GET",
+              path: `/api/experimental/knowledge/${encodeURIComponent(input.libraryID)}/document-list`,
+              successStatus: 200,
+              declaredStatuses: [400, 401],
+              empty: false,
+            },
+            requestOptions,
+          ),
+        "patch-documents": (input: ExperimentalServerKnowledgePatchDocumentsInput, requestOptions?: RequestOptions) =>
+          request<ExperimentalServerKnowledgePatchDocumentsOutput>(
+            {
+              method: "PATCH",
+              path: `/api/experimental/knowledge/${encodeURIComponent(input.libraryID)}/document-patch`,
+              body: {
+                paths: input["paths"],
+                label: input["label"],
+                folder: input["folder"],
+                favorite: input["favorite"],
+                deleted: input["deleted"],
+                flag: input["flag"],
+              },
+              successStatus: 204,
+              declaredStatuses: [400, 401],
+              empty: true,
+            },
+            requestOptions,
+          ),
+        discards: (input: ExperimentalServerKnowledgeDiscardsInput, requestOptions?: RequestOptions) =>
+          request<ExperimentalServerKnowledgeDiscardsOutput>(
+            {
+              method: "GET",
+              path: `/api/experimental/knowledge/${encodeURIComponent(input.libraryID)}/discards`,
+              successStatus: 200,
+              declaredStatuses: [400, 401],
+              empty: false,
+            },
+            requestOptions,
+          ),
+        "add-folder": (input: ExperimentalServerKnowledgeAddFolderInput, requestOptions?: RequestOptions) =>
+          request<ExperimentalServerKnowledgeAddFolderOutput>(
+            {
+              method: "POST",
+              path: `/api/experimental/knowledge/${encodeURIComponent(input.libraryID)}/folders`,
+              body: { path: input["path"] },
+              successStatus: 204,
+              declaredStatuses: [400, 401],
+              empty: true,
+            },
+            requestOptions,
+          ),
+        "remove-folder": (input: ExperimentalServerKnowledgeRemoveFolderInput, requestOptions?: RequestOptions) =>
+          request<ExperimentalServerKnowledgeRemoveFolderOutput>(
+            {
+              method: "DELETE",
+              path: `/api/experimental/knowledge/${encodeURIComponent(input.libraryID)}/folders`,
+              body: { path: input["path"] },
+              successStatus: 204,
+              declaredStatuses: [400, 401],
+              empty: true,
+            },
+            requestOptions,
+          ),
         sync: (input: ExperimentalServerKnowledgeSyncInput, requestOptions?: RequestOptions) =>
           request<ExperimentalServerKnowledgeSyncOutput>(
             {
               method: "PUT",
               path: `/api/experimental/knowledge/${encodeURIComponent(input.libraryID)}`,
-              body: { name: input["name"], description: input["description"], documents: input["documents"] },
+              body: {
+                name: input["name"],
+                description: input["description"],
+                documents: input["documents"],
+                sources: input["sources"],
+                stats: input["stats"],
+                discards: input["discards"],
+              },
               successStatus: 200,
               declaredStatuses: [400, 401],
               empty: false,
@@ -3190,6 +3334,11 @@ export function make(options: ClientOptions) {
         token: client.experimental.mcp.client.token,
       },
     },
+    project: {
+      ...client.project,
+      /** @deprecated Use `client.experimental.project.create`. Removed in the next minor. */
+      create: client.experimental.project.create,
+    },
     file: {
       ...client.file,
       /** @deprecated Use `client.experimental.file.write`. Removed in the next minor. */
@@ -3221,6 +3370,22 @@ export function make(options: ClientOptions) {
     "server.knowledge": {
       /** @deprecated Use `client.experimental.server.knowledge.list`. Removed in the next minor. */
       list: client.experimental["server.knowledge"].list,
+      /** @deprecated Use `client.experimental.server.knowledge.create`. Removed in the next minor. */
+      create: client.experimental["server.knowledge"].create,
+      /** @deprecated Use `client.experimental.server.knowledge.library`. Removed in the next minor. */
+      library: client.experimental["server.knowledge"].library,
+      /** @deprecated Use `client.experimental.server.knowledge.update`. Removed in the next minor. */
+      update: client.experimental["server.knowledge"].update,
+      /** @deprecated Use `client.experimental.server.knowledge.document-list`. Removed in the next minor. */
+      "document-list": client.experimental["server.knowledge"]["document-list"],
+      /** @deprecated Use `client.experimental.server.knowledge.patch-documents`. Removed in the next minor. */
+      "patch-documents": client.experimental["server.knowledge"]["patch-documents"],
+      /** @deprecated Use `client.experimental.server.knowledge.discards`. Removed in the next minor. */
+      discards: client.experimental["server.knowledge"].discards,
+      /** @deprecated Use `client.experimental.server.knowledge.add-folder`. Removed in the next minor. */
+      "add-folder": client.experimental["server.knowledge"]["add-folder"],
+      /** @deprecated Use `client.experimental.server.knowledge.remove-folder`. Removed in the next minor. */
+      "remove-folder": client.experimental["server.knowledge"]["remove-folder"],
       /** @deprecated Use `client.experimental.server.knowledge.sync`. Removed in the next minor. */
       sync: client.experimental["server.knowledge"].sync,
       /** @deprecated Use `client.experimental.server.knowledge.document`. Removed in the next minor. */

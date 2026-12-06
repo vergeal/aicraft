@@ -15,9 +15,21 @@ const library: KnowledgeLibrary = {
       kind: "text",
       root: "",
       source: "/tmp/handbook.md",
+      hash: "hash",
+      signature: "0000000000000000",
+      length: 18,
+      favorite: false,
+      updatedAt: 0,
     },
   ],
   sources: [],
+  stats: { scanned: 0, kept: 0, duplicates: 0, similar: 0, skipped: 0 },
+  discards: [],
+  flags: [],
+  favorite: false,
+  updatedAt: 0,
+  folders: [],
+  index: { status: "empty", embedded: 0, chunks: 0 },
 }
 
 /** Records each server call in order, so a test can assert what ran and what did not. */

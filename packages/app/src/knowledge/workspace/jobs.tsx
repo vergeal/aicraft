@@ -72,9 +72,6 @@ export function JobsView() {
     const file = library?.files.find((entry) => entry.path === path)
 
     if (!library || !file) return
-    ws.knowledge.libraries.patchFile(libraryID, path, {
-      processing: { status: "pending", progress: 0, at: Date.now() },
-    })
     ws.knowledge.openLibrary(library)
     await ws.knowledge.runImport([file.source || file.path])
   }
@@ -249,9 +246,6 @@ export function JobDrawer() {
     const current = entry()
 
     if (!current) return
-    ws.knowledge.libraries.patchFile(current.library.id, current.file.path, {
-      processing: { status: "pending", progress: 0, at: Date.now() },
-    })
     ws.knowledge.openLibrary(current.library)
     void ws.knowledge.runImport([current.file.source || current.file.path])
     ws.ui.closeDrawer()

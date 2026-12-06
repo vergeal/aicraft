@@ -273,6 +273,11 @@ async function startChrome(chrome: string, profile: string, headless: boolean) {
       "--remote-debugging-port=0",
       "--no-first-run",
       "--no-default-browser-check",
+      // 窗口被别的应用挡住时，Chrome 会停掉重绘并把渲染进程降级，页面里的 MutationObserver、
+      // 定时器和同步计算都会拖到十几倍长的时间。自动化的页面本来就不该由可见性决定快慢。
+      "--disable-backgrounding-occluded-windows",
+      "--disable-renderer-backgrounding",
+      "--disable-background-timer-throttling",
       ...(headless ? ["--headless=new"] : []),
     ],
     { detached: true, stdio: "ignore" },

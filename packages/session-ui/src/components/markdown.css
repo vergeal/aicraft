@@ -388,23 +388,102 @@
     unicode-bidi: isolate;
   }
 
+  /* The canvas behind a full-screen diagram: an endless grid that rides the pan, so the drawing keeps a sense of
+     place however far it is dragged. Its cell is sized from the zoom in the script, so the paper scales with the
+     content; only the offset moves while dragging. */
+  [data-component="markdown-mermaid"] [data-slot="markdown-diagram-grid"] {
+    position: absolute;
+    /* The script keeps this oversized by one pattern period; the value here only has to hold until the first zoom. */
+    inset: -140px;
+    display: none;
+    pointer-events: none;
+    will-change: transform;
+    background-image:
+      linear-gradient(to right, var(--v2-border-border-base) 1px, transparent 1px),
+      linear-gradient(to bottom, var(--v2-border-border-base) 1px, transparent 1px),
+      linear-gradient(
+        to right,
+        color-mix(in srgb, var(--v2-border-border-base) 55%, transparent) 1px,
+        transparent 1px
+      ),
+      linear-gradient(
+        to bottom,
+        color-mix(in srgb, var(--v2-border-border-base) 55%, transparent) 1px,
+        transparent 1px
+      );
+  }
+
+  [data-component="markdown-mermaid"][data-fullscreen] [data-slot="markdown-diagram-grid"] {
+    display: block;
+  }
+
   /* The viewport clips the diagram as it zooms; the SVG keeps its fitted layout size and is only transformed. */
   [data-component="markdown-mermaid"] [data-slot="markdown-diagram-viewport"] {
+    position: relative;
+    z-index: 1;
     overflow: hidden;
   }
 
+  /* The minimap is the way back from a far pan: the diagram as one box, the visible frame inside it, and a press
+     recenters the diagram there. It only exists while the overlay is open. */
+  [data-component="markdown-mermaid"] [data-slot="markdown-diagram-minimap"] {
+    position: absolute;
+    inset-block-end: 16px;
+    inset-inline-end: 16px;
+    z-index: 2;
+    display: none;
+    width: 168px;
+    height: 112px;
+    padding: 0;
+    overflow: hidden;
+    border: 0.5px solid var(--v2-border-border-base);
+    border-radius: var(--radius-md);
+    background: var(--v2-material-surface-strong);
+    backdrop-filter: var(--v2-material-blur-thick);
+    box-shadow: var(--v2-elevation-floating);
+    cursor: pointer;
+  }
+
+  [data-component="markdown-mermaid"][data-fullscreen] [data-slot="markdown-diagram-minimap"] {
+    display: block;
+  }
+
+  [data-slot="markdown-diagram-minimap-diagram"],
+  [data-slot="markdown-diagram-minimap-frame"] {
+    position: absolute;
+    top: 0;
+    left: 0;
+    box-sizing: border-box;
+    border-radius: var(--radius-sm);
+  }
+
+  [data-slot="markdown-diagram-minimap-diagram"] {
+    border: 0.5px solid var(--v2-border-border-base);
+    background: color-mix(in srgb, var(--v2-text-text-muted) 12%, transparent);
+  }
+
+  [data-slot="markdown-diagram-minimap-frame"] {
+    border: 1px solid var(--v2-text-text-accent);
+    background: color-mix(in srgb, var(--v2-text-text-accent) 16%, transparent);
+  }
+
   /* Only a zoomed diagram takes the gesture: at the fitted size a touch has to keep scrolling the transcript. */
-  [data-component="markdown-mermaid"][data-zoomed] [data-slot="markdown-diagram-viewport"] {
+  [data-component="markdown-mermaid"][data-zoomed] [data-slot="markdown-diagram-viewport"],
+  [data-component="markdown-mermaid"][data-fullscreen] [data-slot="markdown-diagram-viewport"] {
     touch-action: none;
     cursor: grab;
   }
 
-  [data-component="markdown-mermaid"] [data-slot="markdown-diagram-viewport"] > svg {
+  [data-component="markdown-mermaid"] [data-slot="markdown-diagram-viewport"] > [data-slot="markdown-diagram-canvas"] {
+    width: 100%;
+    transform-origin: center center;
+  }
+
+  [data-component="markdown-mermaid"] [data-slot="markdown-diagram-canvas"] > svg {
     display: block;
     max-width: 100%;
     height: auto;
     margin: 0 auto;
-    transform-origin: center center;
     user-select: none;
     -webkit-user-drag: none;
   }
@@ -413,13 +492,71 @@
     cursor: grabbing;
   }
 
+  /* Full screen keeps the transcript's scope: the diagram element moves into the top layer as a manual popover, so the
+     timeline's isolate ancestor cannot trap it below the composer. It starts under the titlebar and the frame gives
+     way; the SVG is contained instead of scaling to width alone. */
+  [data-component="markdown-mermaid"][data-fullscreen] {
+    position: fixed;
+    inset-block-start: var(--titlebar-height, 0px);
+    inset-block-end: 0;
+    inset-inline: 0;
+    z-index: var(--layer-top);
+    width: auto;
+    height: auto;
+    margin: 0;
+    padding: 0;
+    border: 0;
+    border-radius: 0;
+    overflow: hidden;
+    overscroll-behavior: contain;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    color: inherit;
+    background: var(--v2-background-bg-base);
+  }
+
+  [data-component="markdown-mermaid"][data-fullscreen] [data-slot="markdown-diagram-viewport"] {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    width: 100%;
+    height: 100%;
+    padding: 40px;
+    box-sizing: border-box;
+  }
+
+  [data-component="markdown-mermaid"][data-fullscreen] [data-slot="markdown-diagram-viewport"] > [data-slot="markdown-diagram-canvas"] {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    height: 100%;
+  }
+
+  [data-component="markdown-mermaid"][data-fullscreen] [data-slot="markdown-diagram-canvas"] > svg {
+    width: auto;
+    height: auto;
+    max-width: 100%;
+    max-height: 100%;
+    margin: 0;
+  }
+
+  /* The controls cannot hide on hover in full screen, so they stay on their glass surface the whole time. */
+  [data-component="markdown-mermaid"][data-fullscreen] [data-slot="markdown-diagram-controls"] {
+    top: 16px;
+    inset-inline-end: 16px;
+    background: var(--v2-material-surface-strong);
+    backdrop-filter: var(--v2-material-blur-thick);
+    box-shadow: var(--v2-elevation-floating);
+  }
+
   /* The zoom strip sits over the diagram's empty corner. It stays visible so the gesture is discoverable, and only
      raises its glass surface when pointed at, which keeps it from covering the drawing while it is read. */
   [data-component="markdown-mermaid"] [data-slot="markdown-diagram-controls"] {
     position: absolute;
     top: 8px;
     inset-inline-end: 8px;
-    z-index: 1;
+    z-index: 2;
     display: flex;
     align-items: center;
     gap: 2px;
@@ -461,6 +598,30 @@
   [data-slot="markdown-diagram-zoom"]:hover {
     background: var(--v2-overlay-simple-overlay-hover);
     color: var(--v2-text-text-base);
+  }
+
+  /* The labelled exit is the visible half of leaving full screen; Esc still works, but it cannot be discovered. */
+  [data-slot="markdown-diagram-exit"] {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    height: 24px;
+    padding: 0 8px;
+    border: 0;
+    border-radius: var(--radius-sm);
+    background: transparent;
+    color: var(--v2-text-text-base);
+    font-family: var(--font-family-sans);
+    font-size: 12px;
+    font-weight: 500;
+    line-height: 16px;
+    white-space: nowrap;
+    cursor: pointer;
+    transition: background-color 120ms ease-out;
+  }
+
+  [data-slot="markdown-diagram-exit"]:hover {
+    background: var(--v2-overlay-simple-overlay-hover);
   }
 
   [data-component="markdown-code"][data-mermaid-pending="true"] > pre,

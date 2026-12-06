@@ -358,6 +358,19 @@ html[data-replica-window="translucent"][data-color-scheme="dark"] [data-slot="re
   transition: padding-inline-start 200ms cubic-bezier(0.2, 0, 0, 1);
 }
 
+/* A diagram in full screen paints the canvas edge to edge with `--v2-background-bg-base`. The bar above it would
+   otherwise keep the chrome tint and read as a darker strip across the top, so the chrome joins the same surface while
+   the overlay is open, and both seams that closed the bar off from the page drop with it. */
+[data-replica]:has([data-component="markdown-mermaid"][data-fullscreen]) [data-slot="replica-titlebar-side"],
+[data-replica]:has([data-component="markdown-mermaid"][data-fullscreen]) [data-slot="replica-titlebar-main"] {
+  background: var(--v2-background-bg-base);
+}
+
+[data-replica]:has([data-component="markdown-mermaid"][data-fullscreen]) [data-slot="replica-titlebar-side"]::after,
+[data-replica]:has([data-component="markdown-mermaid"][data-fullscreen]) [data-slot="replica-titlebar-rule"] {
+  opacity: 0;
+}
+
 /* The collapsed way back into the column, measured as a track rather than inserted: 0fr → 1fr keeps the title's
    start edge moving on the column's clock instead of jumping by the control's width the moment the column is gone. */
 [data-slot="replica-titlebar-collapsed-slot"] {

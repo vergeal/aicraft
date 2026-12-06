@@ -1025,6 +1025,10 @@ export function Markdown(
       zoomIn: i18n.t("ui.message.diagram.zoomIn"),
       zoomOut: i18n.t("ui.message.diagram.zoomOut"),
       fit: i18n.t("ui.message.diagram.fit"),
+      fullscreen: i18n.t("ui.message.diagram.fullscreen"),
+      exitFullscreen: i18n.t("ui.message.diagram.exitFullscreen"),
+      locate: i18n.t("ui.message.diagram.locate"),
+      minimap: i18n.t("ui.message.diagram.minimap"),
     })
     const streaming = local.streaming ?? false
     const ready = !!(result?.ready && result.text === local.text)

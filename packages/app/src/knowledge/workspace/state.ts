@@ -29,7 +29,6 @@ export type DialogState =
   | { type: "rename-library"; libraryID: string }
   | { type: "delete-library"; libraryID: string }
   | { type: "settings"; libraryID: string }
-  | { type: "new-folder"; libraryID: string }
 
 type WorkspaceStore = {
   view: WorkspaceView

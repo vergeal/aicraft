@@ -84,11 +84,6 @@ export function Shelf(props: { away: boolean }) {
         onSelect: () => ws.ui.openDialog({ type: "rename-library", libraryID: library.id }),
       },
       {
-        label: language.t("knowledge.workspace.library.newFolder"),
-        icon: "folder",
-        onSelect: () => ws.ui.openDialog({ type: "new-folder", libraryID: library.id }),
-      },
-      {
         label: language.t("knowledge.workspace.menu.settings"),
         icon: "settings-gear",
         onSelect: () => ws.ui.openDialog({ type: "settings", libraryID: library.id }),

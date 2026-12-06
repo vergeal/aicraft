@@ -291,18 +291,6 @@ function make(api: () => ServerApi | undefined) {
       if (target) settle(target.update({ libraryID: id, opened: true }))
     },
     markFileOpened: (id: string, path: string) => patchFile(id, path, { openedAt: Date.now() }),
-    addFolder: (id: string, folder: string) => {
-      setState("libraries", (current) =>
-        current.map((library) =>
-          library.id === id && !library.folders.includes(folder)
-            ? { ...library, folders: [...library.folders, folder], updatedAt: Date.now() }
-            : library,
-        ),
-      )
-      const target = client()
-
-      if (target) settle(target["add-folder"]({ libraryID: id, path: folder }))
-    },
     removeFiles: (id: string, paths: ReadonlyArray<string>) => {
       const removed = new Set(paths)
 

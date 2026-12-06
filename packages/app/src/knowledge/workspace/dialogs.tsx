@@ -93,9 +93,6 @@ function WorkspaceDialogBody(props: { state: DialogState }) {
       <Show when={state().type === "settings"}>
         <LibrarySettings libraryID={libraryIDOf(state())} />
       </Show>
-      <Show when={state().type === "new-folder"}>
-        <NewFolder libraryID={libraryIDOf(state())} />
-      </Show>
     </>
   )
 }
@@ -264,38 +261,6 @@ function DeleteLibrary(props: { libraryID: string }) {
       footer={<Footer confirm={language.t("knowledge.delete")} danger onConfirm={() => void remove()} />}
     >
       <p class="kb-dialog-copy">{language.t("knowledge.delete.confirm", { name: library()?.name ?? "" })}</p>
-    </DialogShell>
-  )
-}
-
-function NewFolder(props: { libraryID: string }) {
-  const ws = useWorkspace()
-  const language = useLanguage()
-  const [name, setName] = createSignal("")
-
-  const create = () => {
-    const trimmed = name().trim()
-
-    if (!trimmed) return
-    ws.knowledge.libraries.addFolder(props.libraryID, trimmed)
-    ws.ui.closeDialog()
-    ws.ui.notify(language.t("knowledge.workspace.toast.folderCreated", { name: trimmed }))
-  }
-
-  return (
-    <DialogShell
-      title={language.t("knowledge.workspace.dialog.newFolder")}
-      footer={<Footer confirm={language.t("knowledge.create")} disabled={!name().trim()} onConfirm={create} />}
-    >
-      <TextField
-        label={language.t("knowledge.workspace.dialog.folderName")}
-        placeholder={language.t("knowledge.workspace.dialog.folderPlaceholder")}
-        value={name()}
-        onInput={(event) => setName(event.currentTarget.value)}
-        onKeyDown={(event: KeyboardEvent) => {
-          if (event.key === "Enter") create()
-        }}
-      />
     </DialogShell>
   )
 }

@@ -1,16 +1,12 @@
 import { Icon } from "@aicraft/ui/icon"
 import { createEffect, For, onCleanup, onMount, Show, type JSX } from "solid-js"
 import { useLanguage } from "@/runtime/i18n/language"
-import { usePlatform } from "@/runtime/platform/platform"
 import { PagePanel } from "@/shell/page"
-import { AccessView } from "./access"
+import { Book } from "./book"
 import { useWorkspace } from "./context"
 import { WorkspaceDialog } from "./dialogs"
-import { DocView } from "./doc"
-import { JobDrawer, JobsView } from "./jobs"
-import { LibrariesView } from "./libraries"
-import { LibraryView } from "./library"
 import { SearchView } from "./search"
+import { Shelf } from "./shelf"
 import "./workspace.css"
 
 const MENU_WIDTH = 208
@@ -18,28 +14,17 @@ const MENU_WIDTH = 208
 const MENU_MAX_HEIGHT = 260
 
 /**
- * The knowledge destination: one reading column on the app's own canvas, the same measure as an
- * answer. The app's rail and titlebar stay outside this route; the page adds no navigation of its
- * own, only the header and the list the current view shows.
+ * The knowledge destination: a shelf of books, one book open over it, and a search desk.
+ * The app's rail and titlebar stay outside this route; the shelf owns the whole surface.
  */
 export function WorkspaceScreen() {
   const ws = useWorkspace()
   const language = useLanguage()
-  const platform = usePlatform()
 
-  const currentLibraryID = () => {
-    const id = ws.ui.store.libraryID
-
-    return id && ws.knowledge.libraries.get(id) ? id : undefined
-  }
-
-  const pending = () =>
-    ws.documents().filter((entry) => (entry.file.processing?.status ?? "ready") !== "ready").length
-
-  const openCollection = (collection: "libraries" | "favorites" | "trash") => {
-    ws.ui.setStore("collection", collection)
-    ws.ui.go("libraries")
-  }
+  onMount(() => {
+    // The server owns the libraries, so the shelf reads them once when the destination opens.
+    void ws.data.refreshLibrary()
+  })
 
   onMount(() => {
     const onKeyDown = (event: KeyboardEvent) => {
@@ -64,163 +49,41 @@ export function WorkspaceScreen() {
         return
       }
 
-      if (ws.ui.store.docPath) {
-        ws.ui.closeDoc()
-
-        return
-      }
-
-      if (ws.ui.drawer()) ws.ui.closeDrawer()
+      if (ws.ui.store.view === "search") ws.ui.go("libraries")
     }
 
     window.addEventListener("keydown", onKeyDown)
     onCleanup(() => window.removeEventListener("keydown", onKeyDown))
   })
 
-  const pathsOf = (event: DragEvent) =>
-    [...(event.dataTransfer?.files ?? [])].flatMap((file) => {
-      const path = platform.getPathForFile?.(file)
-
-      return path ? [path] : []
-    })
-
-  const hasFiles = (event: DragEvent) => [...(event.dataTransfer?.types ?? [])].includes("Files")
-
-  const drop = async (event: DragEvent) => {
-    event.preventDefault()
-    ws.ui.setDragging(false)
-    const paths = pathsOf(event)
-
-    if (!paths.length) return
-
-    const id = currentLibraryID()
-
-    if (!id) {
-      ws.ui.notify(language.t("knowledge.workspace.drop.noLibrary"))
-
-      return
-    }
-
-    const library = ws.knowledge.libraries.get(id)
-
-    if (!library) return
-    ws.knowledge.openLibrary(library)
-    await ws.knowledge.runImport(paths)
-  }
-
   return (
     <PagePanel>
-      <div
-        class="kbw"
-        onDragOver={(event) => {
-          if (!hasFiles(event)) return
+      <div class="kbw">
+        <Show when={ws.ui.store.view !== "search"} fallback={<SearchView />}>
+          <Shelf away={ws.ui.store.view === "library"} />
+        </Show>
 
-          event.preventDefault()
-          ws.ui.setDragging(true)
-        }}
-        onDragLeave={(event) => {
-          if (event.relatedTarget instanceof Node && event.currentTarget.contains(event.relatedTarget)) return
+        <Show when={ws.ui.store.view === "library" && ws.ui.store.libraryID}>
+          <Book />
+        </Show>
 
-          ws.ui.setDragging(false)
-        }}
-        onDrop={(event) => void drop(event)}
-      >
-        <main class="work">
-          <div class="kb-body">
-            <nav class="kb-side" aria-label={language.t("knowledge.workspace.nav.label")}>
-              <button
-                class="kb-side-item"
-                type="button"
-                data-search
-                aria-current={ws.ui.store.view === "search" ? "page" : undefined}
-                onClick={() => ws.ui.openSearch()}
-              >
-                <Icon name="magnifying-glass" class="ico" />
-                <span>{language.t("knowledge.workspace.search.title")}</span>
-                <kbd class="kb-side-key">⌘K</kbd>
-              </button>
-              <div class="kb-side-group">
-                <button
-                  class="kb-side-item"
-                  type="button"
-                  aria-current={
-                    ws.ui.store.view === "libraries" && ws.ui.store.collection === "libraries" ? "page" : undefined
-                  }
-                  onClick={() => openCollection("libraries")}
-                >
-                  <Icon name="library" class="ico" />
-                  <span>{language.t("knowledge.workspace.nav.libraries")}</span>
-                </button>
-                <button
-                  class="kb-side-item"
-                  type="button"
-                  aria-current={
-                    ws.ui.store.view === "libraries" && ws.ui.store.collection === "favorites" ? "page" : undefined
-                  }
-                  onClick={() => openCollection("favorites")}
-                >
-                  <Icon name="pin" class="ico" />
-                  <span>{language.t("knowledge.workspace.nav.favorites")}</span>
-                </button>
-                <button
-                  class="kb-side-item"
-                  type="button"
-                  aria-current={
-                    ws.ui.store.view === "libraries" && ws.ui.store.collection === "trash" ? "page" : undefined
-                  }
-                  onClick={() => openCollection("trash")}
-                >
-                  <Icon name="outline-trash" class="ico" />
-                  <span>{language.t("knowledge.workspace.nav.trash")}</span>
-                </button>
-              </div>
-              <div class="kb-side-group" data-sep>
-                <button
-                  class="kb-side-item"
-                  type="button"
-                  aria-current={ws.ui.store.view === "jobs" ? "page" : undefined}
-                  onClick={() => ws.ui.go("jobs")}
-                >
-                  <Icon name="outline-list-changelog" class="ico" />
-                  <span>{language.t("knowledge.workspace.nav.jobs")}</span>
-                  <Show when={pending() > 0}>
-                    <span class="kb-side-count">{pending()}</span>
-                  </Show>
-                </button>
-                <button
-                  class="kb-side-item"
-                  type="button"
-                  aria-current={ws.ui.store.view === "access" ? "page" : undefined}
-                  onClick={() => ws.ui.go("access")}
-                >
-                  <Icon name="lock" class="ico" />
-                  <span>{language.t("knowledge.workspace.nav.access")}</span>
-                </button>
-              </div>
-            </nav>
-            <div class="kb-views">
-              <LibrariesView />
-              <LibraryView />
-              <DocView />
-              <SearchView />
-              <JobsView />
-              <AccessView />
+        <WorkspaceDialog />
+        <WorkspaceMenu />
+        <WorkspaceToast />
+
+        <Show when={ws.ui.dragging()}>
+          <div class="kb-drop">
+            <div class="kb-drop-card">
+              <Icon name="outline-square-arrow" class="kb-drop-ico" />
+              <strong>
+                {ws.ui.store.libraryID
+                  ? language.t("knowledge.workspace.drop.title")
+                  : language.t("knowledge.workspace.drop.noLibrary")}
+              </strong>
+              <span>{language.t("knowledge.workspace.drop.hint")}</span>
             </div>
           </div>
-          <WorkspaceDialog />
-          <JobDrawer />
-          <WorkspaceMenu />
-          <WorkspaceToast />
-          <Show when={ws.ui.dragging()}>
-            <div class="drop-overlay">
-              <div class="drop-overlay-card">
-                <Icon name="outline-arrow-up-right" class="ico" />
-                <strong>{language.t("knowledge.workspace.drop.title")}</strong>
-                <span>{language.t("knowledge.workspace.drop.hint")}</span>
-              </div>
-            </div>
-          </Show>
-        </main>
+        </Show>
       </div>
     </PagePanel>
   )
@@ -247,7 +110,7 @@ function WorkspaceMenu() {
           <For each={menu().items}>
             {(item) =>
               "separator" in item ? (
-                <div class="sep" aria-hidden="true" />
+                <div class="kb-menu-sep" aria-hidden="true" />
               ) : (
                 <button
                   type="button"
@@ -258,11 +121,11 @@ function WorkspaceMenu() {
                     item.onSelect()
                   }}
                 >
-                  <Show when={item.icon}>{(icon) => <Icon name={icon()} class="ico" />}</Show>
+                  <Show when={item.icon}>{(icon) => <Icon name={icon()} class="kb-menu-ico" />}</Show>
                   <span>{item.label}</span>
                   <Show when={item.checked}>
-                    <span class="check">
-                      <Icon name="check" class="ico ico-sm" />
+                    <span class="kb-menu-check">
+                      <Icon name="check" class="kb-menu-ico" />
                     </span>
                   </Show>
                 </button>
@@ -287,7 +150,7 @@ function MenuSurface(props: { style: JSX.CSSProperties; children: JSX.Element })
   })
 
   return (
-    <div class="menu" role="menu" style={props.style} onPointerDown={(event) => event.stopPropagation()}>
+    <div class="kb-menu" role="menu" style={props.style} onPointerDown={(event) => event.stopPropagation()}>
       {props.children}
     </div>
   )
@@ -309,8 +172,8 @@ function WorkspaceToast() {
   return (
     <Show when={ws.ui.toast()}>
       {(toast) => (
-        <div class="toast" role="status">
-          <Icon name="check" class="ico ico-sm" />
+        <div class="kb-toast" role="status">
+          <Icon name="check" class="kb-toast-ico" />
           <span>{toast().message}</span>
           <Show when={toast().actionLabel}>
             <button
@@ -328,7 +191,7 @@ function WorkspaceToast() {
             aria-label={language.t("knowledge.workspace.dialog.close")}
             onClick={() => ws.ui.dismissToast()}
           >
-            <Icon name="close" class="ico ico-xs" />
+            <Icon name="close" class="kb-toast-ico" />
           </button>
         </div>
       )}

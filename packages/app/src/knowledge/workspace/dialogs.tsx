@@ -1,26 +1,12 @@
 import { Button } from "@aicraft/ui/button"
 import { useDialog } from "@aicraft/ui/context/dialog"
 import { Dialog, DialogBody, DialogFooter, DialogHeader, DialogTitleGroup } from "@aicraft/ui/dialog"
-import { Select } from "@aicraft/ui/select"
 import { TextField } from "@aicraft/ui/text-field"
 import { createEffect, createSignal, For, Show, type JSX } from "solid-js"
 import { useLanguage } from "@/runtime/i18n/language"
 import { usePlatform } from "@/runtime/platform/platform"
-import { fullName, fileName, fileFolder } from "./format"
 import { useWorkspace } from "./context"
 import type { DialogState } from "./state"
-
-function libraryIDOf(dialog: DialogState) {
-  return "libraryID" in dialog ? dialog.libraryID : ""
-}
-
-function pathsOf(dialog: DialogState) {
-  return "paths" in dialog ? dialog.paths : []
-}
-
-function pathOf(dialog: DialogState) {
-  return "path" in dialog ? dialog.path : ""
-}
 
 /**
  * Every workspace dialog is the app's own dialog: same surface, header, footer, backdrop dismissal and focus trap.
@@ -38,20 +24,14 @@ function DialogShell(props: { title: string; children: JSX.Element; footer: JSX.
   )
 }
 
-function Footer(props: {
-  confirm: string
-  onConfirm: () => void
-  danger?: boolean
-  disabled?: boolean
-  cancel?: string
-}) {
+function Footer(props: { confirm: string; onConfirm: () => void; danger?: boolean; disabled?: boolean }) {
   const ws = useWorkspace()
   const language = useLanguage()
 
   return (
     <>
       <Button variant="neutral" type="button" autofocus={props.danger} onClick={() => ws.ui.closeDialog()}>
-        {props.cancel ?? language.t("knowledge.workspace.dialog.cancel")}
+        {language.t("knowledge.workspace.dialog.cancel")}
       </Button>
       <Button
         variant={props.danger ? "danger" : "contrast"}
@@ -63,6 +43,10 @@ function Footer(props: {
       </Button>
     </>
   )
+}
+
+function libraryIDOf(dialog: DialogState) {
+  return "libraryID" in dialog ? dialog.libraryID : ""
 }
 
 export function WorkspaceDialog() {
@@ -112,21 +96,6 @@ function WorkspaceDialogBody(props: { state: DialogState }) {
       <Show when={state().type === "new-folder"}>
         <NewFolder libraryID={libraryIDOf(state())} />
       </Show>
-      <Show when={state().type === "move"}>
-        <MoveFiles libraryID={libraryIDOf(state())} paths={pathsOf(state())} />
-      </Show>
-      <Show when={state().type === "rename-file"}>
-        <RenameFile libraryID={libraryIDOf(state())} path={pathOf(state())} />
-      </Show>
-      <Show when={state().type === "confirm-delete"}>
-        <ConfirmDelete libraryID={libraryIDOf(state())} paths={pathsOf(state())} />
-      </Show>
-      <Show when={state().type === "confirm-purge"}>
-        <ConfirmPurge libraryID={libraryIDOf(state())} path={pathOf(state())} />
-      </Show>
-      <Show when={state().type === "confirm-empty-trash"}>
-        <ConfirmEmptyTrash />
-      </Show>
     </>
   )
 }
@@ -166,9 +135,7 @@ function NewLibrary() {
   return (
     <DialogShell
       title={language.t("knowledge.new")}
-      footer={
-        <Footer confirm={language.t("knowledge.create")} disabled={!name().trim()} onConfirm={create} />
-      }
+      footer={<Footer confirm={language.t("knowledge.create")} disabled={!name().trim()} onConfirm={create} />}
     >
       <TextField
         label={language.t("knowledge.name.label")}
@@ -252,31 +219,17 @@ function LibrarySettings(props: { libraryID: string }) {
               value={name()}
               onInput={(event) => setName(event.currentTarget.value)}
             />
-            <div class="dialog-row">
-              <span>{language.t("knowledge.workspace.dialog.favorite")}</span>
-              <Button
-                variant="neutral"
-                size="small"
-                type="button"
-                aria-pressed={Boolean(current().favorite)}
-                onClick={() => ws.knowledge.libraries.setFavorite(current().id, !current().favorite)}
-              >
-                {language.t(
-                  current().favorite ? "knowledge.workspace.menu.unfavorite" : "knowledge.workspace.menu.favorite",
-                )}
-              </Button>
-            </div>
-            <div class="dialog-row">
+            <div class="kb-dialog-row">
               <span>{language.t("knowledge.workspace.dialog.documents")}</span>
               <span>{current().files.filter((file) => !file.deletedAt).length}</span>
             </div>
-            <div class="dialog-row">
+            <div class="kb-dialog-row">
               <span>{language.t("knowledge.workspace.dialog.sources")}</span>
-              <span class="dialog-paths">
+              <span class="kb-dialog-paths">
                 <For each={current().sources}>{(source) => <span>{source}</span>}</For>
               </span>
             </div>
-            <p class="dialog-hint">
+            <p class="kb-dialog-note">
               {language.t("knowledge.workspace.dialog.indexNote", {
                 state: platform.platform === "desktop" ? language.t("knowledge.workspace.dialog.local") : "—",
               })}
@@ -301,24 +254,16 @@ function DeleteLibrary(props: { libraryID: string }) {
 
     await ws.data.removeLibrary(current.id).catch(() => undefined)
     ws.knowledge.libraries.remove(current.id)
-    ws.ui.go("libraries")
+    ws.ui.closeLibrary()
     ws.ui.notify(language.t("knowledge.workspace.toast.libraryDeleted", { name: current.name }))
   }
 
   return (
     <DialogShell
       title={language.t("knowledge.delete")}
-      footer={
-        <Footer
-          confirm={language.t("knowledge.delete")}
-          danger
-          onConfirm={() => void remove()}
-        />
-      }
+      footer={<Footer confirm={language.t("knowledge.delete")} danger onConfirm={() => void remove()} />}
     >
-      <p class="dialog-copy">
-        {language.t("knowledge.delete.confirm", { name: library()?.name ?? "" })}
-      </p>
+      <p class="kb-dialog-copy">{language.t("knowledge.delete.confirm", { name: library()?.name ?? "" })}</p>
     </DialogShell>
   )
 }
@@ -333,7 +278,6 @@ function NewFolder(props: { libraryID: string }) {
 
     if (!trimmed) return
     ws.knowledge.libraries.addFolder(props.libraryID, trimmed)
-    ws.ui.setStore("folder", trimmed)
     ws.ui.closeDialog()
     ws.ui.notify(language.t("knowledge.workspace.toast.folderCreated", { name: trimmed }))
   }
@@ -352,171 +296,6 @@ function NewFolder(props: { libraryID: string }) {
           if (event.key === "Enter") create()
         }}
       />
-    </DialogShell>
-  )
-}
-
-function MoveFiles(props: { libraryID: string; paths: string[] }) {
-  const ws = useWorkspace()
-  const language = useLanguage()
-  const library = () => ws.knowledge.libraries.get(props.libraryID)
-  const folders = () => library()?.folders ?? []
-  const [target, setTarget] = createSignal("")
-  const [fresh, setFresh] = createSignal("")
-
-  const move = () => {
-    const folder = fresh().trim() || target()
-
-    if (folder) ws.knowledge.libraries.addFolder(props.libraryID, folder)
-    ws.knowledge.libraries.patchFiles(props.libraryID, props.paths, { folder: folder || undefined })
-    ws.ui.closeDialog()
-    ws.ui.clearSelection()
-    ws.ui.notify(language.t("knowledge.workspace.toast.moved", { count: props.paths.length }))
-  }
-
-  return (
-    <DialogShell
-      title={language.t("knowledge.workspace.dialog.move")}
-      footer={<Footer confirm={language.t("knowledge.workspace.dialog.moveAction")} onConfirm={move} />}
-    >
-      <p class="dialog-copy">
-        {language.t("knowledge.workspace.dialog.moveCopy", { count: props.paths.length })}
-      </p>
-      <div class="kb-field">
-        <span class="kb-field-label">{language.t("knowledge.workspace.dialog.targetFolder")}</span>
-        <Select
-          appearance="base"
-          options={["", ...folders()]}
-          current={target()}
-          value={(folder) => folder}
-          label={(folder) => folder || language.t("knowledge.workspace.dialog.root")}
-          onSelect={(folder) => setTarget(folder ?? "")}
-        />
-      </div>
-      <TextField
-        label={language.t("knowledge.workspace.dialog.orNewFolder")}
-        placeholder={language.t("knowledge.workspace.dialog.folderPlaceholder")}
-        value={fresh()}
-        onInput={(event) => setFresh(event.currentTarget.value)}
-      />
-    </DialogShell>
-  )
-}
-
-function RenameFile(props: { libraryID: string; path: string }) {
-  const ws = useWorkspace()
-  const language = useLanguage()
-
-  const file = () =>
-    ws.knowledge.libraries.get(props.libraryID)?.files.find((entry) => entry.path === props.path)
-
-  const [name, setName] = createSignal(file() ? fileName(file()!) : "")
-
-  const save = () => {
-    const entry = file()
-    const trimmed = name().trim()
-
-    if (!entry || !trimmed) return
-    const original = fullName(entry)
-    const dot = original.lastIndexOf(".")
-    const ext = dot > 0 ? original.slice(dot) : ""
-    const label = ext && !trimmed.endsWith(ext) ? `${trimmed}${ext}` : trimmed
-
-    ws.knowledge.libraries.patchFile(props.libraryID, props.path, { label })
-    ws.ui.closeDialog()
-    ws.ui.notify(language.t("knowledge.workspace.toast.renamed", { name: trimmed }))
-  }
-
-  return (
-    <DialogShell
-      title={language.t("knowledge.workspace.dialog.renameFile")}
-      footer={<Footer confirm={language.t("knowledge.workspace.dialog.save")} disabled={!name().trim()} onConfirm={save} />}
-    >
-      <TextField
-        label={language.t("knowledge.name.label")}
-        value={name()}
-        onInput={(event) => setName(event.currentTarget.value)}
-        onKeyDown={(event: KeyboardEvent) => {
-          if (event.key === "Enter") save()
-        }}
-      />
-      <p class="dialog-hint">
-        {language.t("knowledge.workspace.dialog.renameHint", { folder: fileFolder(file()!) || "—" })}
-      </p>
-    </DialogShell>
-  )
-}
-
-function ConfirmDelete(props: { libraryID: string; paths: string[] }) {
-  const ws = useWorkspace()
-  const language = useLanguage()
-
-  const confirm = () => {
-    ws.knowledge.libraries.trashFiles(props.libraryID, props.paths)
-    ws.ui.closeDialog()
-    ws.ui.clearSelection()
-    ws.ui.notify(language.t("knowledge.workspace.toast.trashed", { count: props.paths.length }))
-  }
-
-  return (
-    <DialogShell
-      title={language.t("knowledge.workspace.dialog.deleteTitle", { count: props.paths.length })}
-      footer={<Footer confirm={language.t("knowledge.workspace.dialog.deleteAction")} danger onConfirm={confirm} />}
-    >
-      <p class="dialog-copy">
-        {language.t("knowledge.workspace.dialog.deleteCopy", { count: props.paths.length })}
-      </p>
-    </DialogShell>
-  )
-}
-
-function ConfirmPurge(props: { libraryID: string; path: string }) {
-  const ws = useWorkspace()
-  const language = useLanguage()
-
-  const confirm = () => {
-    void ws.data.removeDocuments(props.libraryID, [props.path]).then(() => {
-      ws.knowledge.libraries.removeFiles(props.libraryID, [props.path])
-      ws.ui.closeDialog()
-      ws.ui.notify(language.t("knowledge.workspace.toast.purged"))
-    })
-  }
-
-  return (
-    <DialogShell
-      title={language.t("knowledge.workspace.dialog.purgeTitle")}
-      footer={
-        <Footer confirm={language.t("knowledge.workspace.dialog.purgeAction")} danger onConfirm={confirm} />
-      }
-    >
-      <p class="dialog-copy">{language.t("knowledge.workspace.dialog.purgeCopy")}</p>
-    </DialogShell>
-  )
-}
-
-function ConfirmEmptyTrash() {
-  const ws = useWorkspace()
-  const language = useLanguage()
-
-  const confirm = async () => {
-    for (const library of ws.knowledge.libraries.libraries()) {
-      const paths = library.files.filter((file) => file.deletedAt).map((file) => file.path)
-
-      if (!paths.length) continue
-      await ws.data.removeDocuments(library.id, paths).catch(() => undefined)
-      ws.knowledge.libraries.removeFiles(library.id, paths)
-    }
-
-    ws.ui.closeDialog()
-    ws.ui.notify(language.t("knowledge.workspace.toast.trashEmptied"))
-  }
-
-  return (
-    <DialogShell
-      title={language.t("knowledge.workspace.dialog.emptyTrashTitle")}
-      footer={<Footer confirm={language.t("knowledge.workspace.dialog.emptyTrashAction")} danger onConfirm={() => void confirm()} />}
-    >
-      <p class="dialog-copy">{language.t("knowledge.workspace.dialog.emptyTrashCopy")}</p>
     </DialogShell>
   )
 }

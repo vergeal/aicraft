@@ -28,6 +28,14 @@ export const { use: useWorkspace, provider: WorkspaceProvider } = createSimpleCo
       const file = library?.files.find((entry) => entry.path === path)
 
       if (!library || !file) return
+
+      // The chapter on the right page is already this file: re-fetching it would blank the page and flash.
+      // Navigation still refreshes, so landing here from search returns to the book.
+      if (ui.store.libraryID === libraryID && ui.store.docPath === path) {
+        ui.openDoc(libraryID, path)
+        return
+      }
+
       knowledge.libraries.markFileOpened(libraryID, path)
       knowledge.libraries.markOpened(libraryID)
       void knowledge.openFile(library, file)

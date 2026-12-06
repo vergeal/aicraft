@@ -1,20 +1,14 @@
 import { createSignal } from "solid-js"
 import { createStore } from "solid-js/store"
 import type { IconName } from "./bits"
-import type { FileTypeGroup } from "./format"
 
-export type WorkspaceView = "libraries" | "library" | "search" | "jobs" | "access"
-
-/** The library list has three datasets: everything, pinned entries, and removed documents. */
-export type LibraryCollection = "libraries" | "favorites" | "trash"
-
-export type FileStatusFilter = "all" | "ready" | "busy" | "flag"
-
-export type FileSort = "updated" | "name" | "size"
+/** The three surfaces of the knowledge destination: the shelf, one open book, and full-text search. */
+export type WorkspaceView = "libraries" | "library" | "search"
 
 export type LibrarySort = "updated" | "name" | "count"
 
-export type JobTab = "active" | "failed" | "done"
+/** The contents page narrows the chapter list to one processing state at a time. */
+export type StatusFilter = "all" | "ready" | "busy" | "flag"
 
 export type MenuItem =
   | {
@@ -36,83 +30,63 @@ export type DialogState =
   | { type: "delete-library"; libraryID: string }
   | { type: "settings"; libraryID: string }
   | { type: "new-folder"; libraryID: string }
-  | { type: "move"; libraryID: string; paths: string[] }
-  | { type: "rename-file"; libraryID: string; path: string }
-  | { type: "confirm-delete"; libraryID: string; paths: string[] }
-  | { type: "confirm-purge"; libraryID: string; path: string }
-  | { type: "confirm-empty-trash" }
 
 type WorkspaceStore = {
   view: WorkspaceView
-  collection: LibraryCollection
   libraryID: string | undefined
   docPath: string | undefined
-  folder: string
-  type: FileTypeGroup | "all"
-  status: FileStatusFilter
-  sort: FileSort
+  /** The table of contents' own find-in-book query. */
   query: string
-  /** 1-based page of the file list; the view clamps it against the filtered length. */
+  status: StatusFilter
+  /** The imported source a chapter must come from; absent means every folder. */
+  folder?: string
+  /** 1-based page of the table of contents; the book clamps it against the filtered length. */
   filePage: number
-  selected: string[]
-  jobTab: JobTab
-  /** The project the grant page acts for; absent means the last project this window used. */
-  accessProjectID: string | undefined
+  /** The shelf's title filter. */
   libraryQuery: string
   librarySort: LibrarySort
   searchQuery: string
-  searchLibraries: string[]
+  /** Bumped to refocus the search field when the shortcut reopens a visible search view. */
   searchFocused: number
+  /** The project a search runs for; absent means the last project this window used. */
+  accessProjectID: string | undefined
 }
 
 /**
  * The workspace's own navigation and selection. Library content stays in the knowledge store, so
- * this state only holds what the user is looking at and which documents they picked.
+ * this state only holds what the user is looking at.
  */
 export function createWorkspaceState() {
   const [store, setStore] = createStore<WorkspaceStore>({
     view: "libraries",
-    collection: "libraries",
     libraryID: undefined,
     docPath: undefined,
-    folder: "all",
-    type: "all",
-    status: "all",
-    sort: "updated",
     query: "",
+    status: "all",
+    folder: undefined,
     filePage: 1,
-    selected: [],
-    jobTab: "active",
-    accessProjectID: undefined,
     libraryQuery: "",
     librarySort: "updated",
     searchQuery: "",
-    searchLibraries: [],
     searchFocused: 0,
+    accessProjectID: undefined,
   })
 
   const [dialog, setDialog] = createSignal<DialogState>()
   const [menu, setMenu] = createSignal<MenuState>()
   const [toast, setToast] = createSignal<ToastState>()
-  const [drawer, setDrawer] = createSignal<{ libraryID: string; path: string }>()
   const [dragging, setDragging] = createSignal(false)
 
-  const go = (view: WorkspaceView) => {
-    setStore("view", view)
-
-    if (view !== "library") setStore("selected", [])
-  }
+  const go = (view: WorkspaceView) => setStore("view", view)
 
   const openLibrary = (libraryID: string) => {
     setStore({
       libraryID,
       view: "library",
-      folder: "all",
-      type: "all",
-      status: "all",
       query: "",
+      status: "all",
+      folder: undefined,
       filePage: 1,
-      selected: [],
       docPath: undefined,
     })
   }
@@ -122,27 +96,14 @@ export function createWorkspaceState() {
     go("libraries")
   }
 
-  /** A document opens in a drawer over the view the user is already reading. */
+  /** The open book's right page. */
   const openDoc = (libraryID: string, path: string) => {
     setStore({ libraryID, docPath: path })
   }
 
   const closeDoc = () => setStore("docPath", undefined)
 
-  const clearFileFilters = () =>
-    setStore({ folder: "all", type: "all", status: "all", query: "", filePage: 1, selected: [] })
-
-  const toggleSelected = (path: string, checked: boolean) =>
-    setStore("selected", (current) =>
-      checked ? [...new Set([...current, path])] : current.filter((item) => item !== path),
-    )
-
-  const selectPaths = (paths: ReadonlyArray<string>, checked: boolean) =>
-    setStore("selected", (current) =>
-      checked ? [...new Set([...current, ...paths])] : current.filter((path) => !paths.includes(path)),
-    )
-
-  const clearSelection = () => setStore("selected", [])
+  const clearFileFilters = () => setStore({ query: "", status: "all", folder: undefined, filePage: 1 })
 
   const openSearch = () => {
     go("search")
@@ -162,9 +123,6 @@ export function createWorkspaceState() {
     notify: (message: string, actionLabel?: string, onAction?: () => void) =>
       setToast({ id: Date.now(), message, actionLabel, onAction }),
     dismissToast: () => setToast(),
-    drawer,
-    openDrawer: (libraryID: string, path: string) => setDrawer({ libraryID, path }),
-    closeDrawer: () => setDrawer(),
     dragging,
     setDragging,
     go,
@@ -173,9 +131,6 @@ export function createWorkspaceState() {
     openDoc,
     closeDoc,
     clearFileFilters,
-    toggleSelected,
-    selectPaths,
-    clearSelection,
     openSearch,
   }
 }

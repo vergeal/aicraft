@@ -1804,6 +1804,8 @@ export const dict = {
   "knowledge.import.uploadFailed": "内容已存到本地，但同步到服务端失败：{{message}}",
   "knowledge.remove.failed": "无法从服务端删除这些文档：{{message}}",
   "knowledge.delete.failed": "无法删除服务端副本：{{message}}",
+  "knowledge.create.failed": "无法创建知识库：{{message}}",
+  "knowledge.create.unavailable": "未连接到服务端，知识库没有创建",
   "knowledge.index.badge": "仅关键词检索 · {{embedded}}/{{chunks}} 段已建索引",
   "knowledge.index.degraded.title": "语义索引未完成",
   "knowledge.index.degraded.description":

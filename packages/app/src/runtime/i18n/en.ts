@@ -2157,6 +2157,8 @@ export const dict = {
   "knowledge.import.uploadFailed": "Saved locally, but the server copy failed: {{message}}",
   "knowledge.remove.failed": "Could not remove these documents from the server: {{message}}",
   "knowledge.delete.failed": "Could not delete the server copy: {{message}}",
+  "knowledge.create.failed": "Could not create the knowledge library: {{message}}",
+  "knowledge.create.unavailable": "Not connected to the server, so the knowledge library was not created",
   "knowledge.index.badge": "Keyword search only · {{embedded}}/{{chunks}} passages indexed",
   "knowledge.index.degraded.title": "Semantic index incomplete",
   "knowledge.index.degraded.description":

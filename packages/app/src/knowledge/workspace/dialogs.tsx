@@ -141,12 +141,26 @@ function NewLibrary() {
     const trimmed = name().trim()
 
     if (!trimmed) return
-    void ws.knowledge.libraries.create(trimmed, about().trim()).then((id) => {
-      if (!id) return
-      ws.ui.closeDialog()
-      ws.openLibrary(id)
-      ws.ui.notify(language.t("knowledge.workspace.toast.libraryCreated", { name: trimmed }))
-    })
+    void ws.knowledge.libraries
+      .create(trimmed, about().trim())
+      .then((id) => {
+        // No connection means the server never received the request, so say so instead of closing silently.
+        if (!id) {
+          ws.ui.notify(language.t("knowledge.create.unavailable"))
+          return
+        }
+        ws.ui.closeDialog()
+        ws.openLibrary(id)
+        ws.ui.notify(language.t("knowledge.workspace.toast.libraryCreated", { name: trimmed }))
+      })
+      .catch((error) => {
+        // The dialog stays open on failure: the name is still there to retry with.
+        ws.ui.notify(
+          language.t("knowledge.create.failed", {
+            message: error instanceof Error ? error.message : String(error),
+          }),
+        )
+      })
   }
 
   return (

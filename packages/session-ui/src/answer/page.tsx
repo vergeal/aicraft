@@ -1355,7 +1355,9 @@ function GroupSeat(props: {
     props.group.members.some((key) => rows?.open(key) === true) ||
     props.group.items.some((item) => item.kind === "repeat" && rows?.open(item.key) === true)
 
-  const open = () => props.open ?? (live() || readerOpened())
+  // Standard keeps the process on its headings: a live step names what it is doing on the line and opens only when the
+  // reader asks. The reading modes open a running step themselves. Opening a row inside it keeps it open regardless.
+  const open = () => props.open ?? ((props.view !== "standard" && live()) || readerOpened())
 
   const activity = () => props.group.running ?? props.group.counts[0]?.kind ?? "thinking"
 

@@ -107,6 +107,10 @@ story("caps a long settled run and resumes where the reader stopped", async ({ m
 
 story("caps a running step and follows its newest row", async ({ mount, page }) => {
   const root = await mount("answer-page--live-capped")
+
+  // Standard leaves a running step on its heading; the reader opens it to watch the stream.
+  await root.locator('[data-slot="answer-group"] button').first().click()
+
   const body = root.locator('[data-slot="answer-group-body"][data-capped]').first()
 
   await expect(body).toHaveAttribute("data-overflowing", "")
@@ -140,17 +144,17 @@ story("keeps a running step's thought out of its heading once open", async ({ mo
   const group = root.locator('[data-slot="answer-group"]').first()
   const heading = group.locator(":scope > button")
 
-  // A running step opens itself, and the thought row inside already carries the text it is thinking.
+  // Standard leaves a running step closed, so its heading is the only place the running line can speak.
+  await expect(heading).toHaveAttribute("aria-expanded", "false")
+  await expect(heading).toContainText("第 40 段")
+
+  // Opened, the thought row below carries that line and the heading stops repeating it.
+  await heading.click()
   await expect(heading).toHaveAttribute("aria-expanded", "true")
   await expect(
     root.locator('[data-slot="answer-row"][data-kind="reasoning"] [data-slot="answer-row-summary"]'),
   ).toContainText("第 40 段")
   await expect(heading).not.toContainText("第 40 段")
-
-  // Collapsed, the heading is the only place the running line can speak.
-  await heading.click()
-  await expect(heading).toHaveAttribute("aria-expanded", "false")
-  await expect(heading).toContainText("第 40 段")
 })
 
 story("caps a long thought and scrolls it in place", async ({ mount, page }) => {
@@ -484,8 +488,11 @@ story("renders the running turn without a settled header", async ({ mount, page 
   await expect(root.locator('[data-slot="answer-running"]')).toHaveCount(1)
   await expect(root.locator('[data-component="text-shimmer"][data-active="true"]').first()).toBeVisible()
 
-  // The running step opens itself, so its rows are already in the document.
-  await expect(running.locator('[data-slot="answer-group"] button').first()).toHaveAttribute("aria-expanded", "true")
+  // Standard leaves the running step on its heading; the reader opens it to read its rows.
+  const step = running.locator('[data-slot="answer-group"] button').first()
+  await expect(step).toHaveAttribute("aria-expanded", "false")
+  await step.click()
+  await expect(step).toHaveAttribute("aria-expanded", "true")
   await running.locator("[data-disclosure-row]").first().click()
   await expect(root.locator('[data-slot="answer-disclosure"][data-state="running"]')).toHaveCount(1)
   await expect(root.locator('[data-slot="answer-reasoning-spinner"]')).toHaveCount(1)
@@ -752,7 +759,8 @@ story("folds a settled turn even when the reader opened a step inside it", async
   await mount("answer-page--reader-opened-step")
   const window = page.getByTestId("answer-window")
 
-  // The reader is reading a step inside the running turn.
+  // The reader opens a step inside the running turn, then a row in it.
+  await window.locator('[data-slot="answer-group"] button').first().click()
   const row = window.locator('[data-slot="answer-row"][data-kind="tool"] [data-disclosure-row]').last()
   await row.click()
   await expect(window.locator('[data-slot="answer-io-card"]')).toHaveCount(1)

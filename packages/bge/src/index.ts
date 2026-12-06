@@ -153,11 +153,31 @@ export function buildServerArgs(options: ManagedOptions): string[] {
   ]
 }
 
+/**
+ * The managed server belongs to this process, not to whichever Location, session or plugin happened
+ * to ask first: those scopes come and go while the server keeps serving. Tying it to the host here
+ * means nothing above can kill it mid-life, and quitting the host does not leave a 100+ MB stray
+ * behind for the next start to adopt.
+ */
+const children = new Set<ReturnType<typeof spawn>>()
+let keepsChildren = false
+
+function keepWithHost(child: ReturnType<typeof spawn>) {
+  children.add(child)
+  child.once("exit", () => children.delete(child))
+  if (keepsChildren) return
+  keepsChildren = true
+  process.once("exit", () => {
+    for (const running of children) running.kill()
+  })
+}
+
 export async function createManagedEmbedder(options: ManagedOptions): Promise<{ embedder: Embedder; stop: () => void }> {
   const args = buildServerArgs(options)
   // Windows opens a console window for every spawned console process; embedding is a background
   // service, so hide it. The option is ignored on other platforms.
   const child = spawn(args[0], args.slice(1), { stdio: "ignore", windowsHide: true })
+  keepWithHost(child)
   // A failed spawn (missing execute bit, wrong architecture, a half-written download) is emitted
   // as an event; without a listener it becomes an uncaught exception and takes the backend down
   // instead of degrading to the lexical channel.
@@ -295,16 +315,32 @@ export async function createEmbedder(): Promise<{ embedder: Embedder; stop: () =
  * duplicated, which is what a restarted backend meets when the previous one left the process behind.
  *
  * The promise lives on `globalThis` because a bundled host can include this module twice (one copy
- * per entry chunk); a module-scoped variable would then allow two spawns on the same port. Failures
- * are memoized too: a missing or broken runtime is a deployment fault, not something to retry on
- * every retrieval.
+ * per entry chunk); a module-scoped variable would then allow two spawns on the same port. A failed
+ * start is not kept: a missing or broken runtime is often temporary (a model still downloading, a
+ * port a dying process has not released), and the vector channel has to come back on its own the
+ * next time somebody needs it.
  */
 const MANAGED = Symbol.for("aicraft.bge.managedEmbedder")
 
 export function ensureEmbedder(): Promise<{ embedder: Embedder; stop: () => void } | undefined> {
   const holder = globalThis as { [MANAGED]?: ReturnType<typeof startEmbedder> }
-  holder[MANAGED] ??= startEmbedder()
+  holder[MANAGED] ??= startEmbedder().catch((error) => {
+    delete holder[MANAGED]
+    throw error
+  })
   return holder[MANAGED]
+}
+
+/**
+ * Drops the shared client once the process behind it stopped answering, so the next caller resolves
+ * the runtime again and starts the managed server. A runtime this process owns is stopped first; an
+ * adopted one reports a no-op stop and stays with its owner.
+ */
+export function forgetEmbedder(): void {
+  const holder = globalThis as { [MANAGED]?: ReturnType<typeof startEmbedder> }
+  const previous = holder[MANAGED]
+  delete holder[MANAGED]
+  if (previous !== undefined) void previous.then((runtime) => runtime?.stop()).catch(() => undefined)
 }
 
 /** The embedder alone, for consumers that read it but do not own its process. */

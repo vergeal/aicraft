@@ -13,6 +13,7 @@ export {
   createServerEmbedder,
   DIMENSIONS,
   ensureEmbedder,
+  forgetEmbedder,
   MODEL,
   probeServer,
   QUERY_PREFIX,

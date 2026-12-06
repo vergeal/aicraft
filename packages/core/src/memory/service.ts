@@ -10,7 +10,7 @@ import {
   type TurnDecision,
 } from "@aicraft/memory"
 import { ConfigMemory } from "@aicraft/schema/config/memory"
-import { Cause, Context, Effect, Layer, Scope } from "effect"
+import { Cause, Context, Effect, Layer } from "effect"
 import { makeLocationNode } from "@aicraft/util/effect/app-node"
 import { Config } from "../config.js"
 import { Database } from "../database/database.js"
@@ -69,6 +69,9 @@ const layer = Layer.effect(
     const config = yield* Config.Service
     const store = createSqlStore(db)
 
+    // The runtime is shared by every Location, by knowledge and by the server's own boot step, and it
+    // belongs to the process. This layer is rebuilt whenever a Location is evicted or reopened, so it
+    // must never stop the server: doing that killed the vector channel out from under everyone else.
     const embedding = yield* Effect.tryPromise(() => MemoryEmbedding.ensureEmbedder()).pipe(
       Effect.catchCause((cause) =>
         Effect.logError("memory embedding unavailable; vector channel disabled", { cause: Cause.pretty(cause) }).pipe(
@@ -76,13 +79,6 @@ const layer = Layer.effect(
         ),
       ),
     )
-    if (embedding !== undefined) {
-      const scope = yield* Effect.scope
-      yield* Scope.addFinalizer(
-        scope,
-        Effect.sync(() => embedding.stop()),
-      )
-    }
 
     const settings = fromConfig(Config.latest(config.snapshot(), "memory"))
     const subsystem = createSubsystem({

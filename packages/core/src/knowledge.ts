@@ -7,7 +7,7 @@ import type { EffectDrizzleQueryError } from "drizzle-orm/effect-core/errors"
 import { Node, makeGlobalNode } from "@aicraft/util/effect/app-node"
 import type { LayerNode } from "@aicraft/util/effect/layer-node"
 import { Knowledge as KnowledgeSchema } from "@aicraft/schema/knowledge"
-import { resolveEmbedding, sharedEmbedder } from "#embedding"
+import { forgetEmbedder, resolveEmbedding, sharedEmbedder } from "#embedding"
 import { Database } from "./database/database.js"
 import {
   KnowledgeChunkTable,
@@ -313,17 +313,20 @@ const layer = Layer.effect(
      */
     const embedChunks = Effect.fn("Knowledge.embedChunks")(function* (libraryID: string) {
       const configured = resolveEmbedding() !== undefined
-      const embedder = yield* Effect.tryPromise(() => sharedEmbedder()).pipe(
+      const shared = yield* Effect.tryPromise(() => sharedEmbedder()).pipe(
         Effect.catch(() => Effect.succeed(undefined)),
       )
-      if (!embedder) {
+      if (!shared) {
         if (!configured) return { unavailable: false, embedded: 0, rejected: 0 }
         yield* Effect.logError("knowledge.embedding.unavailable", { libraryID })
         return { unavailable: true, embedded: 0, rejected: 0 }
       }
 
+      let embedder = shared
       const refused = new Set<number>()
       let embedded = 0
+      /** One rebuild per run: a runtime that dies twice is a real outage, not a stale handle. */
+      let revived = false
 
       while (true) {
         const pending = yield* db
@@ -347,11 +350,26 @@ const layer = Layer.effect(
         const batch = yield* Effect.tryPromise(() => embedDescending(embedder, pending))
         embedded += batch.vectors.size
 
-        // Every slice in the batch failed at the transport level: the runtime is unreachable, and a
-        // ready-but-empty index is exactly the silent degradation this check exists to prevent.
+        // Every slice in the batch failed at the transport level, so the client points at a process
+        // that is gone. Forget it and resolve again: the next pass adopts a server that recovered or
+        // starts the managed one, instead of leaving the library unindexed until somebody restarts.
         if (batch.unreachable) {
-          yield* Effect.logError("knowledge.embedding.unreachable", { libraryID })
-          return { unavailable: true, embedded, rejected: refused.size }
+          if (revived) {
+            yield* Effect.logError("knowledge.embedding.unreachable", { libraryID })
+            return { unavailable: true, embedded, rejected: refused.size }
+          }
+          revived = true
+          yield* Effect.logWarning("knowledge.embedding.restarting", { libraryID })
+          forgetEmbedder()
+          const recovered = yield* Effect.tryPromise(() => sharedEmbedder()).pipe(
+            Effect.catch(() => Effect.succeed(undefined)),
+          )
+          if (!recovered) {
+            yield* Effect.logError("knowledge.embedding.unreachable", { libraryID })
+            return { unavailable: true, embedded, rejected: refused.size }
+          }
+          embedder = recovered
+          continue
         }
 
         for (const id of batch.rejected) refused.add(id)

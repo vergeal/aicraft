@@ -48,6 +48,8 @@ export async function ensureEmbedder(): Promise<{ embedder: Embedder; stop: () =
   return undefined
 }
 
+export function forgetEmbedder(): void {}
+
 export async function sharedEmbedder(): Promise<Embedder | undefined> {
   return undefined
 }

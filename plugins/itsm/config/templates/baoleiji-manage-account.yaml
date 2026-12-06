@@ -10,7 +10,8 @@ source:
   modelId: 8bc6b3c54537492583a6a984b180e9ae
   serviceItemId: 1be312e3bd3e4e6da5115fd851c292f6
   catalogId: 6073dd99131940328c5b7c64adcaf48f
-  # ITSM 没有独立登录入口，只能从 OA 工作台点「IT服务」带会话跳进来。
+  # ITSM 没有独立登录入口：拿 OA 的 token 换一张单点票据，直接换成 ITSM 会话；
+  # 工作台上点「IT服务」只是接口不通时的兜底。
   oaUrl: https://oa.changhong.com/
   createUrl: https://itsm.changhong.com:18081/docp/dosm/dosm/orderCreate?modelId=8bc6b3c54537492583a6a984b180e9ae&showType=create&catalogId=6073dd99131940328c5b7c64adcaf48f&testFlag=0&serviceItemId=1be312e3bd3e4e6da5115fd851c292f6
 

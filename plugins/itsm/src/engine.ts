@@ -11,6 +11,7 @@ import { join } from "node:path"
 
 export type Event =
   | { t: "run.start"; template: string }
+  | { t: "run.enter"; via: "reuse" | "sso" | "page" }
   | { t: "step.start"; id: string }
   | { t: "step.done"; id: string; ms: number; detail?: unknown }
   | { t: "step.skip"; id: string; why: string }
@@ -275,17 +276,30 @@ async function relate(
     // 表格工具栏上的按钮和某个表单项里的同名按钮长得不一样，只有工具栏那个能开弹窗。
     const button = buttons.find((b) => b.className.includes('dosm-btn')) ?? buttons[0];
     if (!button) return no('locator', { button: ${JSON.stringify(spec.open)} });
-    tapEvent(button);
-    const modal = await waitFor(() => {
-      const found = Array.from(document.querySelectorAll('.ant-modal-wrap')).find((x) => getComputedStyle(x).display !== 'none' && x.innerText.includes(${JSON.stringify(spec.modalTitle)}));
-      // 表格行渲染出来之前，工具栏按钮的事件还没绑好，点了没反应。
-      return found && found.querySelector('tbody tr') ? found : undefined;
-    }, 20000);
-    if (!modal) return no('locator', { modal: ${JSON.stringify(spec.modalTitle)} });
-    return { total: (modal.innerText.match(/共\\s*(\\d+)\\s*条/) || [])[1] };
+    const modal = () =>
+      Array.from(document.querySelectorAll('.ant-modal-wrap')).find(
+        (x) => getComputedStyle(x).display !== 'none' && x.innerText.includes(${JSON.stringify(spec.modalTitle)}),
+      );
+    // 页面刚导航完，工具栏按钮的 React 事件可能还没绑上，点了没反应；换着方式再点。
+    // 已经开了就别再点，第二下会把弹窗关掉。
+    for (let attempt = 1; attempt <= 3 && !modal(); attempt++) {
+      if (attempt === 2) button.click();
+      else tapEvent(button);
+      await waitFor(() => (modal() ? true : undefined), 2000);
+    }
+    // 弹窗出来了还要等表格把条数算出来，不然筛选前拿不到基线。
+    const hit = await waitFor(
+      () => {
+        const found = modal();
+        return found && /共\\s*\\d+\\s*条/.test(found.innerText) ? found : undefined;
+      },
+      10000,
+    );
+    if (!hit) return no('locator', { modal: ${JSON.stringify(spec.modalTitle)}, opened: modal() !== undefined });
+    return { total: (hit.innerText.match(/共\\s*(\\d+)\\s*条/) || [])[1] };
   `,
   )
-  unwrap(step, opened)
+  const before = unwrap(step, opened) as unknown as { total?: string }
 
   const filterButton = unwrap(
     step,
@@ -419,29 +433,41 @@ async function relate(
     unwrap(step, typed)
   }
 
-  const filtered = await page<{ ok: true } | { err: string; detail?: unknown }>(
+  const filtered = await page<{ x: number; y: number; panel: string } | { err: string; detail?: unknown }>(
     drive,
     tabID,
     `
     const buttons = Array.from(document.querySelectorAll('button')).filter((b) => b.offsetParent && b.innerText.trim() === '确定');
+    const panel = Array.from(document.querySelectorAll('.ant-modal-title')).find((x) => x.innerText.trim() === '筛选条件')?.closest('.ant-modal');
     const confirm = buttons.find((b) => b.closest('.ant-modal')?.querySelector('.ant-modal-title')?.innerText.trim() === '筛选条件');
     if (!confirm) return no('locator', { confirm: '筛选条件' });
     const rect = confirm.getBoundingClientRect();
-    return { x: Math.round(rect.x + rect.width / 2), y: Math.round(rect.y + rect.height / 2) };
+    return {
+      x: Math.round(rect.x + rect.width / 2),
+      y: Math.round(rect.y + rect.height / 2),
+      panel: panel ? panel.innerText.replace(/\\s+/g, ' ').slice(0, 400) : '',
+    };
   `,
   )
-  const confirmAt = unwrap(step, filtered) as unknown as { x: number; y: number }
+  const confirmAt = unwrap(step, filtered) as unknown as { x: number; y: number; panel: string }
   await drive.clickAt(tabID, confirmAt.x, confirmAt.y, {})
 
-  // 记一下筛选之后弹窗里到底剩多少条：这一条数不对，后面全选回填的就是全表。
-  const filteredTotal = await page<{ total?: string }>(
+  // 筛选没生效时条数还是原来的：等它变；不变就把面板内容带出来，别把整张表回填进去。
+  const applied = await page<{ total: string } | { err: string; detail?: unknown }>(
     drive,
     tabID,
     `
-    const modal = await waitFor(() => Array.from(document.querySelectorAll('.ant-modal-wrap')).find((x) => getComputedStyle(x).display !== 'none' && x.innerText.includes(${JSON.stringify(spec.modalTitle)})));
-    return { total: modal ? (modal.innerText.match(/共\\s*(\\d+)\\s*条/) || [])[1] : undefined };
+    const modal = () => Array.from(document.querySelectorAll('.ant-modal-wrap')).find((x) => getComputedStyle(x).display !== 'none' && x.innerText.includes(${JSON.stringify(spec.modalTitle)}));
+    const total = await waitFor(() => {
+      const found = modal();
+      const current = found && found.innerText.match(/共\\s*(\\d+)\\s*条/);
+      return current && current[1] !== ${JSON.stringify(String(before.total ?? ""))} ? current[1] : undefined;
+    }, 15000);
+    if (!total) return no('locator', { filter: 'no-effect', panel: ${JSON.stringify(confirmAt.panel)} });
+    return { total };
   `,
-  ).catch(() => ({ total: undefined }))
+  )
+  const filteredTotal = unwrap(step, applied) as unknown as { total: string }
 
   const selected = await page<{ ok: true; total: string } | { err: string; detail?: unknown }>(
     drive,
@@ -616,7 +642,6 @@ async function ensurePage(
 ): Promise<number | undefined> {
   const prefix = String(template.target.urlPrefix)
   const createUrl = String(template.source.createUrl)
-  const oaUrl = String(template.source.oaUrl)
   const fail = (code: Code, detail: unknown) => {
     emit({ t: "needs_human", id: "page", code, detail })
     return undefined
@@ -626,23 +651,12 @@ async function ensurePage(
   const listed = await drive.tabs().catch(() => undefined)
   if (listed === undefined) return fail("PAGE_UNAVAILABLE", { browser: "unreachable" })
 
-  // ITSM 没有独立登录入口，只能从 OA 工作台点「IT服务」跳进来。已经有 ITSM 标签页就直接接着用。
+  // 已经有 ITSM 标签页且会话还在，就直接接着用；否则用接口换票进来，接口不成就点页面兜底。
   const existing = listed.tabs.find((tab) => tab.url.startsWith(prefix))
-  let tab: number
-  if (existing === undefined) {
-    const entered = await enterFromOa(drive, template, profile, emit)
-    if (entered === undefined) return undefined
-    tab = entered
-  } else {
-    tab = existing.id
-  }
-  // 命中的 tab 可能已经 SPA 跳到别的页面了，不在创建页就拉回来。
-  if ((await state(drive, tab)) !== "ready") await drive.navigate(tab, createUrl).catch(() => undefined)
-
-  const settled = await state(drive, tab, 20000)
-  // 刚从 OA 跳进来还是登录页，说明单点没换到会话：这不是脚本能自己解决的，等人处理。
-  if (settled === "login") return fail("NEED_LOGIN", { url: oaUrl, why: "itsm-sso" })
-  if (settled !== "ready") return fail("PAGE_UNAVAILABLE", { state: settled })
+  const reuse = existing === undefined ? undefined : await landOnForm(drive, existing.id, createUrl)
+  if (reuse !== undefined) emit({ t: "run.enter", via: "reuse" })
+  const tab = reuse ?? (await enterFromOa(drive, template, profile, emit))
+  if (tab === undefined) return undefined
 
   // 创建页没提交就可丢弃：上一次运行留下的资源和草稿一并清掉，重新来。
   const stale = await page<{ count: number }>(
@@ -682,34 +696,122 @@ function refsOf(content: string): Ref[] {
  * OA 的登录态只活在那个标签页的内存里：另开一个标签页就是未登录。
  * 所以登录和「点 IT服务 跳 ITSM」必须在同一个标签页里完成。
  */
-async function enterFromOa(
+/**
+ * 拿到一张用于 ITSM 的票据：拿 OA 的 JWT 去 singleLoginServlet 换，返回一段自动提交的表单。
+ * 这条路不碰页面，登录态在 localStorage 里就够。
+ */
+async function ticketFromOa(drive: Drive, tabID: number, token: string, service: string, itsm: string) {
+  const authUrl = `${itsm}/douc_support/sso/proxy/authenticationUrl`
+  const asked = await page<{ ticket: string | null }>(
+    drive,
+    tabID,
+    `
+    // servlet 和 OA 同源，直接走相对路径。
+    const res = await fetch('/api1/singleLoginServlet', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        op: 'getLoginData',
+        token: ${JSON.stringify(token)},
+        root: { sys: 'itsmnew', url: ${JSON.stringify(authUrl)} + '?service=' + encodeURIComponent(${JSON.stringify(service)}) },
+      }),
+    });
+    const html = await res.text();
+    return { ticket: (html.match(/value='([^']+)'/) ?? [])[1] ?? null };
+  `,
+  ).catch(() => undefined)
+  return asked?.ticket ?? undefined
+}
+
+/**
+ * 把票据换成 ITSM 会话。响应不是直接落地，而是一串 302 经过 proxy.html 中转，
+ * 所以必须让浏览器真的提交表单并等它跳完，用 fetch 跟不过去。
+ */
+async function authenticate(drive: Drive, tabID: number, ticket: string) {
+  // 表单一提交，当前文档就被销毁，evaluate 的回包很可能直接抛错；这不是失败，别拿它当判据。
+  await page<boolean>(
+    drive,
+    tabID,
+    `
+    const form = document.createElement('form');
+    form.method = 'POST';
+    form.action = location.origin + '/docp/douc_support/sso/proxy/authentication';
+    const input = document.createElement('input');
+    input.type = 'hidden';
+    input.name = 'token';
+    input.value = ${JSON.stringify(ticket)};
+    form.appendChild(input);
+    document.body.appendChild(form);
+    form.submit();
+    return true;
+  `,
+  ).catch(() => undefined)
+  return (await waitApp(drive, tabID, 20000)) !== undefined
+}
+
+/** 跳转是浏览器自己走的，页面里没有可观察的 DOM；只能在标签页列表上等它落到应用路由。 */
+async function waitApp(drive: Drive, tabID: number, limit: number) {
+  const deadline = Date.now() + limit
+  while (Date.now() < deadline) {
+    const hit = (await drive.tabs()).tabs.find((tab) => tab.id === tabID && /\/docp\/#\//u.test(tab.url))
+    if (hit !== undefined) return hit.url
+    await new Promise((resolve) => setTimeout(resolve, 300))
+  }
+  return undefined
+}
+
+function oaToken(drive: Drive, tabID: number) {
+  return page<{ token: string | null }>(drive, tabID, "return { token: localStorage.getItem('xm-accessToken') };")
+    .then((value) => (value.token ? value.token : undefined))
+    .catch(() => undefined)
+}
+
+function itsmOrigin(template: Record<string, any>) {
+  return new URL(String(template.target.urlPrefix)).origin
+}
+
+/** OA 那一侧：优先读已有的 JWT，读不到才真的登一次页面。 */
+async function oaSession(
   drive: Drive,
-  template: Record<string, any>,
+  oaUrl: string,
   profile: Record<string, any>,
   emit: (event: Event) => void,
 ): Promise<number | undefined> {
-  const oaUrl = String(template.source.oaUrl)
   const host = new URL(oaUrl).host
-  const live = (await drive.tabs()).tabs.find((tab) => tab.url.includes(host) && tab.url.includes("#/sd-frame"))
-  let oa: number
+  const live = (await drive.tabs()).tabs.find((tab) => tab.url.includes(host))
+  let tab: number
   if (live !== undefined) {
-    oa = live.id
+    tab = live.id
   } else {
     const opened = await drive.open({ url: oaUrl }).catch(() => undefined)
     if (opened === undefined) {
       emit({ t: "needs_human", id: "enter", code: "PAGE_UNAVAILABLE", detail: { open: oaUrl } })
       return undefined
     }
-    oa = opened.id
-    const phase = await oaPhase(drive, oa, 20000)
-    if (phase === "other") {
-      emit({ t: "needs_human", id: "enter", code: "PAGE_UNAVAILABLE", detail: { oa: phase } })
-      return undefined
-    }
-    if (phase === "login" && !(await oaLogin(drive, oa, profile, emit))) return undefined
+    tab = opened.id
   }
 
-  // 工作台上的「IT服务」是 ITSM 的唯一入口：点它才会带着 OA 会话开出一个已登录的 ITSM 标签页。
+  if ((await oaToken(drive, tab)) !== undefined) return tab
+  const phase = await oaPhase(drive, tab, 20000)
+  if (phase === "other") {
+    emit({ t: "needs_human", id: "enter", code: "PAGE_UNAVAILABLE", detail: { oa: phase } })
+    return undefined
+  }
+  if (phase === "login" && !(await oaLogin(drive, tab, profile, emit))) return undefined
+  return tab
+}
+
+/** 页面路径只做兜底：工作台上的「IT服务」会带着 OA 会话开出一个已登录的 ITSM 标签页。 */
+async function clickItsm(
+  drive: Drive,
+  template: Record<string, any>,
+  oa: number,
+  emit: (event: Event) => void,
+): Promise<number | undefined> {
+  if ((await oaPhase(drive, oa, 20000)) !== "home") {
+    emit({ t: "needs_human", id: "enter", code: "NEED_LOGIN", detail: { oa: "workbench" } })
+    return undefined
+  }
   const seen = new Set((await drive.tabs()).tabs.map((tab) => tab.id))
   if (!(await clickText(drive, oa, "IT服务"))) {
     emit({ t: "needs_human", id: "enter", code: "LOCATOR_MISMATCH", detail: { entry: "IT服务" } })
@@ -721,6 +823,54 @@ async function enterFromOa(
     return undefined
   }
   return itsm
+}
+
+/**
+ * 必须真的拉到创建页再判：标签页停在上一次的旧文档上时状态照样是 ready，
+ * 但服务端会话可能已经过期，只有重新加载才看得出来。
+ */
+async function landOnForm(drive: Drive, tabID: number, createUrl: string) {
+  await drive.navigate(tabID, createUrl).catch(() => undefined)
+  return (await state(drive, tabID, 20000)) === "ready" ? tabID : undefined
+}
+
+async function enterFromOa(
+  drive: Drive,
+  template: Record<string, any>,
+  profile: Record<string, any>,
+  emit: (event: Event) => void,
+): Promise<number | undefined> {
+  const oaUrl = String(template.source.oaUrl)
+  const createUrl = String(template.source.createUrl)
+  const prefix = String(template.target.urlPrefix)
+
+  const oa = await oaSession(drive, oaUrl, profile, emit)
+  if (oa === undefined) return undefined
+
+  // 换票优先：不点页面、不开新标签、不要验证码，看起来就像直接打开了表单页。
+  const token = await oaToken(drive, oa)
+  const ticket = token === undefined ? undefined : await ticketFromOa(drive, oa, token, createUrl, itsmOrigin(template))
+  if (ticket !== undefined) {
+    const liveTab = (await drive.tabs()).tabs.find((item) => item.url.startsWith(prefix))?.id
+    const tab = liveTab ?? (await drive.open({ url: `${itsmOrigin(template)}/docp/` }).catch(() => undefined))?.id
+    if (tab !== undefined && (await authenticate(drive, tab, ticket))) {
+      const landed = await landOnForm(drive, tab, createUrl)
+      if (landed !== undefined) {
+        emit({ t: "run.enter", via: "sso" })
+        return landed
+      }
+    }
+  }
+
+  const itsm = await clickItsm(drive, template, oa, emit)
+  if (itsm === undefined) return undefined
+  const landed = await landOnForm(drive, itsm, createUrl)
+  if (landed !== undefined) {
+    emit({ t: "run.enter", via: "page" })
+    return landed
+  }
+  emit({ t: "needs_human", id: "enter", code: "NEED_LOGIN", detail: { url: oaUrl, why: "itsm-sso" } })
+  return undefined
 }
 
 async function oaLogin(
@@ -751,7 +901,7 @@ async function oaLogin(
   }
 
   const db = join(homedir(), "Documents", "CHFile", `cs${account}`, "chatmsg.db")
-  const before = latestCode(db)
+  const before = latestCodeId(db)
 
   const form = refsOf((await drive.snapshot(tabID, 3000)).content)
   const accountRef = form.find((item) => item.role === "input" && item.extra.includes("type=text"))?.ref
@@ -764,37 +914,80 @@ async function oaLogin(
   await drive.fill(tabID, accountRef, account).catch(() => undefined)
   await drive.fill(tabID, passwordRef, password).catch(() => undefined)
 
-  if (!(await clickText(drive, tabID, "获取虹云通验证码"))) {
-    emit({ t: "needs_human", id: "login", code: "LOCATOR_MISMATCH", detail: { field: "获取虹云通验证码" } })
-    return false
-  }
+  // 验证码是按风控给的：认过的设备上根本没这一格，别硬要。
+  // 判据只能看 placeholder：snapshot 里 input 的名字是它的值，不是 placeholder。
+  const needCode = await page<boolean>(
+    drive,
+    tabID,
+    `return Array.from(document.querySelectorAll('input')).some((i) => (i.placeholder ?? '').includes('虹云通验证码'));`,
+  ).catch(() => false)
 
-  const code = await waitCode(db, before.id, 60_000)
-  if (code === undefined) {
-    emit({ t: "needs_human", id: "login", code: "NEED_LOGIN", detail: { why: "code", hint: "虹云通没收到验证码" } })
-    return false
-  }
+  if (needCode) {
+    const spot = await page<{ x: number; y: number } | null>(
+      drive,
+      tabID,
+      `
+      const el = Array.from(document.querySelectorAll('span, div, a, button'))
+        .filter((e) => e.innerText.trim() === '获取虹云通验证码' && e.offsetParent !== null && e.getBoundingClientRect().width > 0)
+        .pop();
+      if (!el) return null;
+      const rect = el.getBoundingClientRect();
+      return { x: Math.round(rect.x + rect.width / 2), y: Math.round(rect.y + rect.height / 2) };
+    `,
+    )
+    if (spot === null) {
+      emit({ t: "needs_human", id: "login", code: "LOCATOR_MISMATCH", detail: { field: "获取虹云通验证码" } })
+      return false
+    }
+    // 这一下要真的点：合成事件在 OA 上不生效。
+    await drive.clickAt(tabID, spot.x, spot.y, {})
 
-  const after = refsOf((await drive.snapshot(tabID, 3000)).content)
-  const codeRef = after
-    .filter((item) => item.role === "input" && item.extra.includes("type=text") && item.name === "")
-    .map((item) => item.ref)
-    .pop()
-  if (codeRef === undefined) {
-    emit({ t: "needs_human", id: "login", code: "LOCATOR_MISMATCH", detail: { field: "验证码" } })
-    return false
+    const code = await waitCode(db, before, 60_000)
+    if (code === undefined) {
+      emit({ t: "needs_human", id: "login", code: "NEED_LOGIN", detail: { why: "code", hint: "虹云通没收到验证码" } })
+      return false
+    }
+
+    const after = refsOf((await drive.snapshot(tabID, 3000)).content)
+    // 验证码框是账号之外那个 type=text：它的名字是框里的旧值，认不出来，只能靠这个区分。
+    const codeRef = after
+      .filter((item) => item.role === "input" && item.extra.includes("type=text") && item.name !== account)
+      .map((item) => item.ref)
+      .pop()
+    if (codeRef === undefined) {
+      emit({ t: "needs_human", id: "login", code: "LOCATOR_MISMATCH", detail: { field: "验证码" } })
+      return false
+    }
+    await drive.fill(tabID, codeRef, code).catch(() => undefined)
   }
-  await drive.fill(tabID, codeRef, code).catch(() => undefined)
 
   if (!(await clickText(drive, tabID, "登录"))) {
     emit({ t: "needs_human", id: "login", code: "LOCATOR_MISMATCH", detail: { field: "登录" } })
     return false
   }
 
-  const done = await oaPhase(drive, tabID, 25000)
-  if (done === "home") return true
-  emit({ t: "needs_human", id: "login", code: "NEED_LOGIN", detail: { why: "rejected", phase: done } })
+  // 点完「登录」页面还在原地跳一会儿，不能拿当前的 phase 当结果；等它真的进工作台。
+  if (await waitHome(drive, tabID, 25000)) return true
+  emit({ t: "needs_human", id: "login", code: "NEED_LOGIN", detail: { why: "rejected", phase: "login" } })
   return false
+}
+
+/** 等 OA 从登录页落到工作台：跳转会换文档，观察要分段重来。 */
+async function waitHome(drive: Drive, tabID: number, limit: number) {
+  const deadline = Date.now() + limit
+  for (;;) {
+    const remaining = deadline - Date.now()
+    if (remaining <= 0) return false
+    const hit = await page<boolean>(
+      drive,
+      tabID,
+      `
+      const ok = await waitFor(() => (/#\\/sd-frame/u.test(location.href) ? true : undefined), ${Math.min(3000, remaining)});
+      return ok === true;
+    `,
+    ).catch(() => false)
+    if (hit) return true
+  }
 }
 
 /** 登录页和登录后的工作台都靠 hash 路由区分，登录页没有 .dosm-form-item，不能复用 ITSM 那套判断。 */
@@ -872,8 +1065,23 @@ function queryCode(db: string, after: number) {
   }
 }
 
-function latestCode(db: string) {
-  return queryCode(db, 0) ?? { id: 0, code: "" }
+/** 当前最新一条验证码的 Id：等到比它更大的那条，才是这次新发的。 */
+function latestCodeId(db: string) {
+  try {
+    const store = new Database(db, { readonly: true })
+    try {
+      const row = store
+        .query<{ id: number | null }, []>(
+          "select max(Id) as id from chatmsg where Sender='biz_ch_oa' and MsgType=150",
+        )
+        .get()
+      return row?.id ?? 0
+    } finally {
+      store.close()
+    }
+  } catch {
+    return 0
+  }
 }
 
 /** 验证码是外部进程（虹云通）推过来的，没有 DOM 可观察，只能小间隔看本机消息库。 */

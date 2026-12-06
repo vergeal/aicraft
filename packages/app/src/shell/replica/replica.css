@@ -55,10 +55,6 @@
   --color-muted-surface: #f5f5f5;
   --color-border: rgb(0 0 0 / 10%);
   --color-divider: rgb(0 0 0 / 5%);
-  /* The panel edge sits on the vibrancy material rather than on an opaque sheet, where #eeeeee disappears into the
-     62% white tint. Six percent still vanished over a white wallpaper, so the glass variant carries ten percent,
-     enough to read at 1x without turning into a drawn outline. */
-  --color-divider-glass: rgb(0 0 0 / 10%);
   --color-text-primary: #3a3e3f;
   --color-text-main: #242424;
   --color-text-secondary: #858585;
@@ -179,8 +175,6 @@ html[data-os="windows"] {
   --color-icon-secondary: var(--v2-icon-icon-muted);
   --color-send-bg: var(--v2-background-bg-layer-04);
   --color-send-fg: var(--v2-text-text-contrast);
-  /* A dark glass surface swallows a dark divider the same way the light one swallows #eeeeee. */
-  --color-divider-glass: rgb(255 255 255 / 10%);
 
   /* A dark fill swallows the card's own edge, so the composer keeps a faint inner light along its boundary. */
   --shadow-composer:
@@ -315,18 +309,6 @@ html[data-replica-window="translucent"][data-color-scheme="dark"] [data-slot="re
     opacity 200ms cubic-bezier(0.2, 0, 0, 1);
 }
 
-/* The column's hairline continues through its head, so the seam runs the whole window and the three columns read as
-   three across the top as well as below it. */
-[data-slot="replica-titlebar-side"]:not([data-collapsed])::after {
-  content: "";
-  position: absolute;
-  inset-block: 0;
-  inset-inline-end: 0;
-  width: 0.5px;
-  background: var(--color-divider);
-  pointer-events: none;
-}
-
 [data-slot="replica-titlebar-side"] :where(button, a, input, [role="button"]) {
   -webkit-app-region: no-drag;
 }
@@ -366,7 +348,6 @@ html[data-replica-window="translucent"][data-color-scheme="dark"] [data-slot="re
   background: var(--v2-background-bg-base);
 }
 
-[data-replica]:has([data-component="markdown-mermaid"][data-fullscreen]) [data-slot="replica-titlebar-side"]::after,
 [data-replica]:has([data-component="markdown-mermaid"][data-fullscreen]) [data-slot="replica-titlebar-rule"] {
   opacity: 0;
 }
@@ -507,14 +488,6 @@ html[data-replica-window="translucent"] [data-slot="replica-titlebar"][data-empt
   overflow: hidden;
 }
 
-/* Only the glass shell needs the darker divider: an opaque sheet still shows #eeeeee against #ffffff. The window
-   bar's navigation segment carries the same divider so its hairline reads as one continuous seam with the column
-   below, which the reference harness draws as a single 0.5px rule between the sidebar and the centre. */
-html[data-replica-window="translucent"] [data-slot="replica-sidebar-slot"],
-html[data-replica-window="translucent"] [data-slot="replica-titlebar-side"] {
-  --color-divider: var(--color-divider-glass);
-}
-
 /* The navigation column carries the design system's own neutral set: secondary text is a mid grey, and hover and
    press are washes that lighten in dark mode and sit as an ink wash in light mode. They are declared on the column
    itself so the conversation beside it keeps its tokens untouched. */
@@ -535,9 +508,9 @@ html[data-color-scheme="dark"] [data-slot="replica-sidebar"] {
   --color-icon-secondary: #8f8f8f;
 }
 
-/* The sidebar and the content are two full-height columns of one surface. The card edge, gutter and rounded panel
-   are gone: the columns are separated by a 0.5px hairline drawn as an inset shadow, never a 1px border, so it stays
-   crisp at fractional device pixel ratios and never reads as a floating card. */
+/* The sidebar and the content are two full-height columns of one surface with no rule between them: the column's
+   own tint step is the only thing that separates the navigation from the workspace, so the two halves read as one
+   continuous window instead of two panels meeting at an edge. */
 [data-slot="replica-sidebar-slot"] {
   position: relative;
   display: flex;
@@ -548,22 +521,6 @@ html[data-color-scheme="dark"] [data-slot="replica-sidebar"] {
   transition:
     flex-basis 200ms cubic-bezier(0.2, 0, 0, 1),
     opacity 200ms cubic-bezier(0.2, 0, 0, 1);
-}
-
-/* The dividing hairline is painted as an overlay rather than a border or an inset shadow: children paint their own
-   backgrounds over both, while an absolutely positioned 0.5px strip stays on top and stays crisp. The slot already
-   sits below the title bar, so this only skips the workspace panel's own top gutter; adding the title bar height
-   again left a 48px gap under the bar where the two hairline segments no longer met. */
-[data-slot="replica-sidebar-slot"]::after {
-  content: "";
-  position: absolute;
-  z-index: 1;
-  inset-block-start: var(--shell-top-inset, 0px);
-  inset-block-end: 0;
-  inset-inline-end: 0;
-  width: 0.5px;
-  background: linear-gradient(to bottom, var(--color-divider), var(--color-divider) 88%, transparent);
-  pointer-events: none;
 }
 
 /* The workspace's own panels paint at z-index 10 and come later in the DOM than this handle, so they covered the
@@ -578,10 +535,6 @@ html[data-color-scheme="dark"] [data-slot="replica-sidebar"] {
   opacity: 0;
   overflow: hidden;
   pointer-events: none;
-}
-
-[data-slot="replica-sidebar-slot"][data-collapsed]::after {
-  display: none;
 }
 
 /* Dragging writes the width every frame, so the transition would lag behind the pointer: both the column and the
@@ -1295,18 +1248,15 @@ html:not([data-os="windows"]) [data-replica] [data-slot="replica-shell"]:has(#re
   }
 }
 
-/* The workbench border and the sidebar hairline sit on the chrome tint, where a 6% grey almost disappears. Step
-   the divider up so the panel edge stays visible. */
+/* The workbench border and the bar's rule sit on the chrome tint, where a 6% grey almost disappears. Step the
+   divider up so the panel edge stays visible. */
 @media (prefers-contrast: more) {
   [data-replica] {
     --color-divider: #c9c9c9;
-    /* The panel edge reads from its own glass token, so contrast has to deepen that one too. */
-    --color-divider-glass: rgb(0 0 0 / 30%);
   }
 
   [data-color-scheme="dark"] [data-replica] {
     --color-divider: rgb(255 255 255 / 30%);
-    --color-divider-glass: rgb(255 255 255 / 40%);
   }
 }
 
@@ -1518,10 +1468,6 @@ html[data-replica-window="translucent"] [data-slot="replica-titlebar"] {
   [data-replica] {
     color: CanvasText;
   }
-
-  [data-slot="replica-sidebar-slot"]::after {
-    background: CanvasText !important;
-  }
 }
 
 /* Windows: the caption strip is the navigation surface. The bar keeps only the column's own controls and the native
@@ -1559,14 +1505,6 @@ html[data-os="windows"] [data-slot="replica-titlebar-side"] {
    second canvas tint. */
 html[data-os="windows"] [data-slot="replica-main"] {
   background: var(--color-sidebar);
-}
-
-/* The panel's own fill and its top-left corner already close it off against the column, so the column's hairline would
-   only cut across that corner and draw a second edge beside it. The caption strip above continues the same column, so
-   its hairline goes too: the two surfaces run into each other without a seam. */
-html[data-os="windows"] [data-slot="replica-sidebar-slot"]::after,
-html[data-os="windows"] [data-slot="replica-titlebar-side"]::after {
-  display: none;
 }
 
 /* The workspace container owns the surface: one fill and one corner for the conversation, the home page, a module page

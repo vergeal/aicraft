@@ -1,6 +1,7 @@
 # 流程模板：普通账号 - 系统管理账号权限申请（堡垒机）
 # 与人无关，可跨人导入导出。任何人的具体值都来自 profile / request，不写在这里。
 id: changhong.itsm.baoleiji.manage-account
+name: 堡垒机系统管理账号申请
 version: 1
 
 target:
@@ -24,36 +25,43 @@ stages:
     name: 首次填写
     steps:
       - id: title
+        name: 填写工单标题
         control: input
         anchor: { label: 工单标题 }
         value: ${request.title}
 
       - id: projectType
+        name: 选择项目类型
         control: radio
         anchor: { label: 项目类型 }
         value: ${profile.defaults.projectType}
 
       - id: downtime
+        name: 使用账号停机停服
         control: radio
         anchor: { label: 使用账号停机停服 }
         value: ${profile.defaults.downtime}
 
       - id: scope
+        name: 账号处理用户范围
         control: radio
         anchor: { label: 账号处理用户范围 }
         value: ${profile.defaults.scope}
 
       - id: businessTypes
+        name: 勾选处理业务类型
         control: checkbox
         anchor: { label: 处理业务类型-多选 }
         value: ${profile.defaults.businessTypes}
 
       - id: reason
+        name: 填写申请原因
         control: richText
         anchor: { label: 申请原因 }
         value: ${profile.defaults.reason}
 
       - id: resources
+        name: 关联堡垒机资源
         control: tableForm
         anchor: { label: 已备案资源查询 }
         open: { text: 关联数据 }
@@ -62,6 +70,7 @@ stages:
         value: ${request.resources}
 
       - id: supervisor
+        name: 选择运维主管
         control: treeSelect
         anchor: { label: 部门运维主管/项目技术负责人 }
         expand: { text: 部门运维负责人 }
@@ -71,14 +80,16 @@ stages:
     name: 首次提交
     steps:
       - id: submit
+        name: 提交工单
         control: button
         anchor: { label: 提交 }
 
   - id: supplement
-    name: 补充信息（阶段 2，停在提交前）
+    name: 补充信息
     steps:
       # 提交后工单落在「我的待办 → 补充信息」节点，按标题找到刚提交的那张单。
       - id: openOrder
+        name: 打开刚提交的工单
         control: openTodo
         value: ${request.title}
         match:
@@ -87,12 +98,14 @@ stages:
 
       # 补充信息表的账号列一页 5 条会漏行，先切到 100 条。
       - id: pageSize
+        name: 账号表设为每页 100 条
         control: pageSize
         anchor: { label: 申请信息 }
         value: 100
 
       # 先用 linkFieldContent 已有的每行选项做判断，再一次性写回表格状态。
       - id: accounts
+        name: 选择账号并删除空行
         control: accountTable
         anchor: { label: 申请信息 }
         column: Account_number

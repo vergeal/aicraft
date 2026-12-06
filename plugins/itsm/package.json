@@ -14,10 +14,15 @@
   },
   "scripts": {
     "run": "bun src/cli.ts",
-    "typecheck": "bun check --no-script -p tsconfig.json"
+    "build": "bun run script/build.ts",
+    "pack": "bun run script/pack.ts",
+    "typecheck": "bun check --no-script -p tsconfig.test.json",
+    "typecheck:gui": "bun check --no-script -p tsconfig.gui.json",
+    "typecheck:tsc": "tsc --noEmit -p tsconfig.test.json"
   },
   "dependencies": {
     "@aicraft/aix": "workspace:*",
+    "@aicraft/client": "workspace:*",
     "@aicraft/plugin-webwright": "workspace:*",
     "@aicraft/schema": "workspace:*",
     "effect": "catalog:"
@@ -26,6 +31,7 @@
     "@tsconfig/bun": "catalog:",
     "@types/bun": "catalog:",
     "@typescript/native": "catalog:",
+    "solid-js": "catalog:",
     "typescript": "catalog:"
   }
 }

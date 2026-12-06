@@ -86,6 +86,13 @@ export type CreateDataInput = {
    * render tool-result files: a session full of screenshots otherwise keeps hundreds of MB of base64 alive.
    */
   readonly omitToolFileData?: boolean
+  /**
+   * Replaces the body of every injected context source with its digest before it enters the store, keeping the key,
+   * the character count and a content hash a change check can compare. A Step echoes the whole system prefix it
+   * sent, so a long session otherwise keeps one copy of the same prefix per step; the reader fetches the text of the
+   * one Step they open. The server keeps the bodies, so nothing is lost.
+   */
+  readonly omitContextBodies?: boolean
 }
 
 const messagePageLimit = 20
@@ -236,6 +243,72 @@ function omitMessageFileData(message: SessionMessageInfo): SessionMessageInfo {
   }
 }
 
+/** One value a message's metadata record accepts; a digested source has to stay assignable to it. */
+type MetadataValue = NonNullable<SessionMessageInfo["metadata"]>[string]
+
+/** One injected source as the server reports it, before its body is replaced by a digest. */
+type RawContextItem = { readonly name: string; readonly chars: number; readonly text?: string }
+type RawContextSource = {
+  readonly key: string
+  readonly layer?: string
+  readonly chars: number
+  readonly text?: string
+  readonly items?: ReadonlyArray<RawContextItem>
+}
+
+/**
+ * Two independent FNV-1a lanes over a source body. A character count alone cannot tell an edit that keeps the length
+ * (a new date, a reworded line), so the transcript's change check compares this digest as well.
+ */
+function contextDigest(text: string) {
+  let first = 0x811c9dc5
+  let second = 0x01000193
+  for (let index = 0; index < text.length; index++) {
+    const code = text.charCodeAt(index)
+    first = Math.imul(first ^ code, 0x01000193) >>> 0
+    second = Math.imul(second ^ code, 0x85ebca6b) >>> 0
+  }
+  return `${first.toString(36)}:${second.toString(36)}`
+}
+
+function digestContextItem(item: RawContextItem): MetadataValue {
+  const digested: Record<string, MetadataValue> = { name: item.name, chars: item.chars }
+  if (item.text !== undefined) digested.hash = contextDigest(item.text)
+  return digested
+}
+
+/** One source without its body: the identity a change check needs, at a few hundred bytes a step instead of tens of KB. */
+function digestContextSource(source: RawContextSource): MetadataValue {
+  const digested: Record<string, MetadataValue> = { key: source.key, chars: source.chars }
+  if (source.layer !== undefined) digested.layer = source.layer
+  if (source.text !== undefined) digested.hash = contextDigest(source.text)
+  if (Array.isArray(source.items)) digested.items = source.items.map(digestContextItem)
+  return digested
+}
+
+/**
+ * Replaces each injected source's body with its digest. Returns the input when it already holds no body, so a second
+ * pass over a stored row allocates nothing.
+ */
+function digestContextSources(sources: MetadataValue): MetadataValue {
+  if (!Array.isArray(sources)) return sources
+  // The server owns this shape; metadata is an untyped record on the wire, so read it once here.
+  const rows = sources as unknown as ReadonlyArray<RawContextSource>
+  const carriesBody = rows.some(
+    (source) =>
+      typeof source.text === "string" ||
+      (Array.isArray(source.items) && source.items.some((item) => typeof item.text === "string")),
+  )
+  return carriesBody ? rows.map(digestContextSource) : sources
+}
+
+function digestMessageContext(message: SessionMessageInfo): SessionMessageInfo {
+  const context = message.type === "assistant" ? message.metadata?.context : undefined
+  if (context === undefined) return message
+  const digested = digestContextSources(context)
+  return digested === context ? message : { ...message, metadata: { ...message.metadata, context: digested } }
+}
+
 function formRequestOptions(sessionID: string, ref?: LocationRef) {
   if (sessionID !== "global" || !ref) return undefined
   return {
@@ -324,6 +397,8 @@ export function createData(config: CreateDataInput) {
 
   // Runs `load` once a burst of same-key events goes quiet, so N events cost one refetch.
   const settling = new Map<string, ReturnType<typeof setTimeout>>()
+  // Joins concurrent readers of one Step's injected bodies; entries leave as soon as the read settles.
+  const contextReads = new Map<string, Promise<unknown>>()
   onCleanup(() => settling.forEach((timer) => clearTimeout(timer)))
   function settle(key: string, load: () => Promise<unknown>) {
     clearTimeout(settling.get(key))
@@ -361,7 +436,10 @@ export function createData(config: CreateDataInput) {
     Object.values(store.session.info).toSorted((a, b) => b.time.updated - a.time.updated),
   )
   const messageIndex = new Map<string, Map<string, number>>()
-  const stored = (message: SessionMessageInfo) => (config.omitToolFileData ? omitMessageFileData(message) : message)
+  const stored = (message: SessionMessageInfo) => {
+    const trimmed = config.omitToolFileData ? omitMessageFileData(message) : message
+    return config.omitContextBodies ? digestMessageContext(trimmed) : trimmed
+  }
   const sync = createSync()
   let activeUpdates: Map<string, DataSessionStatus | undefined> | undefined
   const pendingUpdates = new Map<string, Map<string, SessionInboxInfo | SessionInbox.Delivery | undefined>>()
@@ -927,6 +1005,8 @@ export function createData(config: CreateDataInput) {
       }
       case "session.inbox.delivered": {
         const admitted = result.session.input.has(event.data.sessionID, event.data.inboxID)
+        // Delivery proves admission even when the enqueued echo never arrived.
+        outbox.delete(event.data.inboxID)
         removePending(event.data.sessionID, event.data.inboxID)
         message.update(event.data.sessionID, (draft, index) => {
           const position = index.get(event.data.inboxID)
@@ -1034,7 +1114,11 @@ export function createData(config: CreateDataInput) {
             existing.time.streamed = undefined
             existing.time.completed = undefined
             if (event.data.snapshot) existing.snapshot = { ...existing.snapshot, start: event.data.snapshot }
-            if (event.data.context) existing.metadata = { ...existing.metadata, context: event.data.context }
+            if (event.data.context)
+              existing.metadata = {
+                ...existing.metadata,
+                context: config.omitContextBodies ? digestContextSources(event.data.context) : event.data.context,
+              }
             return
           }
           const currentAssistant = message.activeAssistant(draft)
@@ -1047,7 +1131,12 @@ export function createData(config: CreateDataInput) {
             type: "assistant",
             agent: event.data.agent,
             model: event.data.model,
-            metadata: { ...event.metadata, ...(event.data.context ? { context: event.data.context } : {}) },
+            metadata: {
+              ...event.metadata,
+              ...(event.data.context
+                ? { context: config.omitContextBodies ? digestContextSources(event.data.context) : event.data.context }
+                : {}),
+            },
             content: [],
             snapshot: event.data.snapshot ? { start: event.data.snapshot } : undefined,
             time: { created: event.data.started },
@@ -1839,6 +1928,25 @@ export function createData(config: CreateDataInput) {
           const position = messageIndex.get(sessionID)?.get(messageID)
           return position === undefined ? undefined : messages?.[position]
         },
+        /**
+         * One Step's full injected sources, read from the server and never stored. The transcript keeps only digests,
+         * so a reader who opens a source asks for that one Step and drops the body when the row closes.
+         */
+        context(sessionID: string, messageID: string) {
+          const key = `${sessionID}\u0000${messageID}`
+          const active = contextReads.get(key)
+          if (active) return active
+          const read = api()
+            .session.message.get({ sessionID, messageID })
+            .then((message) => (message.type === "assistant" ? message.metadata?.context : undefined))
+          contextReads.set(key, read)
+          // Drop the entry as soon as it settles: this joins concurrent readers of one Step, it is not a cache.
+          void read.then(
+            () => contextReads.delete(key),
+            () => contextReads.delete(key),
+          )
+          return read
+        },
         sync(sessionID: string) {
           return sync.run(`session.message:${sessionID}`, async () => {
             const started = deletionEpoch
@@ -1863,6 +1971,10 @@ export function createData(config: CreateDataInput) {
               (item) => !ids.has(item.id) && (outbox.has(item.id) || admitted.has(item.id)),
             )
             const messages = local.length === 0 ? fetched : [...fetched, ...local]
+            // A row this page carries is server state: retire the outbox entry
+            // whose echo was missed, so a later page without it cannot append a
+            // settled turn to the end of the transcript.
+            for (const id of ids) outbox.delete(id)
             // The transcript only holds delivered input, so a pending row it contains missed its
             // inbox.delivered event (and maybe its enqueued echo) while the event stream was down.
             const delivered = [...admitted].filter((id) => ids.has(id))

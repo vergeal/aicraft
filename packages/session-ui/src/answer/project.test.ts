@@ -624,6 +624,28 @@ describe("answer projection", () => {
     })
   })
 
+  test("compares a digested context body, so a same-length edit still reads as a change", () => {
+    // What the store keeps after it replaces each body with its digest: the key, the size and an identity.
+    const sources = (hash: string) => [
+      { key: "system", chars: 4, hash: "sys" },
+      { key: "core/instructions", chars: 1, hash },
+    ]
+
+    const snapshot = projectTimeline([
+      user("msg_1", "go", 1),
+      { ...assistant("msg_2", 2, [tool("tool_1")], 3), metadata: { context: sources("a1") } } satisfies SessionMessageInfo,
+      { ...assistant("msg_3", 4, [tool("tool_2")], 5), metadata: { context: sources("a1") } } satisfies SessionMessageInfo,
+      { ...assistant("msg_4", 6, [tool("tool_3")], 7), metadata: { context: sources("b2") } } satisfies SessionMessageInfo,
+    ])
+
+    expect(snapshot.nodes.has("context:msg_3")).toBe(false)
+    // The key and the character count are both unchanged; only the digest separates these two steps.
+    expect(snapshot.nodes.get("context:msg_4")?.payload).toMatchObject({
+      change: "change",
+      sources: [{ key: "core/instructions", chars: 1, hash: "b2" }],
+    })
+  })
+
   test("does not restate a block when its own notice is consumed", () => {
     const baseline = { key: "core/codemode", layer: "L2", chars: 4, text: "base" }
     const notice = { key: "core/codemode", layer: "L4", chars: 6, text: "notice" }

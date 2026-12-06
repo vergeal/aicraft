@@ -60,6 +60,7 @@ const contextItem = Schema.Struct({
   name: Schema.String,
   chars: Schema.Number,
   text: Schema.optionalKey(Schema.String),
+  hash: Schema.optionalKey(Schema.String),
 })
 
 const contextSource = Schema.Struct({
@@ -67,6 +68,7 @@ const contextSource = Schema.Struct({
   layer: Schema.optionalKey(Schema.String),
   chars: Schema.Number,
   text: Schema.optionalKey(Schema.String),
+  hash: Schema.optionalKey(Schema.String),
   items: Schema.optionalKey(Schema.Array(contextItem)),
 })
 
@@ -78,6 +80,11 @@ const decodeContext = Schema.decodeUnknownOption(
     metadata: Schema.Struct({ context: Schema.Array(contextSource) }),
   }),
 )
+
+const decodeStoredSources = Schema.decodeUnknownOption(Schema.Array(contextSource))
+
+/** Decodes the sources a host read on demand for one Step, whose stored rows kept only digests. */
+export const decodeContextSources = (input: unknown) => Option.getOrUndefined(decodeStoredSources(input))
 
 const EMPTY_CONTEXT: readonly ContextSource[] = []
 // Decoding every history message on each re-projection is the transcript's dominant cost on a long
@@ -104,9 +111,17 @@ function injectedContext(message: SessionMessageInfo) {
   return sources.length === 0 ? undefined : sources
 }
 
+/**
+ * What identifies an injected body. A store that keeps only identities reports the digest instead of the text, so
+ * the change check compares whichever one the row carries.
+ */
+function contextBody(source: { readonly text?: string; readonly hash?: string }) {
+  return source.text ?? source.hash
+}
+
 function sameContextSource(a: ContextSource | undefined, b: ContextSource) {
   if (!a) return false
-  if (a.key !== b.key || a.chars !== b.chars || a.text !== b.text) return false
+  if (a.key !== b.key || a.chars !== b.chars || contextBody(a) !== contextBody(b)) return false
   const left = a.items ?? []
   const right = b.items ?? []
 
@@ -114,7 +129,7 @@ function sameContextSource(a: ContextSource | undefined, b: ContextSource) {
 }
 
 function sameContextItem(a: ContextItem, b: ContextItem) {
-  return a.name === b.name && a.chars === b.chars && a.text === b.text
+  return a.name === b.name && a.chars === b.chars && contextBody(a) === contextBody(b)
 }
 
 type NoticeCopy = {

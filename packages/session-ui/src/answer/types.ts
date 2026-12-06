@@ -16,6 +16,8 @@ export type ContextItem = {
   readonly chars: number
   /** Absent on steps recorded before the transcript captured injected text. */
   readonly text?: string
+  /** The body's digest, standing in for `text` when the store keeps only identities. */
+  readonly hash?: string
 }
 
 /** One source a Step injected ahead of the conversation, as the server reported it. */
@@ -24,6 +26,8 @@ export type ContextSource = {
   readonly chars: number
   /** Absent on steps recorded before the transcript captured injected text. */
   readonly text?: string
+  /** The body's digest, standing in for `text` when the store keeps only identities. */
+  readonly hash?: string
   readonly items?: readonly ContextItem[]
 }
 

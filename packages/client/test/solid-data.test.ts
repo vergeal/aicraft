@@ -330,6 +330,111 @@ test("omits inline tool-result file payloads from read and live tool results whe
   }
 })
 
+test("keeps only a digest of each injected context source and reads the body on demand", async () => {
+  const listeners = new Set<Parameters<CreateDataInput["event"]["listen"]>[0]>()
+  const assistant = (id: string, context: { key: string; chars: number; text: string }[]) => ({
+    id,
+    type: "assistant",
+    agent: "build",
+    model: { providerID: "provider", id: "model" },
+    metadata: { context },
+    time: { created: 1 },
+    content: [],
+  })
+  const full = [
+    { key: "system", chars: 11, text: "hello world" },
+    { key: "core/instructions", chars: 3, text: "规则\n" },
+  ]
+  // The second copy is byte-identical; the third edits the instruction file without changing its length.
+  const edited = [{ key: "system", chars: 11, text: "hello world" }, { key: "core/instructions", chars: 3, text: "指令\n" }]
+  let singleReads = 0
+  const api = Aicraft.make({
+    baseUrl: "http://aicraft.local",
+    fetch: async (input, init) => {
+      const url = new URL((input instanceof Request ? input : new Request(input, init)).url)
+      const single = url.pathname.match(/\/message\/([^/]+)$/)
+      if (single) {
+        singleReads += 1
+        return Response.json({ data: assistant(decodeURIComponent(single[1]!), full) })
+      }
+      return Response.json({
+        data: [assistant("msg_1", full), assistant("msg_2", full), assistant("msg_3", edited)],
+        cursor: {},
+      })
+    },
+  })
+  const setup = createRoot((dispose) => ({
+    data: createData({
+      api: () => api,
+      directory: "/project",
+      omitContextBodies: true,
+      event: {
+        on: () => () => {},
+        listen(handler) {
+          listeners.add(handler)
+          return () => listeners.delete(handler)
+        },
+      },
+    }),
+    dispose,
+  }))
+
+  try {
+    await setup.data.session.message.sync("ses_refresh")
+
+    const context = (id: string) =>
+      (setup.data.session.message.get("ses_refresh", id)?.metadata?.context ?? []) as {
+        key: string
+        chars: number
+        text?: string
+        hash?: string
+      }[]
+
+    // The body never enters the store; the key and the size stay so the row can still name what it injected.
+    expect(context("msg_1")[0]).toMatchObject({ key: "system", chars: 11 })
+    expect(context("msg_1")[0]?.text).toBeUndefined()
+    expect(context("msg_1")[0]?.hash).toEqual(expect.any(String))
+    // The same text digests the same, and an edit that keeps the length still digests differently.
+    expect(context("msg_2")[1]?.hash).toEqual(context("msg_1")[1]?.hash)
+    expect(context("msg_3")[1]?.hash).not.toEqual(context("msg_1")[1]?.hash)
+
+    // A live step arrives with its bodies on the event, and takes the same route.
+    const started: AicraftEvent = {
+      id: "evt_step",
+      created: 2,
+      type: "session.step.started",
+      durable: { aggregateID: "ses_refresh", seq: 1, version: 1 },
+      data: {
+        sessionID: "ses_refresh",
+        assistantMessageID: "msg_live",
+        agent: "build",
+        model: { providerID: "provider", id: "model" },
+        started: 2,
+        context: full,
+      },
+    }
+    listeners.forEach((listener) => listener({ name: started.type, details: started }))
+    expect(context("msg_live")[1]?.text).toBeUndefined()
+    expect(context("msg_live")[1]?.hash).toEqual(context("msg_1")[1]?.hash)
+
+    // A reader who opens the row gets the text straight from the server, which never stores it in the transcript.
+    expect(await setup.data.session.message.context("ses_refresh", "msg_1")).toEqual(full)
+    expect(singleReads).toBe(1)
+
+    // Opening one row can ask twice while it settles; both readers share a single request.
+    singleReads = 0
+    const [first, second] = await Promise.all([
+      setup.data.session.message.context("ses_refresh", "msg_1"),
+      setup.data.session.message.context("ses_refresh", "msg_1"),
+    ])
+    expect(first).toEqual(full)
+    expect(second).toEqual(full)
+    expect(singleReads).toBe(1)
+  } finally {
+    setup.dispose()
+  }
+})
+
 test("refreshes a loaded session's execution start when it starts running", async () => {
   const listeners = new Set<Parameters<CreateDataInput["event"]["listen"]>[0]>()
   const api = Aicraft.make({
@@ -1600,3 +1705,67 @@ async function wait(check: () => boolean) {
     await Bun.sleep(10)
   }
 }
+
+function transcriptFixture(fetch: (request: Request) => Promise<Response>) {
+  const listeners = new Set<Parameters<CreateDataInput["event"]["listen"]>[0]>()
+  const api = Aicraft.make({
+    baseUrl: "http://aicraft.local",
+    fetch: (input, init) => fetch(input instanceof Request ? input : new Request(input, init)),
+  })
+  return createRoot((dispose) => ({
+    data: createData({
+      api: () => api,
+      directory: "/project",
+      event: {
+        on: () => () => {},
+        listen(handler) {
+          listeners.add(handler)
+          return () => listeners.delete(handler)
+        },
+      },
+    }),
+    emit: (event: AicraftEvent) => listeners.forEach((listener) => listener({ name: event.type, details: event })),
+    dispose,
+  }))
+}
+
+const later = (id: string, created: number) => ({ id, type: "user", text: "Later", time: { created } })
+
+test("keeps a delivered row out of the window tail when its enqueue echo was lost", async () => {
+  const page: unknown[] = []
+  const setup = transcriptFixture(async (request) => {
+    if (request.url.endsWith("/prompt"))
+      return Response.json({
+        data: {
+          id: "msg_first",
+          sessionID: "ses_order",
+          type: "user",
+          delivery: "steer",
+          time: { created: 2 },
+          payload: { text: "First" },
+        },
+      })
+    return Response.json({ data: page, cursor: {} })
+  })
+  try {
+    await setup.data.session.prompt({ sessionID: "ses_order", id: "msg_first", text: "First" })
+    // The enqueue echo is lost, so only delivery settles the row's place.
+    setup.emit({
+      id: "evt_delivered",
+      type: "session.inbox.delivered",
+      created: 2,
+      durable: { aggregateID: "ses_order", seq: 1, version: 1 },
+      data: { sessionID: "ses_order", inboxID: "msg_first" },
+    })
+    // The transcript has moved past the window that would hold that row.
+    // Newest first, as the transcript read returns it.
+    page.push(later("msg_later_2", 4), later("msg_later_1", 3))
+    await setup.data.session.message.sync("ses_order")
+    expect(setup.data.session.message.list("ses_order").map((message) => message.id)).toEqual([
+      "msg_later_1",
+      "msg_later_2",
+    ])
+  } finally {
+    setup.dispose()
+  }
+})

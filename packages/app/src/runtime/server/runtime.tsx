@@ -216,6 +216,8 @@ function createServerController(
     directory: "",
     // The timeline shows tool output as text only, so screenshots in tool results never need their bytes here.
     omitToolFileData: true,
+    // Each step echoes the system prefix it sent; the transcript keeps its digest and reads a body when opened.
+    omitContextBodies: true,
     onError(error) {
       showToast({
         variant: "error",

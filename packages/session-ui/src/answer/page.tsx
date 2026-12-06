@@ -48,7 +48,7 @@ import { createImagePreview } from "../components/image-preview"
 import { localImagePath } from "../components/markdown-image"
 import { DataContext } from "../context/data"
 import { useMarkdown } from "../context/markdown"
-import { flowGapPx, projectTimeline } from "./project"
+import { decodeContextSources, flowGapPx, projectTimeline } from "./project"
 import {
   toolActivity,
   toolDescription,
@@ -96,6 +96,12 @@ type MessageActionsValue = { sessionID?: string; actions?: SessionUserActions }
 
 const MessageActionsContext = createContext<MessageActionsValue>({})
 
+/**
+ * Reads one Step's injected bodies on demand. A store that keeps only each source's digest cannot answer from the
+ * row it holds, so the row asks its host for that one Step and drops the body when the reader closes it.
+ */
+const ContextBodiesContext = createContext<{ load?: (messageID: string) => Promise<unknown> }>({})
+
 type ReplyTokens = NonNullable<SessionMessageAssistant["tokens"]>
 
 /**
@@ -123,6 +129,11 @@ export interface AnswerPageProps {
   readonly sessionTokens?: () => ReplyTokens | undefined
   /** Older messages exist beyond the loaded window, so a folded range that reaches its start is incomplete. */
   readonly hasMoreHistory?: () => boolean
+  /**
+   * One Step's full injected sources, read on demand. Supply it when the messages in `messages` carry digests instead
+   * of bodies; without it a source row lists its name and size but cannot be opened.
+   */
+  readonly contextBodies?: (messageID: string) => Promise<unknown>
   /**
    * Inputs still waiting behind the active turn. A background wake that has not been delivered yet
    * keeps riding the turn above instead of opening its block, as the row path does.
@@ -1068,18 +1079,20 @@ export function AnswerPage(props: AnswerPageProps) {
   return (
     <ReplyMetaContext.Provider value={replyMeta()}>
       <MessageActionsContext.Provider value={{ sessionID: props.sessionID, actions: props.actions }}>
-        <RowDisclosureContext.Provider
-          value={{
-            open: (key) => openRows[key],
-            toggle: (key, next) => setOpenRows(key, next),
-          }}
-        >
-          <div class={`answer-scope flex flex-col ${props.class ?? ""}`} data-component="answer-page">
-            <div class="mx-auto flex w-full max-w-[min(var(--container-session,840px),calc(100%_-_2_*_max(14px,10%)))] flex-col px-4 pt-4 pb-10">
-              <For each={keys()}>{(key) => renderEntry(key)}</For>
+        <ContextBodiesContext.Provider value={{ load: props.contextBodies }}>
+          <RowDisclosureContext.Provider
+            value={{
+              open: (key) => openRows[key],
+              toggle: (key, next) => setOpenRows(key, next),
+            }}
+          >
+            <div class={`answer-scope flex flex-col ${props.class ?? ""}`} data-component="answer-page">
+              <div class="mx-auto flex w-full max-w-[min(var(--container-session,840px),calc(100%_-_2_*_max(14px,10%)))] flex-col px-4 pt-4 pb-10">
+                <For each={keys()}>{(key) => renderEntry(key)}</For>
+              </div>
             </div>
-          </div>
-        </RowDisclosureContext.Provider>
+          </RowDisclosureContext.Provider>
+        </ContextBodiesContext.Provider>
       </MessageActionsContext.Provider>
     </ReplyMetaContext.Provider>
   )
@@ -2226,6 +2239,7 @@ function Payload(props: {
       return (
         <ContextRow
           cacheKey={props.cacheKey}
+          messageID={props.messageID}
           sources={props.payload.sources}
           change={props.payload.change}
           rowOpen={props.rowOpen}
@@ -2530,6 +2544,7 @@ function WakeNoticeRow(props: {
 /** Sources of the context a Step injected ahead of the conversation, each expandable to its text. */
 function ContextRow(props: {
   cacheKey: string
+  messageID: string
   sources: readonly ContextSource[]
   change: "inject" | "change"
   rowOpen?: boolean
@@ -2537,7 +2552,11 @@ function ContextRow(props: {
 }) {
   const i18n = useI18n()
   const rows = useContext(RowDisclosureContext)
+  const host = useContext(ContextBodiesContext)
   const expanded = () => props.rowOpen ?? false
+  // A store that keeps only digests cannot answer from the row it holds, so this Step's bodies are read once when
+  // the row opens and dropped when it closes.
+  const [bodies, setBodies] = createSignal<readonly ContextSource[] | undefined>()
 
   // Name and mark come from the same descriptor, so a block is described in one place and an unknown one
   // falls back to a plain document instead of needing a branch here.
@@ -2556,6 +2575,8 @@ function ContextRow(props: {
       return source.items && source.items.length > 0
         ? source.items.map((item, index) => ({
             key: `${props.cacheKey}:context:${source.key}:${index}`,
+            sourceKey: source.key,
+            itemIndex: index as number | undefined,
             title: item.name,
             icon: block.icon,
             chars: item.chars,
@@ -2564,6 +2585,8 @@ function ContextRow(props: {
         : [
             {
               key: `${props.cacheKey}:context:${source.key}`,
+              sourceKey: source.key,
+              itemIndex: undefined as number | undefined,
               title: block.label,
               icon: block.icon,
               chars: source.chars,
@@ -2571,6 +2594,36 @@ function ContextRow(props: {
             },
           ]
     })
+
+  /** The body this entry renders: the one the row carried, or the one fetched for this Step. */
+  const bodyOf = (entry: { sourceKey: string; itemIndex?: number }) => {
+    const source = bodies()?.find((item) => item.key === entry.sourceKey)
+    if (!source) return undefined
+    return entry.itemIndex === undefined ? source.text : source.items?.[entry.itemIndex]?.text
+  }
+
+  createEffect(
+    on(expanded, (open) => {
+      const load = host.load
+      if (!open) {
+        setBodies(undefined)
+        return
+      }
+      // Nothing to read when the row already carries the bodies, or when the host has no way to read them.
+      if (!load || !entries().some((entry) => entry.text === undefined)) return
+      let live = true
+      onCleanup(() => {
+        live = false
+      })
+      void load(props.messageID).then(
+        (raw) => {
+          if (live) setBodies(decodeContextSources(raw))
+        },
+        // A failed read leaves the row at the name and size it already had, so the transcript still reads.
+        () => {},
+      )
+    }),
+  )
 
   return (
     <DisclosureRow
@@ -2591,7 +2644,7 @@ function ContextRow(props: {
 
             return (
               <Show
-                when={entry.text}
+                when={entry.text ?? bodyOf(entry)}
                 fallback={
                   <div
                     class="flex min-w-0 items-center gap-1.5 text-[length:var(--content-font-size,14px)] leading-[calc(var(--content-font-size,14px)+6px)]"

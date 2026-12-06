@@ -901,6 +901,11 @@ export function AnswerTimeline(props: {
           pendingInputIDs={props.pendingInputIDs}
           sessionID={props.sessionID?.()}
           actions={props.actions}
+          contextBodies={(messageID) => {
+            const id = props.sessionID?.()
+
+            return id ? data.session.message.context(id, messageID) : Promise.resolve(undefined)
+          }}
           view={props.view}
           collapseTiming={props.collapseTiming}
           foldedReplies={props.foldedReplies}

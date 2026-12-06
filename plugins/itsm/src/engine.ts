@@ -156,29 +156,58 @@ async function checkAll(drive: Drive, tabID: number, step: string, label: string
   for (const value of values) await choose(drive, tabID, step, label, value, "checkbox")
 }
 
-/** 富文本编辑器是 slate，只认选区 + execCommand。 */
+/**
+ * wangEditor（Slate 内核）不认合成事件：execCommand 能改 DOM，但它的模型还是空的，
+ * placeholder 会一直压在文字上，提交时这一项算没填。只能真实点进去、真实按键。
+ */
 async function type(drive: Drive, tabID: number, step: string, label: string, value: string) {
-  const result = await page<{ text: string } | { err: string; detail?: unknown }>(
+  const spot = unwrap(
+    step,
+    await page<{ x: number; y: number } | { err: string; detail?: unknown }>(
+      drive,
+      tabID,
+      `
+    const it = byLabel(${JSON.stringify(label)});
+    if (!it) return no('locator', { label: ${JSON.stringify(label)} });
+    const editor = it.querySelector('[contenteditable="true"]');
+    if (!editor) return no('locator', { label: ${JSON.stringify(label)}, control: 'richText' });
+    if (editor.innerText.trim() === ${JSON.stringify(value)}) return { x: 0, y: 0 };
+    editor.scrollIntoView({ block: 'center' });
+    const rect = editor.getBoundingClientRect();
+    return { x: Math.round(rect.x + rect.width / 2), y: Math.round(rect.y + Math.min(24, rect.height / 2)) };
+  `,
+    ),
+  )
+  if (spot.x !== 0) {
+    await drive.clickAt(tabID, spot.x, spot.y, {})
+    // 先清空旧内容：Slate 里这也只能用按键做。
+    await drive.press(tabID, platform() === "darwin" ? "Meta+A" : "Control+A")
+    await drive.press(tabID, "Backspace")
+    // 一次性插入整段文本。逐字 press 只有 ASCII 键名，中文直接报 Unknown key。
+    await drive.insertText(tabID, value)
+  }
+
+  const typed = await page<{ text: string; empty: boolean }>(
     drive,
     tabID,
     `
-    const editor = document.querySelector('[contenteditable="true"]');
-    if (!editor) return no('locator', { label: ${JSON.stringify(label)} });
-    if (editor.innerText.trim() === ${JSON.stringify(value)}) return { text: editor.innerText.trim() };
-    editor.focus();
-    const selection = window.getSelection();
-    const range = document.createRange();
-    range.selectNodeContents(editor);
-    selection.removeAllRanges();
-    selection.addRange(range);
-    document.execCommand('insertText', false, ${JSON.stringify(value)});
-    await waitFor(() => editor.innerText.trim().includes(${JSON.stringify(value)}), 5000);
-    return { text: editor.innerText.trim() };
+    const it = byLabel(${JSON.stringify(label)});
+    const editor = it.querySelector('[contenteditable="true"]');
+    const placeholder = it.querySelector('.w-e-text-placeholder');
+    return {
+      text: editor.innerText.trim(),
+      empty: placeholder ? getComputedStyle(placeholder).display !== 'none' : false,
+    };
   `,
   )
-  const typed = unwrap(step, result)
-  if (!typed.text.includes(value))
-    throw new NeedsHuman("FIELD_AMBIGUOUS", step, { label, wanted: value, got: typed.text })
+  // placeholder 还在就说明模型没吃到值，哪怕 DOM 里看着有字。
+  if (!typed.text.includes(value) || typed.empty)
+    throw new NeedsHuman("FIELD_AMBIGUOUS", step, {
+      label,
+      wanted: value,
+      got: typed.text,
+      placeholder: typed.empty,
+    })
 }
 
 /** 树形下拉：点触发框 → 展开节点 → 点人名 → 收起。 */
@@ -282,10 +311,17 @@ async function relate(
       );
     // 页面刚导航完，工具栏按钮的 React 事件可能还没绑上，点了没反应；换着方式再点。
     // 已经开了就别再点，第二下会把弹窗关掉。
-    for (let attempt = 1; attempt <= 3 && !modal(); attempt++) {
+    const seen = [];
+    for (let attempt = 1; attempt <= 5 && !modal(); attempt++) {
       if (attempt === 2) button.click();
       else tapEvent(button);
       await waitFor(() => (modal() ? true : undefined), 2000);
+      seen.push({
+        attempt,
+        wraps: Array.from(document.querySelectorAll('.ant-modal-wrap'))
+          .filter((x) => getComputedStyle(x).display !== 'none')
+          .map((x) => (x.querySelector('.ant-modal-title')?.innerText ?? '').slice(0, 24)),
+      });
     }
     // 弹窗出来了还要等表格把条数算出来，不然筛选前拿不到基线。
     const hit = await waitFor(
@@ -295,7 +331,7 @@ async function relate(
       },
       10000,
     );
-    if (!hit) return no('locator', { modal: ${JSON.stringify(spec.modalTitle)}, opened: modal() !== undefined });
+    if (!hit) return no('locator', { modal: ${JSON.stringify(spec.modalTitle)}, opened: modal() !== undefined, seen });
     return { total: (hit.innerText.match(/共\\s*(\\d+)\\s*条/) || [])[1] };
   `,
   )
@@ -760,10 +796,20 @@ async function waitApp(drive: Drive, tabID: number, limit: number) {
   return undefined
 }
 
-function oaToken(drive: Drive, tabID: number) {
-  return page<{ token: string | null }>(drive, tabID, "return { token: localStorage.getItem('xm-accessToken') };")
-    .then((value) => (value.token ? value.token : undefined))
-    .catch(() => undefined)
+/**
+ * OA 的 JWT 不是页面一打开就有的：应用会用会话 cookie 在后台换一次，几秒后才写进 localStorage。
+ * 这里等一会儿再判，否则会把一个刚恢复的登录态当成未登录，白跑一遍验证码。
+ */
+async function oaToken(drive: Drive, tabID: number, wait = 0) {
+  const deadline = Date.now() + wait
+  for (;;) {
+    const token = await page<{ token: string | null }>(drive, tabID, "return { token: localStorage.getItem('xm-accessToken') };")
+      .then((value) => value.token)
+      .catch(() => null)
+    if (token) return token
+    if (Date.now() >= deadline) return undefined
+    await new Promise((resolve) => setTimeout(resolve, 300))
+  }
 }
 
 function itsmOrigin(template: Record<string, any>) {
@@ -791,7 +837,7 @@ async function oaSession(
     tab = opened.id
   }
 
-  if ((await oaToken(drive, tab)) !== undefined) return tab
+  if ((await oaToken(drive, tab, 6000)) !== undefined) return tab
   const phase = await oaPhase(drive, tab, 20000)
   if (phase === "other") {
     emit({ t: "needs_human", id: "enter", code: "PAGE_UNAVAILABLE", detail: { oa: phase } })
@@ -901,7 +947,6 @@ async function oaLogin(
   }
 
   const db = join(homedir(), "Documents", "CHFile", `cs${account}`, "chatmsg.db")
-  const before = latestCodeId(db)
 
   const form = refsOf((await drive.snapshot(tabID, 3000)).content)
   const accountRef = form.find((item) => item.role === "input" && item.extra.includes("type=text"))?.ref
@@ -914,62 +959,112 @@ async function oaLogin(
   await drive.fill(tabID, accountRef, account).catch(() => undefined)
   await drive.fill(tabID, passwordRef, password).catch(() => undefined)
 
-  // 验证码是按风控给的：认过的设备上根本没这一格，别硬要。
-  // 判据只能看 placeholder：snapshot 里 input 的名字是它的值，不是 placeholder。
-  const needCode = await page<boolean>(
-    drive,
-    tabID,
-    `return Array.from(document.querySelectorAll('input')).some((i) => (i.placeholder ?? '').includes('虹云通验证码'));`,
-  ).catch(() => false)
-
-  if (needCode) {
-    const spot = await page<{ x: number; y: number } | null>(
-      drive,
-      tabID,
-      `
-      const el = Array.from(document.querySelectorAll('span, div, a, button'))
-        .filter((e) => e.innerText.trim() === '获取虹云通验证码' && e.offsetParent !== null && e.getBoundingClientRect().width > 0)
-        .pop();
-      if (!el) return null;
-      const rect = el.getBoundingClientRect();
-      return { x: Math.round(rect.x + rect.width / 2), y: Math.round(rect.y + rect.height / 2) };
-    `,
-    )
-    if (spot === null) {
-      emit({ t: "needs_human", id: "login", code: "LOCATOR_MISMATCH", detail: { field: "获取虹云通验证码" } })
-      return false
-    }
-    // 这一下要真的点：合成事件在 OA 上不生效。
-    await drive.clickAt(tabID, spot.x, spot.y, {})
-
-    const code = await waitCode(db, before, 60_000)
-    if (code === undefined) {
-      emit({ t: "needs_human", id: "login", code: "NEED_LOGIN", detail: { why: "code", hint: "虹云通没收到验证码" } })
-      return false
-    }
-
-    const after = refsOf((await drive.snapshot(tabID, 3000)).content)
-    // 验证码框是账号之外那个 type=text：它的名字是框里的旧值，认不出来，只能靠这个区分。
-    const codeRef = after
-      .filter((item) => item.role === "input" && item.extra.includes("type=text") && item.name !== account)
-      .map((item) => item.ref)
-      .pop()
-    if (codeRef === undefined) {
-      emit({ t: "needs_human", id: "login", code: "LOCATOR_MISMATCH", detail: { field: "验证码" } })
-      return false
-    }
-    await drive.fill(tabID, codeRef, code).catch(() => undefined)
-  }
+  // 验证码是按风控给的：认过的设备上这一格是藏着的，藏着的就别去要。
+  if ((await codeVisible(drive, tabID)) && !(await solveCode(drive, tabID, db, account, emit))) return false
 
   if (!(await clickText(drive, tabID, "登录"))) {
     emit({ t: "needs_human", id: "login", code: "LOCATOR_MISMATCH", detail: { field: "登录" } })
     return false
   }
 
-  // 点完「登录」页面还在原地跳一会儿，不能拿当前的 phase 当结果；等它真的进工作台。
-  if (await waitHome(drive, tabID, 25000)) return true
-  emit({ t: "needs_human", id: "login", code: "NEED_LOGIN", detail: { why: "rejected", phase: "login" } })
+  // 也有设备是点了登录之后才把验证码这一格亮出来，所以结果要看提交之后。
+  const outcome = await loginOutcome(drive, tabID, 20000)
+  if (outcome === "home") return true
+  if (outcome === "code") {
+    if (!(await solveCode(drive, tabID, db, account, emit))) return false
+    if (!(await clickText(drive, tabID, "登录"))) {
+      emit({ t: "needs_human", id: "login", code: "LOCATOR_MISMATCH", detail: { field: "登录" } })
+      return false
+    }
+    if (await waitHome(drive, tabID, 25000)) return true
+  }
+  emit({ t: "needs_human", id: "login", code: "NEED_LOGIN", detail: { why: "rejected", phase: outcome } })
   return false
+}
+
+/** 验证码这一格要真的露出来才算数：它一直在 DOM 里，只是被风控藏着。 */
+function codeVisible(drive: Drive, tabID: number) {
+  return page<boolean>(
+    drive,
+    tabID,
+    `return Array.from(document.querySelectorAll('input')).some((i) => (i.placeholder ?? '').includes('虹云通验证码') && i.offsetParent !== null);`,
+  ).catch(() => false)
+}
+
+/** 提交之后等结果：进工作台，或者页面把验证码亮出来。 */
+async function loginOutcome(drive: Drive, tabID: number, limit: number): Promise<"home" | "code" | "other"> {
+  const deadline = Date.now() + limit
+  for (;;) {
+    const remaining = deadline - Date.now()
+    if (remaining <= 0) return "other"
+    const hit = await page<"home" | "code" | null>(
+      drive,
+      tabID,
+      `
+      const hit = await waitFor(() => {
+        if (/#\\/sd-frame/u.test(location.href)) return 'home';
+        const input = Array.from(document.querySelectorAll('input')).find((i) => (i.placeholder ?? '').includes('虹云通验证码'));
+        if (input && input.offsetParent !== null) return 'code';
+        return undefined;
+      }, ${Math.min(3000, remaining)});
+      return hit ?? null;
+    `,
+    ).catch(() => null)
+    if (hit !== null) return hit
+  }
+}
+
+/** 要一次验证码并填进那一格；拿不到就停下等人。 */
+async function solveCode(
+  drive: Drive,
+  tabID: number,
+  db: string,
+  account: string,
+  emit: (event: Event) => void,
+) {
+  const before = latestCodeId(db)
+  const spot = await page<{ x: number; y: number } | null>(
+    drive,
+    tabID,
+    `
+    const el = Array.from(document.querySelectorAll('span, div, a, button'))
+      .filter((e) => e.innerText.trim() === '获取虹云通验证码' && e.offsetParent !== null && e.getBoundingClientRect().width > 0)
+      .pop();
+    if (!el) return null;
+    const rect = el.getBoundingClientRect();
+    return { x: Math.round(rect.x + rect.width / 2), y: Math.round(rect.y + rect.height / 2) };
+  `,
+  )
+  if (spot === null) {
+    emit({ t: "needs_human", id: "login", code: "LOCATOR_MISMATCH", detail: { field: "获取虹云通验证码" } })
+    return false
+  }
+  // 这一下要真的点：合成事件在 OA 上不生效。
+  await drive.clickAt(tabID, spot.x, spot.y, {})
+
+  const code = await waitCode(db, before, 60_000)
+  if (code === undefined) {
+    emit({
+      t: "needs_human",
+      id: "login",
+      code: "NEED_LOGIN",
+      detail: { why: "code", hint: "虹云通没收到新验证码（页面可能还在重发倒计时里）" },
+    })
+    return false
+  }
+
+  const after = refsOf((await drive.snapshot(tabID, 3000)).content)
+  // 验证码框是账号之外那个 type=text：snapshot 里 input 的名字是框里的值，认不出来。
+  const codeRef = after
+    .filter((item) => item.role === "input" && item.extra.includes("type=text") && item.name !== account)
+    .map((item) => item.ref)
+    .pop()
+  if (codeRef === undefined) {
+    emit({ t: "needs_human", id: "login", code: "LOCATOR_MISMATCH", detail: { field: "验证码" } })
+    return false
+  }
+  await drive.fill(tabID, codeRef, code).catch(() => undefined)
+  return true
 }
 
 /** 等 OA 从登录页落到工作台：跳转会换文档，观察要分段重来。 */

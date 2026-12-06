@@ -1265,6 +1265,19 @@ export function create(options: PluginOptions) {
       }
     },
 
+    /**
+     * 直接把一段文本插进当前焦点，不按键。
+     * 富文本编辑器（Slate/wangEditor 这类）只吃这条路上的 input 事件，中文也没有按键名可用。
+     */
+    async insertText(id: number, text: string) {
+      try {
+        await (await page(state, id)).keyboard.insertText(text)
+        return { ok: true }
+      } catch (error) {
+        throw untrusted("webwright.insertText", error)
+      }
+    },
+
     async scroll(id: number, deltaY: number, ref?: string) {
       return withPage(id, "webwright.scroll", async (item) => {
         if (ref) await item.locator(`[data-ocref="${ref}"]`).scrollIntoViewIfNeeded()

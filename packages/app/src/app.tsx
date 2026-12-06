@@ -63,7 +63,7 @@ export function AppBaseProviders(
 ) {
   return (
     <MetaProvider>
-      <Title>AI Craft</Title>
+      <Title>AICraft</Title>
       <Font />
       <ThemeProvider
         lockTheme="oc-2"

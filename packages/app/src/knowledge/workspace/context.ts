@@ -14,7 +14,7 @@ export const { use: useWorkspace, provider: WorkspaceProvider } = createSimpleCo
   init: () => {
     const knowledge = useKnowledge()
     const ui = createWorkspaceState()
-    const data = createWorkspaceData(knowledge)
+    const data = createWorkspaceData(knowledge, ui)
 
     /** Every visible document across libraries, which the collections and the home page read. */
     const documents = createMemo(() =>

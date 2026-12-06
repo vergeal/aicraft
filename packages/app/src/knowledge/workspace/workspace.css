@@ -1626,20 +1626,6 @@
   margin-top: 12px;
 }
 
-.kbw .kb-avatar {
-  display: grid;
-  width: 28px;
-  height: 28px;
-  flex: 0 0 28px;
-  place-items: center;
-  border-radius: var(--radius-pill);
-  background: var(--v2-background-bg-layer-02);
-  color: var(--v2-text-text-muted);
-  font-size: 12px;
-  line-height: 18px;
-  font-weight: 500;
-}
-
 .kbw .kb-facets {
   display: flex;
   flex-wrap: wrap;

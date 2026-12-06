@@ -3,7 +3,7 @@ import { createEffect, For, onCleanup, onMount, Show, type JSX } from "solid-js"
 import { useLanguage } from "@/runtime/i18n/language"
 import { usePlatform } from "@/runtime/platform/platform"
 import { PagePanel } from "@/shell/page"
-import { AgentsView } from "./agents"
+import { AccessView } from "./access"
 import { useWorkspace } from "./context"
 import { WorkspaceDialog } from "./dialogs"
 import { DocView } from "./doc"
@@ -190,11 +190,11 @@ export function WorkspaceScreen() {
                 <button
                   class="kb-side-item"
                   type="button"
-                  aria-current={ws.ui.store.view === "agents" ? "page" : undefined}
-                  onClick={() => ws.ui.go("agents")}
+                  aria-current={ws.ui.store.view === "access" ? "page" : undefined}
+                  onClick={() => ws.ui.go("access")}
                 >
-                  <Icon name="outline-brain" class="ico" />
-                  <span>{language.t("knowledge.workspace.nav.agents")}</span>
+                  <Icon name="lock" class="ico" />
+                  <span>{language.t("knowledge.workspace.nav.access")}</span>
                 </button>
               </div>
             </nav>
@@ -204,7 +204,7 @@ export function WorkspaceScreen() {
               <DocView />
               <SearchView />
               <JobsView />
-              <AgentsView />
+              <AccessView />
             </div>
           </div>
           <WorkspaceDialog />

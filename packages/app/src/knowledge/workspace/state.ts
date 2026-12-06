@@ -3,7 +3,7 @@ import { createStore } from "solid-js/store"
 import type { IconName } from "./bits"
 import type { FileTypeGroup } from "./format"
 
-export type WorkspaceView = "libraries" | "library" | "search" | "jobs" | "agents"
+export type WorkspaceView = "libraries" | "library" | "search" | "jobs" | "access"
 
 /** The library list has three datasets: everything, pinned entries, and removed documents. */
 export type LibraryCollection = "libraries" | "favorites" | "trash"
@@ -56,7 +56,8 @@ type WorkspaceStore = {
   filePage: number
   selected: string[]
   jobTab: JobTab
-  agentLibraryID: string | undefined
+  /** The project the grant page acts for; absent means the last project this window used. */
+  accessProjectID: string | undefined
   libraryQuery: string
   librarySort: LibrarySort
   searchQuery: string
@@ -82,7 +83,7 @@ export function createWorkspaceState() {
     filePage: 1,
     selected: [],
     jobTab: "active",
-    agentLibraryID: undefined,
+    accessProjectID: undefined,
     libraryQuery: "",
     librarySort: "updated",
     searchQuery: "",

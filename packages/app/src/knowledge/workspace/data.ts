@@ -3,37 +3,32 @@ import { createMemo } from "solid-js"
 import type { ExperimentalServerKnowledgeSearchOutput } from "@aicraft/client/promise"
 import { usePlatform } from "@/runtime/platform/platform"
 import { useServer } from "@/runtime/server/current"
-import { normalizeAgentList } from "@/runtime/server/global-sync/utils"
 import type { Knowledge } from "../model"
 import { linkKnowledgeLibrary } from "../link"
 import type { KnowledgeLibrary } from "../store"
+import type { WorkspaceState } from "./state"
 
 export type SearchHit = ExperimentalServerKnowledgeSearchOutput[number]
 
 /**
  * The server owns indexing, retrieval and the documents themselves; the desktop app keeps only the
- * list of what a library holds. A library is readable by this project's Agents only after it is
- * assigned here.
+ * list of what a library holds. A library is searchable by a project only after it is granted to
+ * that project.
  *
- * The knowledge page has no session, so the project it acts for is the last one this window used,
- * falling back to the first one the server lists.
+ * The grant page acts for one explicitly selected project, so a library is never assigned to a
+ * project the user did not pick. Before a project is chosen the last one this window used stands in.
  */
-export function createWorkspaceData(knowledge: Knowledge) {
+export function createWorkspaceData(knowledge: Knowledge, ui: WorkspaceState) {
   const platform = usePlatform()
   const server = useServer()
   const ctx = server.ctx
 
-  const project = () => ctx.projects.last() ?? ctx.projects.list()[0]
+  const projects = () => ctx.projects.list()
+  const project = () =>
+    projects().find((entry) => entry.id === ui.store.accessProjectID) ?? ctx.projects.last() ?? projects()[0]
   const projectID = () => project()?.id
-  const directory = () => project()?.worktree ?? ""
   const connected = () => server.ctx.sdk.connection.status() === "connected" && !!projectID()
   const sdk = () => server.ctx.sdk
-
-  const agents = createMemo(() =>
-    normalizeAgentList(ctx.data.location.agent.list({ directory: directory() }) ?? []).filter(
-      (agent) => agent.mode !== "subagent" && !agent.hidden,
-    ),
-  )
 
   const assigned = useQuery(() => ({
     queryKey: [sdk().scope, "knowledge-workspace-assigned", projectID()],
@@ -41,25 +36,24 @@ export function createWorkspaceData(knowledge: Knowledge) {
     queryFn: () => sdk().api.experimental["server.knowledge"].assigned({ projectID: projectID()! }),
   }))
 
-  const assignedRows = createMemo(() => assigned.data ?? [])
-  const assignedIDs = createMemo(() => new Set(assignedRows().map((row) => row.id)))
-  const infoOf = (libraryID: string) => assignedRows().find((row) => row.id === libraryID)
-  const isLinked = (libraryID: string) => assignedIDs().has(libraryID)
+  const assignedIDs = createMemo(() => new Set((assigned.data ?? []).map((row) => row.id)))
+  const isAssigned = (libraryID: string) => assignedIDs().has(libraryID)
 
   /** The server owns the documents, so the workspace rereads them instead of a cached local list. */
   const refreshLibrary = () => knowledge.libraries.refresh()
 
-  const link = async (library: KnowledgeLibrary) => {
-    if (!projectID() || !connected()) throw new Error("knowledge-workspace-unavailable")
+  /** Grants one library to one project. The selected project is always the one the page shows. */
+  const assign = async (library: KnowledgeLibrary, targetProjectID: string) => {
+    if (!connected()) throw new Error("knowledge-workspace-unavailable")
 
-    await linkKnowledgeLibrary({ api: sdk().api, library, projectID: projectID()! })
+    await linkKnowledgeLibrary({ api: sdk().api, library, projectID: targetProjectID })
     await assigned.refetch()
   }
 
-  const unlink = async (libraryID: string) => {
-    if (!projectID()) throw new Error("knowledge-workspace-unavailable")
+  const unassign = async (libraryID: string, targetProjectID: string) => {
+    if (!connected()) throw new Error("knowledge-workspace-unavailable")
 
-    await sdk().api.experimental["server.knowledge"].unassign({ projectID: projectID()!, libraryID })
+    await sdk().api.experimental["server.knowledge"].unassign({ projectID: targetProjectID, libraryID })
     await assigned.refetch()
   }
 
@@ -109,16 +103,13 @@ export function createWorkspaceData(knowledge: Knowledge) {
   }
 
   return {
-    agents,
-    projectID,
+    projects,
+    project,
     connected,
-    assigned,
-    assignedRows,
-    infoOf,
-    isLinked,
+    isAssigned,
     refreshLibrary,
-    link,
-    unlink,
+    assign,
+    unassign,
     removeLibrary,
     removeDocuments,
     search,

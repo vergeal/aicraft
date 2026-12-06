@@ -285,7 +285,6 @@ function DeleteLibrary(props: { libraryID: string }) {
     if (!current) return
     ws.ui.closeDialog()
 
-    if (ws.data.isLinked(current.id)) await ws.data.unlink(current.id).catch(() => undefined)
     await ws.data.removeLibrary(current.id).catch(() => undefined)
     ws.knowledge.libraries.remove(current.id)
     ws.ui.go("libraries")
